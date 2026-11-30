@@ -95,6 +95,8 @@ module P2P
     # "Crear sala": abre el servidor no bloqueante y espera al invitado.
     def host(port = nil)
       port = @port if port.nil? || port.to_i == 0
+      @session.close if @session
+      @session = nil
       @server.close if @server
       @server = P2P::Server.new(port.to_i, "0.0.0.0")
       @port = @server.port
@@ -113,6 +115,8 @@ module P2P
     # el juego mientras connect espera con select.
     def join(address, port = nil)
       host, remote_port = split_address(address, port)
+      @session.close if @session
+      @session = nil
       connection = P2P::Connection.connect(host, remote_port, 5.0, nil, @pump)
       start_session(connection, :guest)
       @mode = :guest
@@ -120,6 +124,10 @@ module P2P
       log("conectado a #{host}:#{remote_port}, esperando WELCOME")
       true
     rescue Exception => error
+      begin
+        connection.close if connection && !connection.closed?
+      rescue Exception
+      end
       @last_error = "no se pudo unir: #{error.message}"
       log(@last_error)
       false
@@ -128,6 +136,13 @@ module P2P
     # Se llama una vez por frame desde Scene_Map#update.
     def update
       begin
+        # Tras una caida, el host debe poder volver a aceptar.
+        if @mode == :host && @session &&
+           (@session.state == :disconnected || @session.state == :closed ||
+            @session.state == :rejected)
+          @session.close
+          @session = nil
+        end
         if @mode == :host && !@session && @server
           connection = @server.poll
           if connection

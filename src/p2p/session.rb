@@ -95,8 +95,8 @@ module P2P
     private
 
     def format_seconds(seconds)
-      return seconds.to_s if !seconds.respond_to?(:round)
-      seconds.round(2).to_s
+      # Ruby 1.8.7 no acepta Float#round(ndigits).
+      sprintf("%.2f", seconds.to_f)
     end
 
     def handle_frame(frame)
@@ -140,6 +140,10 @@ module P2P
         @last_error = reason
         @state = :rejected
         log("rechazado: #{reason}")
+        begin
+          @transport.close
+        rescue Exception
+        end
         return
       end
       @peer = values

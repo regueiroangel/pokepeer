@@ -349,6 +349,11 @@ module P2P
     # Devuelve los frames completos recibidos (raw).
     def poll_frames
       return [] if @closed
+      begin
+        flush if @outbuf.size > 0
+      rescue ClosedError
+      end
+      return [] if @closed
       pump_incoming
       frames = @frames
       @frames = []
@@ -357,6 +362,11 @@ module P2P
 
     # Devuelve la lista de mensajes nuevos: [[tipo, payload], ...]
     def poll
+      return [] if @closed
+      begin
+        flush if @outbuf.size > 0
+      rescue ClosedError
+      end
       return [] if @closed
       pump_incoming
       messages = []

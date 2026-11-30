@@ -72,6 +72,25 @@ module P2P
       return !!@deferred
     end
 
+    def self.menu_triggered?
+      begin
+        # F7 no es un ButtonCode valido (BUTTON_CODE_COUNT=26); hay que usar
+        # el scancode/vkey. Probamos simbolo y codigo virtual, y Ctrl+O como
+        # alternativa por si el entorno intercepta F7.
+        return true if Input.respond_to?(:triggerex?) && Input.triggerex?(:F7)
+        return true if Input.respond_to?(:triggerex?) && Input.triggerex?(0x76)
+        if Input.respond_to?(:pressex?) && Input.respond_to?(:triggerex?) &&
+           Input.pressex?(0x11) && Input.triggerex?(:O)
+          return true
+        end
+        # Fallback para stubs de test o builds que sí enlacen Input::F7.
+        return true if defined?(Input::F7) && Input.respond_to?(:trigger?) &&
+                       Input.trigger?(Input::F7)
+      rescue Exception
+      end
+      return false
+    end
+
     def self.install
       return if @installed
       # Marcar antes de trabajar: si algo falla, no se reintentan parches
@@ -92,18 +111,26 @@ module P2P
 
             define_method(:update) do
               p2p_update_without_online
+              # La tecla va primero: un fallo de red no debe impedir abrir el menu.
               begin
-                P2P::Runtime.instance.update if defined?(P2P::Runtime)
-                if defined?(P2POnlineMenu) && Input.trigger?(Input::F7)
+                if defined?(P2POnlineMenu) && P2P::Loader.menu_triggered?
+                  P2P::Loader.boot_log("menu Online abierto por tecla")
                   $scene = P2POnlineMenu.new($scene)
+                  return
                 end
               rescue Exception => error
                 P2P::Loader.boot_log(
-                  "error en Scene_Map#update: #{error.class}: #{error.message}")
+                  "error abriendo menu: #{error.class}: #{error.message}")
+              end
+              begin
+                P2P::Runtime.instance.update if defined?(P2P::Runtime)
+              rescue Exception => error
+                P2P::Loader.boot_log(
+                  "error en Runtime#update: #{error.class}: #{error.message}")
               end
             end
           end
-          boot_log("Scene_Map#update parcheado (F7 = menu Online)")
+          boot_log("Scene_Map#update parcheado (Ctrl+O/F7 = menu Online)")
         else
           boot_log("Scene_Map no disponible; update no parcheado")
         end

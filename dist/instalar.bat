@@ -96,7 +96,7 @@ goto :fail
 echo ERROR: PowerShell no esta disponible en este Windows.
 echo No se ha tocado mkxp.json. Hazlo a mano con un editor de texto:
 echo   antes de la ultima } anade esta linea (con coma si hace falta):
-echo     "preloadScript": ["P2P/p2p_preload.rb"]
+echo     "preloadScript": ["preload.rb", "P2P/p2p_preload.rb"]
 echo   y copia la carpeta P2P junta a Game.exe.
 goto :fail
 :copyfail
@@ -128,41 +128,26 @@ $ErrorActionPreference = 'Stop'
 $target = $env:P2P_MKXP
 try {
     if (-not $target -or -not (Test-Path -LiteralPath $target)) { throw 'No se encontro la copia temporal de mkxp.json' }
+    $gameDir = Split-Path -Parent $target
+    $needPreload = Test-Path -LiteralPath (Join-Path $gameDir 'preload.rb')
+    $entries = @()
+    if ($needPreload) { $entries += '"preload.rb"' }
+    $entries += '"P2P/p2p_preload.rb"'
     $text = [IO.File]::ReadAllText($target)
     $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
-    $entry = '"P2P/p2p_preload.rb"'
-    if ($text.Contains($entry)) { exit 0 }
-    $pat = '(?m)^([ \t]*"preloadScript"[ \t]*:[ \t]*\[)([^\]]*?)(\])'
+    $pat = '(?ms)^[ \t]*"preloadScript"[ \t]*:[ \t]*\[(.*?)\]'
     $m = [regex]::Match($text, $pat)
     if ($m.Success) {
-        $open = $m.Groups[1].Value
-        $body = $m.Groups[2].Value
-        $close = $m.Groups[3].Value
-        if ($body.Contains("`n")) {
-            $parts = $body -split "`r?`n"
-            $li = -1
-            for ($i = 0; $i -lt $parts.Count; $i++) { if ($parts[$i].Trim().Length -gt 0) { $li = $i } }
-            $indent = ''
-            if ($li -ge 0) {
-                $lp = $parts[$li]
-                $indent = $lp.Substring(0, $lp.Length - $lp.TrimStart().Length)
-                if (-not $lp.TrimEnd().EndsWith(',')) { $parts[$li] = $lp.TrimEnd() + ',' }
-            } else {
-                $indent = $parts[$parts.Count - 1]
-            }
-            $insertAt = $parts.Count - 1
-            $out = New-Object System.Collections.Generic.List[string]
-            for ($i = 0; $i -lt $parts.Count; $i++) {
-                if ($i -eq $insertAt) { $out.Add($indent + $entry) }
-                $out.Add($parts[$i])
-            }
-            $newBody = $out -join $nl
-        } else {
-            $bt = $body.TrimEnd()
-            if ($bt.Length -eq 0 -or $bt.EndsWith(',')) { $add = $entry } else { $add = ', ' + $entry }
-            $newBody = $bt + $add
-        }
-        $newText = $text.Substring(0, $m.Index) + $open + $newBody + $close + $text.Substring($m.Index + $m.Length)
+        $body = $m.Groups[1].Value
+        $missing = @()
+        foreach ($e in $entries) { if (-not $body.Contains($e)) { $missing += $e } }
+        if ($missing.Count -eq 0) { exit 0 }
+        $trim = $body.TrimEnd()
+        $add = ($missing -join ', ')
+        if ($trim.Length -eq 0 -or $trim.EndsWith(',')) { $newBody = $body + $add }
+        else { $newBody = $body + ', ' + $add }
+        $open = $m.Value.Substring(0, $m.Value.Length - $body.Length - 1)
+        $newText = $text.Substring(0, $m.Index) + $open + $newBody + ']' + $text.Substring($m.Index + $m.Length)
     } else {
         $lines = $text -split "`r?`n"
         $last = -1
@@ -180,14 +165,15 @@ try {
         $cl = $lines[$last]
         $indent = $cl.Substring(0, $cl.Length - $cl.TrimStart().Length)
         if ($indent -match '\S') { $indent = '' }
+        $value = '[' + ($entries -join ', ') + ']'
         $newLines = New-Object System.Collections.Generic.List[string]
         for ($i = 0; $i -lt $lines.Count; $i++) {
-            if ($i -eq $last) { $newLines.Add($indent + '  "preloadScript": [' + $entry + ']') }
+            if ($i -eq $last) { $newLines.Add($indent + '  "preloadScript": ' + $value) }
             $newLines.Add($lines[$i])
         }
         $newText = $newLines -join $nl
     }
-    if (-not $newText.Contains($entry)) { throw 'No se pudo anadir la entrada' }
+    if (-not $newText.Contains('"P2P/p2p_preload.rb"')) { throw 'No se pudo anadir la entrada P2P' }
     [IO.File]::WriteAllText($target, $newText)
     exit 0
 } catch {

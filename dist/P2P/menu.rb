@@ -11,7 +11,14 @@ module P2P
       @runtime = runtime
       @prompt = opts[:prompt] || proc { "" }
       @on_message = opts[:on_message] || proc { |message| }
-      @status = ""
+      @status = @runtime.respond_to?(:status) ? @runtime.status.to_s : ""
+    end
+
+    # Sincroniza el texto con el estado real de la sesion. No pisa un error
+    # local (por ejemplo, "no se pudo unir") con el "sin conexion" generico.
+    def sync_status
+      text = @runtime.respond_to?(:status) ? @runtime.status.to_s : ""
+      @status = text unless text == "sin conexion" && !@status.to_s.empty?
     end
 
     def choose(index)
@@ -75,6 +82,7 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       @status.x = 0
       @status.y = Graphics.height - 96
       @status.width = Graphics.width
+      @last_status = nil
       refresh
     end
 
@@ -92,6 +100,11 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
     def update
       @command.update
       @runtime.update
+      @model.sync_status
+      if @model.status.to_s != @last_status
+        @last_status = @model.status.to_s
+        refresh
+      end
       if Input.trigger?(Input::B)
         return_to_previous
       elsif Input.trigger?(Input::C)
