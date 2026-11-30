@@ -1,0 +1,36 @@
+# Juego original y copias de prueba (nunca subir)
+/Pokemon Z v2.19/
+/analysis/
+/gametest/
+/sockettest/
+/downloads/
+
+# Binarios y datos del juego
+*.exe
+*.dll
+*.rxdata
+*.rxdata.bak
+*.rgssad
+*.rgssad.bak
+*.rxproj
+*.ini
+
+# Partidas y logs
+Game*.rxdata
+*.sav
+*.log
+result.txt
+port_ready.txt
+peer_log.txt
+server_log.txt
+server_ready.txt
+
+# Sistema
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Ruby
+.bundle/
+vendor/bundle/
+*.gem
