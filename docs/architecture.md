@@ -20,15 +20,19 @@ Añadir **intercambios** y **batallas link** a Pokémon Z sin servidor central d
 - TCP no bloqueante.
 - `P2P::Server` y `P2P::Connection`.
 - Framing: `[4 bytes longitud][1 byte tipo][payload]`.
-- `poll` devuelve mensajes; `send_message` encola y envía.
-- Probado como cliente y servidor.
+- `poll` devuelve mensajes; `poll_frames`/`send_frame` exponen frames al adaptador.
+- `SO_REUSEADDR` en el servidor; `connect` usa `select` con timeout y callback de bombeo (sin `sleep`).
+- Tope de 1 MiB al buffer de entrada: un frame excesivo cierra la conexión.
+- Probado como cliente y servidor en Windows (Fase 0) y con winsock falso en Linux.
 
-### 2. Sesión — pendiente
+### 2. Sesión — `src/p2p/session.rb` (hecha, pendiente de prueba en Windows)
 
-- Handshake: protocolo, versión del juego, hash de datos, nombre, trainer ID, `trainertype`, género.
-- Heartbeat y detección de desconexión.
-- Código de sala opcional.
-- Límite de tamaño de mensaje.
+- Handshake: protocolo, versión del juego (**v2.18**), hash de datos, nombre, trainer ID, `trainertype`, género.
+- `HELLO` -> `WELCOME`/`REJECT` con motivo claro; validación también en `WELCOME`.
+- Heartbeat cada 1 s (`PING`/`PONG`); desconexión a los 4 s, sin hilos.
+- `src/p2p/transport.rb` abstrae la conexión (`send_frame`, `poll`, `closed?`) y proporciona un transporte falso para tests.
+- `src/p2p/runtime.rb` + `src/p2p/menu.rb` + `src/p2p_loader.rb`: crear sala / unirse / salir, F7 en el mapa (F8 es del turbo) y log en `P2P/p2p.log`.
+- Código de sala opcional: **no implementado** en Fase 1.
 
 ### 3. Juego — pendiente
 
@@ -58,7 +62,7 @@ Añadir **intercambios** y **batallas link** a Pokémon Z sin servidor central d
 | 90 | PING | C↔S | timestamp |
 | 91 | PONG | C↔S | timestamp |
 
-El payload puede empezar como texto o `Marshal`; para producción conviene un serializador con lista blanca.
+El payload de los tipos implementados usa un codec binario con lista blanca (`src/p2p/protocol.rb`): campos `[2 bytes longitud][bytes]`, enteros en decimal ASCII. **No se usa `Marshal` ni `json`.** Los tipos `TRADE_*` y `BATTLE_*` existen solo como constantes reservadas: se descartan antes de decodificar.
 
 ## Intercambios
 
@@ -125,7 +129,7 @@ Costes:
 
 ## Seguridad
 
-- `Marshal.load` de datos remotos es peligroso. Para producción, serializador con lista blanca.
+- `Marshal.load` de datos remotos es peligroso: el protocolo de sesión ya usa un serializador con lista blanca y nunca llama a `Marshal.load`. El trade (Fase 2) deberá hacer lo mismo.
 - Validar species, nivel, movimientos, habilidad, objeto, IVs/EVs.
 - El host puede validar la party del invitado, pero no hay anti-cheat fuerte en P2P.
 - Código de sesión para evitar conexiones accidentales.

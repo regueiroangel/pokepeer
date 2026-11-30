@@ -7,7 +7,7 @@
 
 ## 0. Identidad y misión
 
-Eres el **orquestador técnico de PokePeer**, un proyecto privado para añadir **batallas link e intercambios** a Pokémon Z v2.19 sin depender de un servidor pagado por el creador.
+Eres el **orquestador técnico de PokePeer**, un proyecto privado para añadir **batallas link e intercambios** a Pokémon Z v2.18 sin depender de un servidor pagado por el creador.
 
 Tu trabajo **no** es escribir todo el código tú mismo. Tu trabajo es:
 
@@ -25,7 +25,7 @@ No inventes APIs, comandos ni resultados. Si una herramienta no existe o falla, 
 
 - **Repo privado:** https://github.com/regueiroangel/pokepeer
 - **Rama principal:** `main`
-- **Juego objetivo:** Pokémon Z v2.19, fan game de Eric Lostie.
+- **Juego objetivo:** Pokémon Z v2.18, fan game de Eric Lostie.
 - **Runtime:** `Game.exe` es **mkxp-z 1.3.0** con **Ruby 1.8.7**.
 - **Base:** Pokémon Essentials v16.x.
 - **Alcance:** **batallas link e intercambios**. Presencia/chat queda fuera por ahora.

@@ -1,5 +1,5 @@
 # PokePeer Online - nucleo de red P2P para mkxp-z / Ruby 1.8.7
-# Probado dentro de Pokemon Z v2.19 (mkxp-z 1.3.0).
+# Probado dentro de Pokemon Z v2.18 (mkxp-z 1.3.0).
 #
 # No usa la libreria socket de Ruby (no existe en este runtime).
 # Usa Win32API + ws2_32 directamente y sockets no bloqueantes.
@@ -20,6 +20,7 @@ module P2P
     IOCTLSOCKET  = Win32API.new(DLL, "ioctlsocket", "llp", "l")
     GETSOCKNAME  = Win32API.new(DLL, "getsockname", "ppp", "l")
     GETSOCKOPT   = Win32API.new(DLL, "getsockopt", "lllpp", "l")
+    SETSOCKOPT   = Win32API.new(DLL, "setsockopt", "pllpl", "l")
     LASTERROR    = Win32API.new(DLL, "WSAGetLastError", "", "l")
 
     AF_INET      = 2
@@ -27,6 +28,7 @@ module P2P
     IPPROTO_TCP  = 6
     SOL_SOCKET   = 0xFFFF
     SO_ERROR     = 0x1007
+    SO_REUSEADDR = 4
     FIONBIO      = 0x8004667E
 
     WSAEWOULDBLOCK  = 10035
@@ -51,26 +53,52 @@ module P2P
   module Protocol
     MAX_FRAME = 1024 * 1024
 
-    # [4 bytes: longitud del payload + 1][1 byte: tipo][payload]
-    def self.encode(type, payload = "")
-      payload = payload.to_s
-      [payload.size + 1].pack("N") + [type & 0xFF].pack("C") + payload
+    # Fuerza bytes en Ruby >= 1.9; en Ruby 1.8.7 es un simple dup.
+    def self.binary(str)
+      s = str.to_s.dup
+      s.force_encoding("ASCII-8BIT") if s.respond_to?(:force_encoding)
+      s
     end
 
-    # Devuelve [mensajes, buffer_restante]. Cada mensaje es [tipo, payload].
-    def self.parse(buffer)
-      messages = []
+    # En Ruby 1.8.7 size ya cuenta bytes; en 1.9+ hay que pedir bytesize.
+    def self.bytesize(str)
+      return str.bytesize if str.respond_to?(:bytesize)
+      str.size
+    end
+
+    # [4 bytes: longitud del payload + 1][1 byte: tipo][payload]
+    def self.encode(type, payload = "")
+      payload = binary(payload)
+      [bytesize(payload) + 1].pack("N") + [type & 0xFF].pack("C") + payload
+    end
+
+    # Divide el buffer en frames completos sin descodificar el payload.
+    def self.split_frames(buffer)
+      buffer = binary(buffer)
+      frames = []
       loop do
         break if buffer.size < 4
         length = buffer[0, 4].unpack("N")[0]
         raise Error, "frame invalido" if length < 1 || length > MAX_FRAME
         break if buffer.size < 4 + length
-        type = buffer[4]
-        payload = buffer[5, length - 1] || ""
-        messages << [type, payload]
+        frames << buffer[0, 4 + length]
         buffer = buffer[(4 + length)..-1] || ""
       end
-      return [messages, buffer]
+      return [frames, buffer]
+    end
+
+    # Devuelve [mensajes, buffer_restante]. Cada mensaje es [tipo, payload].
+    def self.parse(buffer)
+      frames, rest = split_frames(buffer)
+      messages = []
+      frames.each do |frame|
+        length = frame[0, 4].unpack("N")[0]
+        # buffer[4] devuelve un caracter, no un numero: usar unpack("C").
+        type = frame[4, 1].unpack("C")[0]
+        payload = frame[5, length - 1] || ""
+        messages << [type, payload]
+      end
+      return [messages, rest]
     end
   end
 
@@ -109,6 +137,13 @@ module P2P
       return true
     end
 
+    def set_reuseaddr
+      value = [1].pack("l")
+      r = Win32::SETSOCKOPT.call(@fd, Win32::SOL_SOCKET, Win32::SO_REUSEADDR, value, value.size)
+      raise ConnectionError, "setsockopt(SO_REUSEADDR) fallo: #{Win32.last_error}" if r != 0
+      return true
+    end
+
     def bind(host, port)
       addr = Socket.sockaddr(host, port)
       r = Win32::BIND.call(@fd, addr, addr.size)
@@ -132,17 +167,30 @@ module P2P
       return Socket.new(newfd)
     end
 
-    def connect(host, port, timeout = 5.0)
+    # Selecciona escritura con timeout acotado. No usa sleep: el juego puede
+    # seguir bombeando frames/graphics mientras la conexion se establish.
+    def wait_writable(timeout)
+      return -1 if @closed
+      secs = timeout.to_i
+      usecs = ((timeout - secs) * 1000000).to_i
+      return Win32::SELECT.call(0, 0, [1, @fd].pack("ll"), 0,
+        [secs, usecs].pack("ll"))
+    end
+
+    # pump es un callback opcional (proc) que se llama en cada espera.
+    def connect(host, port, timeout = 5.0, pump = nil)
       addr = Socket.sockaddr(host, port)
       r = Win32::CONNECT.call(@fd, addr, addr.size)
       if r != 0
         err = Win32.last_error
         raise ConnectionError, "connect fallo: #{err}" unless Win32.would_block?(err)
-        deadline = Time.now + timeout
+        deadline = Time.now.to_f + timeout.to_f
         loop do
-          return check_connect_error if writable?
-          raise ConnectionError, "timeout conectando a #{host}:#{port}" if Time.now > deadline
-          sleep 0.01
+          ready = wait_writable(0.05)
+          return check_connect_error if ready > 0
+          raise ConnectionError, "select fallo: #{Win32.last_error}" if ready < 0
+          raise ConnectionError, "timeout conectando a #{host}:#{port}" if Time.now.to_f >= deadline
+          pump.call if pump && pump.respond_to?(:call)
         end
       end
       return true
@@ -215,10 +263,10 @@ module P2P
     attr_reader :socket
     attr_accessor :peer
 
-    def self.connect(host, port, timeout = 5.0, peer = nil)
+    def self.connect(host, port, timeout = 5.0, peer = nil, pump = nil)
       sock = Socket.tcp
       begin
-        sock.connect(host, port, timeout)
+        sock.connect(host, port, timeout, pump)
       rescue Exception
         sock.close
         raise
@@ -228,12 +276,15 @@ module P2P
       return conn
     end
 
+    # Un frame valido nunca supera MAX_FRAME: con eso acotamos el buffer.
+    MAX_INPUT_BUFFER = Protocol::MAX_FRAME
+
     def initialize(socket, peer = nil)
       @socket = socket
       @peer = peer
       @inbuf = ""
       @outbuf = ""
-      @messages = []
+      @frames = []
       @closed = false
     end
 
@@ -241,11 +292,16 @@ module P2P
       return @closed
     end
 
-    def send_message(type, payload = "")
+    # Envia un frame ya codificado (lo usa el adaptador de transporte).
+    def send_frame(frame)
       raise ClosedError, "conexion cerrada" if @closed
-      @outbuf << Protocol.encode(type, payload)
+      @outbuf << Protocol.binary(frame)
       flush
       return true
+    end
+
+    def send_message(type, payload = "")
+      return send_frame(Protocol.encode(type, payload))
     end
 
     def flush
@@ -262,24 +318,59 @@ module P2P
       return true
     end
 
+    # Lee del socket y acumula frames completos. Un frame mas grande que
+    # MAX_FRAME o un buffer desbordado cierra la conexion.
+    def pump_incoming
+      return if @closed
+      if @socket.readable?
+        data = @socket.recv_nonblock(65536)
+        if data == :closed || data == :error
+          @closed = true
+          return
+        elsif data != :wouldblock
+          @inbuf << Protocol.binary(data)
+          if @inbuf.size > MAX_INPUT_BUFFER
+            @inbuf = ""
+            @closed = true
+            return
+          end
+          begin
+            frames, @inbuf = Protocol.split_frames(@inbuf)
+          rescue Error
+            @inbuf = ""
+            @closed = true
+            return
+          end
+          @frames.concat(frames)
+        end
+      end
+    end
+
+    # Devuelve los frames completos recibidos (raw).
+    def poll_frames
+      return [] if @closed
+      pump_incoming
+      frames = @frames
+      @frames = []
+      return frames
+    end
+
     # Devuelve la lista de mensajes nuevos: [[tipo, payload], ...]
     def poll
       return [] if @closed
-      if @socket.readable?
-        data = @socket.recv_nonblock(65536)
-        if data == :closed
+      pump_incoming
+      messages = []
+      frames = @frames
+      @frames = []
+      frames.each do |frame|
+        begin
+          parsed, = Protocol.parse(frame)
+          messages.concat(parsed)
+        rescue Error
           @closed = true
-        elsif data == :error
-          @closed = true
-        elsif data != :wouldblock
-          @inbuf << data
-          parsed, @inbuf = Protocol.parse(@inbuf)
-          @messages.concat(parsed)
         end
       end
-      msgs = @messages
-      @messages = []
-      return msgs
+      return messages
     end
 
     def close
@@ -295,6 +386,7 @@ module P2P
 
     def initialize(port, host = "0.0.0.0")
       @socket = Socket.tcp
+      @socket.set_reuseaddr
       @socket.bind(host, port)
       @socket.listen(8)
     end
