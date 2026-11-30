@@ -64,6 +64,9 @@ module P2P
         return frames
       end
 
+      # Inyeccion directa para tests (no forma parte de la interfaz).
+      alias test_receive receive_frame
+
       def closed?
         return @closed
       end
