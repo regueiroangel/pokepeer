@@ -96,7 +96,7 @@ goto :fail
 echo ERROR: PowerShell no esta disponible en este Windows.
 echo No se ha tocado mkxp.json. Hazlo a mano con un editor de texto:
 echo   antes de la ultima } anade esta linea (con coma si hace falta):
-echo     "preloadScript": ["preload.rb", "P2P/p2p_preload.rb"]
+echo     "preloadScript": ["P2P/p2p_preload.rb"]
 echo   y copia la carpeta P2P junta a Game.exe.
 goto :fail
 :copyfail
@@ -129,10 +129,7 @@ $target = $env:P2P_MKXP
 try {
     if (-not $target -or -not (Test-Path -LiteralPath $target)) { throw 'No se encontro la copia temporal de mkxp.json' }
     $gameDir = Split-Path -Parent $target
-    $needPreload = Test-Path -LiteralPath (Join-Path $gameDir 'preload.rb')
-    $entries = @()
-    if ($needPreload) { $entries += '"preload.rb"' }
-    $entries += '"P2P/p2p_preload.rb"'
+    $entries = @('"P2P/p2p_preload.rb"')
     $text = [IO.File]::ReadAllText($target)
     $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
     $pat = '(?ms)^[ \t]*"preloadScript"[ \t]*:[ \t]*\[(.*?)\]'

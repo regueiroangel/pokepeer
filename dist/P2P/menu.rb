@@ -67,6 +67,7 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
     attr_reader :previous
 
     def initialize(previous = nil)
+      p2p_menu_log("init start")
       @previous = previous
       @previous = $scene if @previous.nil? && defined?($scene)
       @runtime = P2P::Runtime.instance
@@ -84,17 +85,26 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       @status.width = Graphics.width
       @last_status = nil
       refresh
+      p2p_menu_log("init ok")
     end
 
     # Escena de verdad: el bucle principal hace $scene.main.
     def main
-      loop do
-        Graphics.update
-        Input.update
-        update
-        break if $scene != self
+      p2p_menu_log("main start")
+      begin
+        loop do
+          Graphics.update
+          Input.update
+          update
+          break if $scene != self
+        end
+      rescue Exception => error
+        p2p_menu_log("main ERROR #{error.class}: #{error.message}")
+        p2p_menu_log((error.backtrace || []).first(8).join(" | "))
+      ensure
+        dispose
+        p2p_menu_log("main end")
       end
-      dispose
     end
 
     def update
@@ -127,6 +137,11 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
     end
 
     private
+
+    def p2p_menu_log(message)
+      P2P::Loader.boot_log("P2POnlineMenu: " + message.to_s) if defined?(P2P::Loader)
+    rescue Exception
+    end
 
     # Vuelve a la misma instancia de Scene_Map que estaba activa, no a una nueva.
     def return_to_previous

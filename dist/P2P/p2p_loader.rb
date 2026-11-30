@@ -116,6 +116,7 @@ module P2P
                 if defined?(P2POnlineMenu) && P2P::Loader.menu_triggered?
                   P2P::Loader.boot_log("menu Online abierto por tecla")
                   $scene = P2POnlineMenu.new($scene)
+                  P2P::Loader.boot_log("menu Online creado")
                   return
                 end
               rescue Exception => error
