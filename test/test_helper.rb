@@ -38,8 +38,8 @@ end
 module FakeWinsock
   class << self
     attr_accessor :last_error, :so_error, :connect_result, :select_results,
-                  :accept_queue, :binds, :listens, :setsockopts, :sent,
-                  :closed, :recv_queues, :connect_calls, :select_calls,
+                  :select_default, :accept_queue, :binds, :listens, :setsockopts,
+                  :sent, :closed, :recv_queues, :connect_calls, :select_calls,
                   :next_fd, :bound_port
 
     def reset!
@@ -47,6 +47,7 @@ module FakeWinsock
       @so_error = 0
       @connect_result = 0
       @select_results = []
+      @select_default = 1
       @accept_queue = []
       @binds = []
       @listens = []
@@ -78,7 +79,7 @@ module FakeWinsock
       Win32API.define("socket") { |af, type, proto| FakeWinsock.fd }
       Win32API.define("ioctlsocket") { |fd, cmd, mode| 0 }
       Win32API.define("bind") do |fd, addr, len|
-        family, port = addr[0, 2].unpack("n")
+        family, port = addr[0, 4].unpack("Sn")
         FakeWinsock.binds << [fd, family, port]
         FakeWinsock.bound_port = port
         0
@@ -99,7 +100,7 @@ module FakeWinsock
       Win32API.define("select") do |nfds, readfds, writefds, exceptfds, timeout|
         FakeWinsock.select_calls += 1
         result = FakeWinsock.select_results.shift
-        result.nil? ? 1 : result
+        result.nil? ? FakeWinsock.select_default : result
       end
       Win32API.define("send") do |fd, data, len, flags|
         FakeWinsock.sent << FakeWinsock.binary(data[0, len])
