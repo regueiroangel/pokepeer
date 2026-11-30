@@ -27,6 +27,15 @@
 
 **Fuera de Fase 1:** no se empieza la batalla ni el trade.
 
+## Fase 1.5 — Kit para un amigo (código hecho; Windows pendiente)
+
+- [x] Vía principal por `preloadScript` de `mkxp.json` (`src/p2p_preload.rb`), sin Ruby ni repack.
+- [x] Instalación diferida sin hilos cuando ya existen `Scene_Map`, `Input` y las ventanas.
+- [x] Mantener la inyección en `Scripts.rxdata` como alternativa.
+- [x] `dist/`: `P2P/` + `instalar.bat` + `desinstalar.bat` + README con LAN y Tailscale.
+- [x] Pruebas de preload con clases falsas, regresión del turbo y APIs reales con archivo:línea.
+- [ ] Ejecutar el kit y jugar dos instancias reales en Windows.
+
 ## Fase 2 — Intercambios
 
 - [ ] Menú de trade y selección de Pokémon.

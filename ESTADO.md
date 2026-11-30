@@ -1,8 +1,141 @@
-# Estado de la Fase 1 — sesión P2P
+# Estado de PokePeer — Fases 1 y 1.5
 
 **Fecha:** 30/11/2026.
 **Juego objetivo:** Pokémon Z **v2.18** (la versión oficial actual; el repo decía v2.19 por error y ya está corregido).
-**Rama:** `goal/fase1`. Sin push a `main`. No se empieza la batalla ni el trade.
+**Rama:** `goal/f15` (parte de `main` 36e8952). Sin push. No se empieza la batalla ni el trade.
+
+---
+
+# Fase 1.5 — instalación sin Ruby y kit para un amigo
+
+**Objetivo:** que un amigo pueda probar PokePeer en su PC Windows sin instalar Ruby y sin repackear los 5 MB de `Data/Scripts.rxdata`.
+
+## Qué cambió
+
+1. **Vía principal: `preloadScript` de `mkxp.json`.** El kit añade
+   `"P2P/p2p_preload.rb"` a la clave activa `preloadScript`. mkxp-z ejecuta ese
+   archivo después de descodificar `Scripts.rxdata` pero antes de ejecutar sus
+   scripts: `Graphics` e `Input` ya existen, pero `Scene_Map` y las ventanas del
+   juego todavía no.
+2. **Instalación diferida sin hilos ni timers.** `p2p_preload.rb` carga
+   `p2p_loader.rb`; el loader carga la lógica pura (`core`, `protocol`,
+   `transport`, `session`, `runtime`) y engancha `Graphics.update`. En el primer
+   frame en que ya existen `Scene_Map`, `Input`, `Window_CommandPokemon` y
+   `Window_UnformattedTextPokemon`, carga `menu.rb` (su guard crea
+   `P2POnlineMenu`) y parchea `Scene_Map#update` una sola vez.
+3. **La inyección en `Scripts.rxdata` sigue funcionando.** Si el loader se
+   ejecuta después de los scripts, `game_ready?` ya es verdadero y se instala
+   inmediatamente. `tools/inject_script.rb` no se ha tocado.
+4. **No se activa el `preload.rb` dormido del juego.** Ese archivo hace un fix
+   de Zlib con `MKXP.zinflate`; activarlo sin necesidad podría romper el juego en
+   esta build. El kit solo añade su propia entrada y no lo modifica.
+5. **Hallazgo importante: no se puede restaurar `Graphics.update`.** El juego
+   reenvuelve ese método después del preload:
+   - `062 - Transitions.rb:11` → `alias update_KGC_SpecialTransition update`
+   - `229 - TurboNuevo.rb:40` → `alias fast_forward_update update`
+   - `229 - TurboNuevo.rb:54` → `def update`
+
+   Restaurar el método original al instalar borraría el wrapper del turbo. El
+   hook de PokePeer se queda en la cadena: tras instalar solo cuesta una
+   comprobación booleana por frame y el turbo sigue funcionando. Hay una prueba
+   de regresión que simula exactamente esos alias.
+
+## Kit `dist/`
+
+    dist/
+      instalar.bat          # copia P2P/, backup de mkxp.json, añade preloadScript
+      desinstalar.bat       # restaura el backup o quita solo nuestra entrada
+      README.md             # pasos para el amigo, LAN y Tailscale
+      P2P/
+        core.rb  protocol.rb  transport.rb  session.rb
+        runtime.rb  menu.rb  p2p_loader.rb  p2p_preload.rb
+
+No contiene assets, gráficos, audio, mapas, PBS, DLL, `.exe`, `Data/`,
+`Scripts.rxdata` ni partidas. Los 8 `.rb` son copias byte a byte de `src/`
+(comprobado por `TestDistKit`).
+
+## Qué SÍ está probado aquí (evidencia real)
+
+Comando `ruby test/run_all.rb`:
+
+    80 tests, 0 fallos
+    TODO EN VERDE
+
+Los 80 incluyen los 47 de la Fase 1 y estos nuevos:
+
+- `TestPreload#test_preload_instalacion_diferida_con_clases_de_juego_falsas`:
+  subproceso aislado con `Graphics`, `Input` y `Kernel.pbMessageFreeText`
+  falsos. Sin `Scene_Map`/ventanas al cargar el preload no se instala y no hay
+  excepción; al definirlas y llamar `Graphics.update` se instala, se sigue
+  llamando al `update` original de `Scene_Map`, F7 cambia `$scene` a
+  `P2POnlineMenu` y dos frames no duplican el parche.
+- `TestPreload#test_preload_no_pierde_el_wrapper_del_turbo`: reproduce los
+  alias de `062 - Transitions.rb` y `229 - TurboNuevo.rb`, instala y comprueba
+  que el wrapper del turbo se sigue llamando.
+- `TestPreload#test_inyeccion_instala_al_momento`: la vía alternativa
+  (`p2p_loader.rb` inyectado después de los scripts) instala al momento y define
+  `P2POnlineMenu`.
+- `TestPreload#test_preload_sin_Graphics_no_lanza_y_no_instala`.
+- `TestPreload#test_loader_y_preload_sin_hilos_ni_apis_prohibidas` (sin
+  `Thread`, `require_relative`, `JSON.`, `Marshal.load/dump` ni `sleep`).
+- `TestApiReal` (24 comprobaciones): lee la línea exacta de los scripts reales
+  y verifica cada API que usa PokePeer. Si la carpeta de scripts no existe,
+  salta con `[SALTO]` en vez de fallar.
+- `TestDistKit` (4 comprobaciones): los 8 `.rb` del kit coinciden con `src/`,
+  no hay archivos del juego, los `.bat` están en CRLF y el README explica LAN,
+  Tailscale, F7, 45690 y la desinstalación.
+
+### APIs del juego verificadas contra los scripts extraídos
+
+| API / comportamiento | Evidencia real (archivo:línea) | Uso en PokePeer |
+|---|---|---|
+| Bucle raíz | `255 - Main.rb:75` `Graphics.update`, `:82` `$scene.main` | Punto donde ya están todas las clases; el hook instala en el primer frame |
+| `Scene_Map` | `057 - Scene_Map.rb:6` clase, `:62` `main`, `:100` `update` | Parche de `update` y bombeo de la sesión |
+| `Graphics.update` / `Input.update` | `057 - Scene_Map.rb:66/67` | Se reenvuelve solo `Graphics.update`; `Input.update` no se toca |
+| `Input.trigger?` | `057 - Scene_Map.rb:131` `Input.trigger?(Input::C)` | Mismo patrón para `Input::F7` |
+| `Input::F7` / `F8` | `169 - PSystem_Controls.rb:31/32` (`F7=27`, `F8=28`) | F7 abre el menú; F8 se deja para el turbo |
+| `Window_CommandPokemon` | `051 - SpriteWindow.rb:3232` clase, `:3235` `initialize(commands,width=nil)` | Menú de tres comandos |
+| `Window_UnformattedTextPokemon` | `051 - SpriteWindow.rb:3435` clase, `:3442` `text=`, `:3457` `initialize(text="")` | Ventana de estado |
+| `Graphics.width` | `051 - SpriteWindow.rb:3327` | Posicionar las ventanas |
+| `Kernel.pbMessageFreeText` | `054 - TextEntry.rb:816` firma completa | Pedir `IP:puerto` |
+| Reenvuelto de `Graphics.update` | `062 - Transitions.rb:11`, `229 - TurboNuevo.rb:40/54` | Motivo por el que el hook no se restaura |
+
+### Lógica del instalador
+
+La edición de `mkxp.json` se probó con una simulación equivalente sobre el
+`mkxp.json` real (que tiene comentarios `//`) y sobre casos con
+`preloadScript` en una línea, en varias líneas y vacío: el resultado es JSON
+válido tras quitar comentarios y comas finales, y la entrada no se duplica.
+Los `.bat` están en CRLF y validan `Game.exe`, `mkxp.json` y
+`Data\Scripts.rxdata` antes de tocar nada.
+
+## Qué NO está probado aquí (pendiente en Windows)
+
+- Ejecutar `instalar.bat` / `desinstalar.bat` en Windows real (PowerShell 5.1,
+  xcopy, permisos, SmartScreen). Aquí no hay Windows.
+- Que mkxp-z 1.3.0 de esta build lea `preloadScript` y ejecute
+  `P2P/p2p_preload.rb` antes de `Scripts.rxdata` (el código de mkxp-z lo
+  soporta y el `mkxp.json` lo documenta, pero no se ha ejecutado).
+- Que F7 abra `P2POnlineMenu` en el juego real, que las ventanas se vean bien y
+  que el parche de `Scene_Map#update` no interfiera con el turbo.
+- TCP real con `ws2_32` entre dos ventanas, firewall de Windows, NAT y
+  Tailscale.
+- Que el juego arranque con el kit instalado en una copia real v2.18.
+
+Los pasos exactos para el amigo están en [`dist/README.md`](dist/README.md).
+Si algo falla, el primer sitio a mirar es `P2P\p2p.log`.
+
+## Archivos de esta fase
+
+- `src/p2p_loader.rb` (refactor: preload + inyección, instalación diferida).
+- `src/p2p_preload.rb` (nuevo, entrada de `preloadScript`).
+- `dist/` (kit completo, `.bat` y README).
+- `test/test_preload.rb`, `test/test_api_real.rb`, `test/test_dist_kit.rb`.
+- `README.md` (vía principal sin Ruby).
+
+---
+
+# Fase 1 — sesión P2P (histórico)
 
 ## Entorno donde se ha trabajado
 

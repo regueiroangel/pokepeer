@@ -9,7 +9,7 @@ Añadir **intercambios** y **batallas link** a Pokémon Z sin servidor central d
 - **No reescribir Pokémon Essentials.** Reutilizar `PokeBattle_Battle`, `pbStartTrade` y la escena existente.
 - **No bloquear el juego.** Sockets no bloqueantes y bombeo desde `Scene_Map#update` o bucles de espera con `Graphics.update`.
 - **Ruby 1.8.7.** Sin gems, sin `require_relative`, sin hilos para la lógica del juego.
-- **Todo parche es reversible.** Backup de `Scripts.rxdata` y scripts externos cargados por un loader.
+- **Todo parche es reversible.** La vía principal es `preloadScript` de `mkxp.json` (el kit guarda `mkxp.json.p2p.bak`); la inyección en `Scripts.rxdata` sigue disponible con backup `.bak`.
 - **Misma versión en ambos clientes.** Handshake con versión y hash de datos.
 
 ## Capas
@@ -32,6 +32,7 @@ Añadir **intercambios** y **batallas link** a Pokémon Z sin servidor central d
 - Heartbeat cada 1 s (`PING`/`PONG`); desconexión a los 4 s, sin hilos.
 - `src/p2p/transport.rb` abstrae la conexión (`send_frame`, `poll`, `closed?`) y proporciona un transporte falso para tests.
 - `src/p2p/runtime.rb` + `src/p2p/menu.rb` + `src/p2p_loader.rb`: crear sala / unirse / salir, F7 en el mapa (F8 es del turbo) y log en `P2P/p2p.log`.
+- `src/p2p_preload.rb` es la entrada principal desde `mkxp.json`. Engancha `Graphics.update` y espera, sin hilos, a que existan `Scene_Map`, `Input` y las clases de ventana para instalar. No restaura `Graphics.update` porque el juego lo reenvuelve en `062 - Transitions.rb:11` y `229 - TurboNuevo.rb:40/54` (turbo).
 - Código de sala opcional: **no implementado** en Fase 1.
 
 ### 3. Juego — pendiente
