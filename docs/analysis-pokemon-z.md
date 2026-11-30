@@ -376,7 +376,7 @@ Plan:
 ### Semana 1 — Núcleo y presencia
 
 - Crear P2P con Server, Client, framing, handshake y heartbeat.
-- Menú mínimo (F8 o menú de pausa): “Crear sala LAN”, “Unirse a IP”, “Salir”.
+- Menú mínimo (F7 en la implementación; F8 está ocupado por el turbo del juego): “Crear sala LAN”, “Unirse a IP”, “Salir”.
 - Hook en Scene_Map#update y Spriteset_Map.
 - Ver al otro jugador moverse en el mapa.
 - Chat básico con pbEnterText.

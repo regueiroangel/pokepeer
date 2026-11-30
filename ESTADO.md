@@ -47,6 +47,11 @@ Comando `ruby test/run_all.rb` (salida real):
     . TestCore#test_poll_devuelve_tipo_entero_y_payload
     . TestCore#test_send_frame_envia_bytes_por_el_socket
     . TestCore#test_servidor_activa_reuseaddr_antes_de_bind
+    . TestMenuApi#test_b_vuelve_sin_cerrar_la_sesion
+    . TestMenuApi#test_constructor_de_comandos_y_ventana_de_estado
+    . TestMenuApi#test_loader_usa_f7_y_fuentes_no_usan_apis_inexistentes
+    . TestMenuApi#test_main_vuelve_a_la_instancia_anterior_al_salir
+    . TestMenuApi#test_prompt_usa_la_firma_de_kernel_pbmessagefreetext
     . TestProtocol#test_frame_malformado
     . TestProtocol#test_generacion_de_frames_y_resto
     . TestProtocol#test_lista_blanca_rechaza_trade
@@ -82,7 +87,7 @@ Comando `ruby test/run_all.rb` (salida real):
     . TestTransport#test_fake_transport_closed
     . TestTransport#test_fake_transport_entrega_frames_al_peer
     ----------------------------------------
-    42 tests, 0 fallos
+    47 tests, 0 fallos
     TODO EN VERDE
 
 En concreto queda demostrado:
@@ -99,12 +104,29 @@ En concreto queda demostrado:
 
 - Ejecutar el juego: **imposible en esta máquina** (Windows + mkxp-z). Por tanto no está verificado:
   - Que `load "P2P/*.rb"` funcione desde el `customScript`/Scripts.rxdata parcheado con `tools/inject_script.rb`.
-  - Que el parche de `Scene_Map#update` y la tecla **F8** abran realmente `P2POnlineMenu`.
-  - Que `Window_Command`, `Window_Base`, `Graphics.width/height` y `Kernel.pbMessageFreeText` se comporten como se espera en esta build del juego (la UI del menú está escrita contra la API Essentials estándar).
+  - Que el parche de `Scene_Map#update` y la tecla **F7** abran realmente `P2POnlineMenu` (F8 la usa el turbo).
+  - Que `Window_CommandPokemon`, `Window_UnformattedTextPokemon`, `Graphics.width/height` y `Kernel.pbMessageFreeText` se comporten como se espera en esta build del juego (firmas verificadas en la tabla anterior, pero ejecutadas solo con stubs aquí).
   - Comunicación TCP real con `ws2_32` entre dos ventanas: `bind`, `accept` y `connect` reales, NAT/f firewall, y latencia real de `PING`/`PONG`.
   - Que `Data/Scripts.rxdata` exista en la ruta usada por `Runtime#data_hash` (si no existe, se usa solo la versión del juego como hash; **ambos jugadores deben tener la misma instalación**).
 - No hay prueba de reconexión, código de sala, presence/chat, trade ni batalla: están fuera de Fase 1.
 - `Marshal` sigue usándose en `tools/inject_script.rb` para repack de `Scripts.rxdata` (es local, no datos remotos) y en la Fase 0; el protocolo de sesión no lo usa.
+
+## Comprobación de APIs reales de Pokémon Z v2.18
+
+Verificado contra los 255 scripts extraídos en
+`/home/regueiroangel/work/games/pokemon-z/analysis/scripts` (mismos números de línea que `docs/analysis-pokemon-z.md`). Ninguna llamada de Fase 1 usa una API inexistente:
+
+| API tocada | Evidencia real en el juego | Uso en PokePeer |
+|---|---|---|
+| `Window_CommandPokemon` | `051 - SpriteWindow.rb:3232` (clase), `:3235` (`initialize(commands,width=nil)`), `:3252` (`newWithSize`). **No existe `Window_Command`** en el juego. | `menu.rb`: `Window_CommandPokemon.new(comandos, 200)`. |
+| `Window_UnformattedTextPokemon` | `051 - SpriteWindow.rb:3435` (clase), `:3442` (`text=`), `:3457` (`initialize(text="")`). | `menu.rb`: ventana de estado con `text=` (reemplaza a `Window_Base`). |
+| `Kernel.pbMessageFreeText` | `054 - TextEntry.rb:816`: `def Kernel.pbMessageFreeText(message,currenttext,passwordbox,maxlength,width=240,&block)`. Existe además `pbMessageFreeText(text,startMsg,maxlength)` en `134 - PScreen_Party.rb:816`, pero es un método de esa escena, **no** el de `Kernel`. | `menu.rb` llama al de `Kernel` con 4 argumentos: `(mensaje, "", false, 64)`. |
+| `Input::F7` / `Input::F8` | `169 - PSystem_Controls.rb:31` (`F7 = 27`), `:32` (`F8 = 28`). `229 - TurboNuevo.rb:96` usa `Input::F8` para captura/turbo. | `p2p_loader.rb` usa `Input.trigger?(Input::F7)`; nunca F8. |
+| `Graphics.width` / `Graphics.height` | API RGSS de mkxp-z (no está en `Scripts.rxdata`); uso real en `051 - SpriteWindow.rb:3327` (`Graphics.width`) y `174 - Debug.rb:234` (`Graphics.width, Graphics.height`). | `menu.rb` posiciona la ventana con `Graphics.width`/`Graphics.height`. |
+| `Window_Base` | No hay `class Window_Base` en los 255 scripts: es API RGSS de mkxp-z. | **No se usa**; se prefiere la clase del juego `Window_UnformattedTextPokemon`. |
+| `Scene_Map` | `057 - Scene_Map.rb:6` (clase), `:62` (`main`, con `if $scene != self` en `:69`), `:100` (`update`). El bucle raíz llama `$scene.main` en `255 - Main.rb:82`. | `P2POnlineMenu#main` hace `Graphics.update`/`Input.update`/`update` y devuelve `$scene` a la instancia anterior de `Scene_Map`. |
+
+La suite incluye `test/test_menu_api.rb`, que define stubs con **estas mismas firmas** y verifica que `menu.rb` y `p2p_loader.rb` las respetan, sin RGSS.
 
 ## Prueba exacta de dos instancias en Windows
 
@@ -118,13 +140,13 @@ En concreto queda demostrado:
        ruby tools\inject_script.rb "C:\PokePeer\B\Data\Scripts.rxdata" "P2P Loader" "C:\ruta\pokepeer\src\p2p_loader.rb"
 
 4. Arranca `Game.exe` de A y de B (la carpeta `P2P\` debe quedar junto al exe).
-5. En A, dentro del mapa, pulsa **F8** -> *Crear sala*. Anota el puerto mostrado (por defecto 45690) y comprueba `P2P\p2p.log`: debe decir `sala creada en el puerto 45690`.
-6. En B, pulsa **F8** -> *Unirse por IP:puerto* y escribe `127.0.0.1:45690` (usa la IP lan de A si están en equipos distintos).
+5. En A, dentro del mapa, pulsa **F7** -> *Crear sala*. Anota el puerto mostrado (por defecto 45690) y comprueba `P2P\p2p.log`: debe decir `sala creada en el puerto 45690`.
+6. En B, pulsa **F7** -> *Unirse por IP:puerto* y escribe `127.0.0.1:45690` (usa la IP lan de A si están en equipos distintos).
 7. En ambos logs deben aparecer, en este orden: `conectado a ...`, `conexion entrante aceptada`, `handshake OK con ...`. El menú debe mostrar `estado: connected` y el nombre del otro entrenador.
 8. Deja los juegos abiertos más de 3 segundos: el heartbeat no debe generar errores ni desconexiones en los logs.
 9. Cierra el proceso de B sin avisar. En A, en **menos de 5 segundos**, el menú debe pasar a `estado: disconnected` y el log debe decir `desconectado: sin respuesta por 4.xs` (o `transporte cerrado` si Windows notifica el cierre antes).
 10. **Rechazo por versión:** repite el paso 6 pero cambia en B la constante `VERSION` de `src/p2p/protocol.rb` a `2` (o `GAME_VERSION` a `2.19`). En A el log debe mostrar `rechazado: version de protocolo distinta: local=1 remoto=2` (o `version del juego distinta: local=2.18 remoto=2.19`), y en B `rechazado por el peer: ...`. Restaura el archivo después.
-11. Para salir limpiamente, pulsa F8 -> *Salir* en ambos.
+11. Para salir limpiamente, pulsa F7 -> *Salir* en ambos. La escena debe volver a la **misma instancia** de `Scene_Map` que estaba activa (no a una nueva).
 
 Si alguno de los pasos 5-10 falla, anota el mensaje exacto de `P2P\p2p.log`: es la prueba que falta y no debe darse por buena.
 

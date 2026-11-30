@@ -40,7 +40,7 @@ end
 
 P2P::Loader.load_all
 
-# Bombeo de la sesion desde el mapa y acceso al menu con F8.
+# Bombeo de la sesion desde el mapa y acceso al menu con F7 (F8 es del turbo).
 if defined?(Scene_Map) && defined?(Input)
   class Scene_Map
     alias p2p_update_without_online update unless method_defined?(:p2p_update_without_online)
@@ -49,8 +49,8 @@ if defined?(Scene_Map) && defined?(Input)
       p2p_update_without_online
       begin
         P2P::Runtime.instance.update if defined?(P2P::Runtime)
-        if defined?(P2POnlineMenu) && Input.trigger?(Input::F8)
-          $scene = P2POnlineMenu.new
+        if defined?(P2POnlineMenu) && Input.trigger?(Input::F7)
+          $scene = P2POnlineMenu.new($scene)
         end
       rescue Exception => error
         P2P::Loader.boot_log("error en Scene_Map#update: #{error.class}: #{error.message}")

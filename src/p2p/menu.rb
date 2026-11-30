@@ -3,7 +3,7 @@
 # cuando el juego ya cargo Window_Command / Scene_Map.
 module P2P
   class MenuModel
-    COMMANDS = ["Crear sala", "Unirse por IP:puerto", "Salir"]
+    COMMANDS = ["Crear sala", "Unirse por IP:puerto", "Salir"] unless const_defined?(:COMMANDS)
 
     attr_reader :status
 
@@ -45,33 +45,59 @@ module P2P
   end
 end
 
-# Escena minima: tres comandos y una ventana de estado. Se abre con F8 desde
-# Scene_Map#update (parche en p2p_loader.rb).
-if defined?(Window_Command) && defined?(Scene_Map) && defined?(Input)
+# Escena minima: tres comandos y una ventana de estado. Se abre con F7 desde
+# Scene_Map#update (parche en p2p_loader.rb). F8 está ocupado por el turbo.
+# APIs verificadas en Pokemon Z v2.18:
+#   Window_CommandPokemon  -> 051 - SpriteWindow.rb:3232
+#   Window_UnformattedTextPokemon -> 051 - SpriteWindow.rb:3435
+#   Kernel.pbMessageFreeText -> 054 - TextEntry.rb:816
+#   Graphics.width/height  -> mkxp-z RGSS (usado en 051 - SpriteWindow.rb:3327)
+#   Input::F7 -> 169 - PSystem_Controls.rb:31
+#   Scene_Map#main/update -> 057 - Scene_Map.rb:62/100
+if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
+   defined?(Scene_Map) && defined?(Input)
   class P2POnlineMenu
-    def initialize
+    attr_reader :previous
+
+    def initialize(previous = nil)
+      @previous = previous
+      @previous = $scene if @previous.nil? && defined?($scene)
       @runtime = P2P::Runtime.instance
       prompt = proc do
-        Kernel.pbMessageFreeText("IP:puerto (ej. 192.168.1.10:45690)",
-          "", false, 64)
+        # Firma real: pbMessageFreeText(message,currenttext,passwordbox,maxlength,width=240)
+        Kernel.pbMessageFreeText("IP:puerto (ej. 192.168.1.10:45690)", "", false, 64)
       end
       @model = P2P::MenuModel.new(@runtime, :prompt => prompt)
-      @command = Window_Command.new(200, P2P::MenuModel::COMMANDS)
+      @command = Window_CommandPokemon.new(P2P::MenuModel::COMMANDS, 200)
       @command.x = Graphics.width - 200
       @command.y = 64
-      @status = Window_Base.new(0, Graphics.height - 96, Graphics.width, 96)
+      @status = Window_UnformattedTextPokemon.new("")
+      @status.x = 0
+      @status.y = Graphics.height - 96
+      @status.width = Graphics.width
       refresh
+    end
+
+    # Escena de verdad: el bucle principal hace $scene.main.
+    def main
+      loop do
+        Graphics.update
+        Input.update
+        update
+        break if $scene != self
+      end
+      dispose
     end
 
     def update
       @command.update
       @runtime.update
       if Input.trigger?(Input::B)
-        $scene = Scene_Map.new
+        return_to_previous
       elsif Input.trigger?(Input::C)
         result = @model.choose(@command.index)
         if result == :exit
-          $scene = Scene_Map.new
+          return_to_previous
         else
           refresh
         end
@@ -79,14 +105,21 @@ if defined?(Window_Command) && defined?(Scene_Map) && defined?(Input)
     end
 
     def refresh
-      @status.contents.clear if @status && @status.contents
-      @status.draw_text(8, 4, Graphics.width - 16, 24, "Online - PokePeer") if @status
-      @status.draw_text(8, 32, Graphics.width - 16, 48, @model.status.to_s) if @status
+      @status.text = "Online - PokePeer\n" + @model.status.to_s if @status
     end
 
     def dispose
       @command.dispose if @command
       @status.dispose if @status
+    end
+
+    private
+
+    # Vuelve a la misma instancia de Scene_Map que estaba activa, no a una nueva.
+    def return_to_previous
+      scene = @previous
+      scene = Scene_Map.new if !scene || scene == self
+      $scene = scene
     end
   end
 end

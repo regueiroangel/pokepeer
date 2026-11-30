@@ -1,0 +1,217 @@
+# Stubs con las firmas REALES de Pokemon Z v2.18. No se ejecuta RGSS aquí:
+# solo se comprueba que nuestro codigo llama a las APIs que existen.
+module Graphics
+  class << self
+    attr_accessor :updates
+
+    def width
+      640
+    end
+
+    def height
+      360
+    end
+
+    def update
+      @updates = (@updates || 0) + 1
+    end
+
+    def reset!
+      @updates = 0
+    end
+  end
+end
+
+module Input
+  C  = 13
+  B  = 12
+  F7 = 27   # 169 - PSystem_Controls.rb:31
+  F8 = 28   # ocupado por el turbo (229 - TurboNuevo.rb:96)
+
+  class << self
+    attr_accessor :triggers, :updates
+
+    def trigger?(button)
+      (@triggers || []).include?(button)
+    end
+
+    def update
+      @updates = (@updates || 0) + 1
+    end
+
+    def reset!
+      @triggers = []
+      @updates = 0
+    end
+  end
+end
+
+class Scene_Map
+  def update; end
+end
+
+# 051 - SpriteWindow.rb:3232 / :3235 / :3252
+class Window_CommandPokemon
+  attr_accessor :x, :y, :index
+  attr_reader :commands, :width
+
+  def initialize(commands, width = nil)
+    @commands = commands
+    @width = width
+    @index = 0
+  end
+
+  def update; end
+
+  def dispose; end
+end
+
+# 051 - SpriteWindow.rb:3435 / :3442 / :3457
+class Window_UnformattedTextPokemon
+  attr_accessor :x, :y, :width
+  attr_reader :text
+
+  def initialize(text = "")
+    @text = text
+  end
+
+  def text=(value)
+    @text = value
+  end
+
+  def dispose; end
+end
+
+# 054 - TextEntry.rb:816 (firma de Kernel, no la de PScreen_Party.rb:816).
+module Kernel
+  class << self
+    attr_accessor :free_text_args
+
+    def pbMessageFreeText(message, currenttext, passwordbox, maxlength, width = 240, &block)
+      @free_text_args = [message, currenttext, passwordbox, maxlength, width]
+      "127.0.0.1:45690"
+    end
+  end
+end
+
+# Se carga una sola vez con los stubs ya definidos para que el guard de
+# menu.rb cree P2POnlineMenu (en el helper se cargo sin stubs).
+load File.join($P2P_ROOT, "src/p2p/menu.rb")
+
+class MenuApiRuntime
+  attr_reader :calls
+
+  def initialize
+    @calls = []
+  end
+
+  def update
+    @calls << :update
+  end
+
+  def host
+    @calls << :host
+    true
+  end
+
+  def join(address)
+    @calls << [:join, address]
+    true
+  end
+
+  def leave
+    @calls << :leave
+    true
+  end
+
+  def status
+    "estado: connected"
+  end
+
+  def last_error
+    ""
+  end
+end
+
+class TestMenuApi < TinyTest::Case
+  def setup
+    @saved_instance = P2P::Runtime.instance_variable_get(:@instance)
+    @saved_scene = $scene
+    @runtime = MenuApiRuntime.new
+    P2P::Runtime.instance_variable_set(:@instance, @runtime)
+    @previous = Scene_Map.new
+    $scene = @previous
+    Graphics.reset!
+    Input.reset!
+    Kernel.free_text_args = nil
+  end
+
+  def teardown
+    P2P::Runtime.instance_variable_set(:@instance, @saved_instance)
+    $scene = @saved_scene
+  end
+
+  def test_constructor_de_comandos_y_ventana_de_estado
+    scene = P2POnlineMenu.new(@previous)
+    command = scene.instance_variable_get(:@command)
+    status = scene.instance_variable_get(:@status)
+    assert_equal(Window_CommandPokemon, command.class)
+    assert_equal(["Crear sala", "Unirse por IP:puerto", "Salir"], command.commands)
+    assert_equal(200, command.width)
+    assert_equal(640 - 200, command.x)
+    assert_equal(Window_UnformattedTextPokemon, status.class)
+    assert_include(status.text, "Online - PokePeer")
+    assert_equal(360 - 96, status.y)
+  end
+
+  def test_prompt_usa_la_firma_de_kernel_pbmessagefreetext
+    scene = P2POnlineMenu.new(@previous)
+    command = scene.instance_variable_get(:@command)
+    command.index = 1
+    Input.triggers = [Input::C]
+    scene.update
+    assert_equal([[:join, "127.0.0.1:45690"]], @runtime.calls.select { |c| c.is_a?(Array) })
+    args = Kernel.free_text_args
+    assert(args.is_a?(Array))
+    assert_equal(5, args.length) # 4 obligatorios + width por defecto
+    assert_equal("", args[1])
+    assert_equal(false, args[2])
+    assert_equal(64, args[3])
+    assert_equal(240, args[4])
+  end
+
+  def test_main_vuelve_a_la_instancia_anterior_al_salir
+    scene = P2POnlineMenu.new(@previous)
+    $scene = scene
+    command = scene.instance_variable_get(:@command)
+    command.index = 2 # Salir
+    Input.triggers = [Input::C]
+    scene.main
+    assert($scene.equal?(@previous))
+    assert(Graphics.updates >= 1)
+    assert(Input.updates >= 1)
+    assert(@runtime.calls.include?(:leave))
+  end
+
+  def test_b_vuelve_sin_cerrar_la_sesion
+    scene = P2POnlineMenu.new(@previous)
+    $scene = scene
+    Input.triggers = [Input::B]
+    scene.main
+    assert($scene.equal?(@previous))
+    assert_equal(false, @runtime.calls.include?(:leave))
+  end
+
+  def test_loader_usa_f7_y_fuentes_no_usan_apis_inexistentes
+    menu = File.read(File.join($P2P_ROOT, "src/p2p/menu.rb"))
+    loader = File.read(File.join($P2P_ROOT, "src/p2p_loader.rb"))
+    assert(menu.include?("Window_CommandPokemon.new"))
+    assert_equal(nil, menu[/Window_Command\.new|Window_Base/])
+    assert(menu.include?("Kernel.pbMessageFreeText"))
+    assert(loader.include?("Input::F7"))
+    assert_equal(nil, loader[/Input::F8/])
+    assert(Kernel.respond_to?(:pbMessageFreeText))
+    arity = Kernel.method(:pbMessageFreeText).arity
+    assert(arity == -5 || arity >= 4)
+  end
+end

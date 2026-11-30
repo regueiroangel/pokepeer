@@ -94,7 +94,7 @@ El juego original se queda fuera por tamaño y por derechos de autor. Las herram
        ruby tools/inject_script.rb "RUTA/Data/Scripts.rxdata" "P2P Loader" "ruta/a/pokepeer/src/p2p_loader.rb"
 
    La herramienta hace backup de `Scripts.rxdata` si no existe.
-6. En el mapa, pulsa **F8** para abrir el menú Online: *Crear sala*, *Unirse por IP:puerto* o *Salir*.
+6. En el mapa, pulsa **F7** para abrir el menú Online: *Crear sala*, *Unirse por IP:puerto* o *Salir*.
 7. Todo se escribe en `P2P/p2p.log`. Los pasos exactos de la prueba de dos instancias están en `ESTADO.md`.
 
 ### Pruebas en Linux (sin juego ni gems)

@@ -4,7 +4,7 @@
 
 Fase 1 implementada. `p2p_loader.rb` es el único script que se inyecta en `Scripts.rxdata`; carga el resto desde la carpeta `P2P/` junto a `Game.exe`.
 
-    p2p_loader.rb    # loader + parche de Scene_Map#update (F8 abre el menú)
+    p2p_loader.rb    # loader + parche de Scene_Map#update (F7 abre el menú)
     p2p/
       core.rb        # sockets, framing, server/connection (hecho)
       protocol.rb    # tipos, esquemas y codec binario con lista blanca (hecho)

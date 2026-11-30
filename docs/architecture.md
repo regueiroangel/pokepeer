@@ -31,7 +31,7 @@ Añadir **intercambios** y **batallas link** a Pokémon Z sin servidor central d
 - `HELLO` -> `WELCOME`/`REJECT` con motivo claro; validación también en `WELCOME`.
 - Heartbeat cada 1 s (`PING`/`PONG`); desconexión a los 4 s, sin hilos.
 - `src/p2p/transport.rb` abstrae la conexión (`send_frame`, `poll`, `closed?`) y proporciona un transporte falso para tests.
-- `src/p2p/runtime.rb` + `src/p2p/menu.rb` + `src/p2p_loader.rb`: crear sala / unirse / salir, F8 en el mapa y log en `P2P/p2p.log`.
+- `src/p2p/runtime.rb` + `src/p2p/menu.rb` + `src/p2p_loader.rb`: crear sala / unirse / salir, F7 en el mapa (F8 es del turbo) y log en `P2P/p2p.log`.
 - Código de sala opcional: **no implementado** en Fase 1.
 
 ### 3. Juego — pendiente
