@@ -1,13 +1,30 @@
-# PokePeer Online - loader externo (Ruby 1.8.7 compatible)
-# Inyectar este unico archivo antes de Main con tools/inject_script.rb.
-# Los demas .rb se cargan desde disco (carpeta P2P/ al lado de Game.exe).
+# PokePeer Online - loader (Ruby 1.8.7 compatible)
+# Dos formas de entrada:
+#   * preloadScript de mkxp.json -> P2P/p2p_preload.rb carga este archivo antes
+#     de ejecutar los scripts del juego; la instalacion se diferencia hasta
+#     que existan Scene_Map y las ventanas (ver defer_install).
+#   * inyeccion en Scripts.rxdata -> este archivo se ejecuta despues de los
+#     scripts del juego; game_ready? es verdadero y la instalacion es inmediata.
 module P2P
   module Loader
-    FILES = ["core.rb", "protocol.rb", "transport.rb", "session.rb",
-             "runtime.rb", "menu.rb"]
+    # Logica pura: no depende de clases RGSS, se puede cargar en preload.
+    PURE_FILES = ["core.rb", "protocol.rb", "transport.rb", "session.rb",
+                  "runtime.rb"]
+    # UI: menu.rb define MenuModel siempre y solo crea la escena si el juego
+    # ya cargo las clases de ventana; por eso es seguro cargarlo en preload.
+    UI_FILES = ["menu.rb"]
+    # Conservar la constante publica anterior por compatibilidad.
+    FILES = PURE_FILES + UI_FILES
 
     def self.dir
-      return $p2p_dir if defined?($p2p_dir) && $p2p_dir
+      if defined?($p2p_dir) && $p2p_dir
+        return $p2p_dir
+      end
+      # __FILE__ puede ser una ruta absoluta, relativa ("P2P/p2p_loader.rb")
+      # o el nombre de una seccion de Scripts.rxdata ("P2P Loader").
+      if __FILE__ =~ /\.rb$/
+        return File.dirname(__FILE__)
+      end
       return "P2P"
     end
 
@@ -22,9 +39,8 @@ module P2P
       end
     end
 
-    def self.load_all
-      boot_log("cargando PokePeer desde #{dir}")
-      FILES.each do |file|
+    def self.load_files(list)
+      list.each do |file|
         path = File.join(dir, file)
         begin
           load path
@@ -32,29 +48,122 @@ module P2P
           boot_log("FALLO al cargar #{path}: #{error.class}: #{error.message}")
         end
       end
+      return true
+    end
+
+    def self.load_all
+      boot_log("cargando PokePeer desde #{dir}")
+      load_files(PURE_FILES + UI_FILES)
       boot_log("loader terminado")
       return true
     end
-  end
-end
 
-P2P::Loader.load_all
+    def self.game_ready?
+      return !!(defined?(Scene_Map) && defined?(Input) &&
+                defined?(Window_CommandPokemon) &&
+                defined?(Window_UnformattedTextPokemon))
+    end
 
-# Bombeo de la sesion desde el mapa y acceso al menu con F7 (F8 es del turbo).
-if defined?(Scene_Map) && defined?(Input)
-  class Scene_Map
-    alias p2p_update_without_online update unless method_defined?(:p2p_update_without_online)
+    def self.installed?
+      return !!@installed
+    end
 
-    def update
-      p2p_update_without_online
+    def self.deferred?
+      return !!@deferred
+    end
+
+    def self.install
+      return if @installed
+      # Marcar antes de trabajar: si algo falla, no se reintentan parches
+      # a medias (evita recursion desde el wrapper de Graphics.update).
+      @installed = true
+      @deferred = false
       begin
-        P2P::Runtime.instance.update if defined?(P2P::Runtime)
-        if defined?(P2POnlineMenu) && Input.trigger?(Input::F7)
-          $scene = P2POnlineMenu.new($scene)
+        if game_ready? && !defined?(P2POnlineMenu)
+          # Con las clases de ventana ya cargadas, el guard de menu.rb crea
+          # la escena P2POnlineMenu.
+          load File.join(dir, "menu.rb")
+        end
+        if defined?(Scene_Map)
+          Scene_Map.class_eval do
+            unless method_defined?(:p2p_update_without_online)
+              alias_method :p2p_update_without_online, :update
+            end
+
+            define_method(:update) do
+              p2p_update_without_online
+              begin
+                P2P::Runtime.instance.update if defined?(P2P::Runtime)
+                if defined?(P2POnlineMenu) && Input.trigger?(Input::F7)
+                  $scene = P2POnlineMenu.new($scene)
+                end
+              rescue Exception => error
+                P2P::Loader.boot_log(
+                  "error en Scene_Map#update: #{error.class}: #{error.message}")
+              end
+            end
+          end
+          boot_log("Scene_Map#update parcheado (F7 = menu Online)")
+        else
+          boot_log("Scene_Map no disponible; update no parcheado")
         end
       rescue Exception => error
-        P2P::Loader.boot_log("error en Scene_Map#update: #{error.class}: #{error.message}")
+        boot_log("FALLO en install: #{error.class}: #{error.message}")
+      end
+    end
+
+    # NO se restaura Graphics.update a proposito. El juego hace alias y
+    # redefine Graphics.update despues del preload:
+    #   062 - Transitions.rb:11  alias update_KGC_SpecialTransition update
+    #   229 - TurboNuevo.rb:40   alias fast_forward_update update
+    #   229 - TurboNuevo.rb:43   def self.update (primer wrapper)
+    #   229 - TurboNuevo.rb:54   def update (wrapper final del singleton)
+    # Si restauraramos el metodo original borrariamos el wrapper del turbo.
+    # Dejar nuestro wrapper en la cadena es equivalente al update nativo y,
+    # tras instalar, solo cuesta una comprobacion booleana por frame.
+
+    def self.defer_install
+      if game_ready?
+        install
+        return
+      end
+      if defined?(Graphics) && Graphics.respond_to?(:update)
+        if !@deferred
+          @deferred = true
+          begin
+            class << Graphics
+              unless method_defined?(:p2p_update_without_defer)
+                alias_method :p2p_update_without_defer, :update
+              end
+
+              define_method(:update) do
+                p2p_update_without_defer
+                if !P2P::Loader.installed? && P2P::Loader.game_ready?
+                  P2P::Loader.install
+                end
+              end
+            end
+            boot_log("instalacion diferida pendiente de Graphics.update")
+          rescue Exception => error
+            boot_log("FALLO al diferir install: #{error.class}: #{error.message}")
+          end
+        end
+      else
+        boot_log("sin Graphics.update; instalacion diferida no disponible")
+      end
+    end
+
+    def self.boot
+      load_all
+      if game_ready?
+        boot_log("modo inyeccion (instalacion inmediata)")
+        install
+      else
+        boot_log("modo preload (instalacion diferida)")
+        defer_install
       end
     end
   end
 end
+
+P2P::Loader.boot

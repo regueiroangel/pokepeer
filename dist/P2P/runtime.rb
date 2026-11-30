@@ -1,0 +1,203 @@
+# PokePeer Online - runtime de la sesion (Ruby 1.8.7 compatible)
+# Logica pura: no referencia clases RGSS, asi se puede probar fuera del juego.
+module P2P
+  # Log en P2P/p2p.log. Sin gems y con rutas explicitas (Ruby 1.8.7).
+  class Log
+    def initialize(path = "P2P/p2p.log")
+      @path = path
+      begin
+        dir = File.dirname(path)
+        Dir.mkdir(dir) if dir != "." && !File.exist?(dir)
+        @file = File.open(path, "a")
+        @file.sync = true if @file.respond_to?(:sync=)
+      rescue Exception
+        @file = nil
+      end
+    end
+
+    def call(message)
+      line = Time.now.strftime("%Y-%m-%d %H:%M:%S") + " " + message.to_s
+      puts line if $DEBUG
+      begin
+        if @file
+          @file.puts(line)
+          @file.flush
+        end
+      rescue Exception
+      end
+      line
+    end
+
+    def close
+      @file.close if @file
+      @file = nil
+    end
+  end
+
+  class Runtime
+    DEFAULT_PORT = 45690
+
+    attr_reader :session, :server, :mode, :port, :last_error, :log
+
+    def self.instance
+      @instance ||= new
+    end
+
+    def initialize(opts = {})
+      @log = opts[:log]
+      @log = Log.new(opts[:log_path] || "P2P/p2p.log") unless @log
+      @pump = opts[:pump] || proc { }
+      @port = opts[:port] || DEFAULT_PORT
+      @scripts_path = opts[:scripts_path] || "Data/Scripts.rxdata"
+      @session = nil
+      @server = nil
+      @mode = :offline
+      @last_error = nil
+      @data_hash = nil
+    end
+
+    # FNV-1a de 32 bits: estable entre dos instalaciones iguales.
+    def hash_string(text)
+      value = 2166136261
+      binary(text).each_byte do |byte|
+        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
+      end
+      value.to_s(16)
+    end
+
+    def data_hash
+      return @data_hash if @data_hash
+      source = P2P::Protocol::GAME_VERSION.to_s
+      begin
+        source += File.size(@scripts_path).to_s if File.exist?(@scripts_path)
+      rescue Exception
+      end
+      @data_hash = hash_string(source)
+    end
+
+    def identity
+      trainer = nil
+      begin
+        trainer = $Trainer if defined?($Trainer)
+      rescue Exception
+      end
+      P2P::Protocol.normalize_identity(
+        "protocol" => P2P::Protocol::VERSION,
+        "game" => P2P::Protocol::GAME_VERSION,
+        "hash" => data_hash,
+        "name" => trainer ? trainer.name.to_s : "Jugador",
+        "trainer_id" => trainer ? trainer.id.to_i : 0,
+        "trainertype" => trainer ? trainer.trainertype.to_i : 0,
+        "gender" => trainer ? trainer.gender.to_i : 0
+      )
+    end
+
+    # "Crear sala": abre el servidor no bloqueante y espera al invitado.
+    def host(port = nil)
+      port = @port if port.nil? || port.to_i == 0
+      @server.close if @server
+      @server = P2P::Server.new(port.to_i, "0.0.0.0")
+      @port = @server.port
+      @session = nil
+      @mode = :host
+      @last_error = nil
+      log("sala creada en el puerto #{@port}")
+      true
+    rescue Exception => error
+      @last_error = "no se pudo crear la sala: #{error.message}"
+      log(@last_error)
+      false
+    end
+
+    # "Unirse": acepta IP o IP:puerto. El callback de bombeo evita congelar
+    # el juego mientras connect espera con select.
+    def join(address, port = nil)
+      host, remote_port = split_address(address, port)
+      connection = P2P::Connection.connect(host, remote_port, 5.0, nil, @pump)
+      start_session(connection, :guest)
+      @mode = :guest
+      @last_error = nil
+      log("conectado a #{host}:#{remote_port}, esperando WELCOME")
+      true
+    rescue Exception => error
+      @last_error = "no se pudo unir: #{error.message}"
+      log(@last_error)
+      false
+    end
+
+    # Se llama una vez por frame desde Scene_Map#update.
+    def update
+      begin
+        if @mode == :host && !@session && @server
+          connection = @server.poll
+          if connection
+            start_session(connection, :host)
+            log("conexion entrante aceptada")
+          end
+        end
+        @session.update if @session && @session.state != :closed
+      rescue Exception => error
+        @last_error = "error en update: #{error.class}: #{error.message}"
+        log(@last_error)
+      end
+    end
+
+    def leave
+      @session.close if @session
+      @session = nil
+      @server.close if @server
+      @server = nil
+      @mode = :offline
+      @last_error = nil
+      log("sesion cerrada")
+      true
+    end
+
+    def status
+      if @session
+        text = "estado: #{@session.state.to_s}"
+        text += " | peer: #{@session.peer['name']} (ID #{@session.peer['trainer_id']})" if @session.peer
+        text += " | latencia: #{@session.latency} ms" if @session.latency
+        text += " | error: #{@session.last_error}" if @session.last_error
+        text
+      elsif @mode == :host && @server
+        "esperando jugador en el puerto #{@port}"
+      else
+        "sin conexion"
+      end
+    end
+
+    def split_address(address, port = nil)
+      text = address.to_s.strip
+      if text.include?(":")
+        pieces = text.split(":")
+        host = pieces[0]
+        remote_port = pieces[1].to_i
+      else
+        host = text
+        remote_port = port.to_i
+      end
+      host = "127.0.0.1" if host == "" || host.downcase == "localhost"
+      remote_port = DEFAULT_PORT if remote_port <= 0
+      [host, remote_port]
+    end
+
+    private
+
+    def start_session(connection, role)
+      adapter = P2P::Transport::ConnectionAdapter.new(connection)
+      @session = P2P::Session.new(adapter, identity,
+        :role => role, :logger => @log)
+      @session.start
+      @session
+    end
+
+    def log(message)
+      @log.call(message) if @log && @log.respond_to?(:call)
+    end
+
+    def binary(text)
+      P2P::Protocol.binary(text)
+    end
+  end
+end
