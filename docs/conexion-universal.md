@@ -114,6 +114,19 @@ En orden de coste y control:
 
 ---
 
+## 4.8 Verificado en el código de mkxp-z 1.3.0
+
+Leído el tag `v1.3.0` (`binding/binding-mri.cpp`), no la documentación:
+
+- `preloadScript` se ejecuta **antes** de `Scripts.rxdata`, salvo que el binario se haya compilado con `NO_PRELOAD_SCRIPTS`. El texto "preloadScript" que aparece dentro de `Game.exe` viene del parser de configuración, así que **no prueba** que la opción esté activa en este build.
+- El script se evalúa con `evalString(codigo, nombre, NULL)`: `__FILE__` es la ruta configurada (`P2P/p2p_preload.rb`), así que `File.dirname(__FILE__)` devuelve `P2P` y la ruta de carga es correcta.
+- Si un script de preload lanza una excepción, **el juego aborta el arranque**. Por eso `p2p_preload.rb` envuelve todo en `begin/rescue`: un fallo nuestro no debe impedir jugar.
+- No existe `$ARGV` en el binding: el juego no puede recibir argumentos por línea de comandos.
+
+**Consecuencia:** el único modo de saber si este build ejecuta el preload es comprobar si se creó `P2P/p2p.log` al arrancar. Si no se creó, quedan dos caminos: inyectar el loader en `Scripts.rxdata` (necesita Ruby en el PC del jugador) o usar un build de mkxp-z que no tenga `NO_PRELOAD_SCRIPTS`.
+
+---
+
 ## 5. Plan de trabajo (para mañana)
 
 ### Fase 1 — Relay y cliente (el núcleo)
@@ -130,7 +143,7 @@ En orden de coste y control:
 
 ### Fase 3 — Comodidad (opcional)
 7. Descubrimiento LAN por UDP broadcast para el caso "misma casa".
-8. Enlace `pokepeer://join/CODIGO` si mkxp pasa argumentos a Ruby (verificar antes; no está comprobado).
+8. ~~Enlace `pokepeer://join/CODIGO`~~ — **descartado**: el runtime de mkxp-z 1.3.0 no expone `$ARGV` al binding de Ruby (verificado en el código fuente), así que el juego no puede recibir el código por línea de comandos. Queda escribir el código a mano.
 
 ---
 
