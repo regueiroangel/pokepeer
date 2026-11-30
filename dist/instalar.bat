@@ -52,7 +52,7 @@ copy /Y "%GAME%\mkxp.json" "%TMPJSON%" >nul
 if errorlevel 1 goto :tmpfail
 set "P2P_MKXP=%TMPJSON%"
 echo Anadiendo P2P/p2p_preload.rb a la clave activa preloadScript...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=Get-Content -LiteralPath '%~f0' -Raw; $i=$t.IndexOf('P2PPSBEGIN'); $c=$t.Substring($i); $c=$c.Substring($c.IndexOf([char]10)+1); Invoke-Expression $c"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=Get-Content -LiteralPath '%~f0' -Raw; $i=$t.LastIndexOf('P2PPSBEGIN'); $c=$t.Substring($i); $c=$c.Substring($c.IndexOf([char]10)+1); Invoke-Expression $c"
 if errorlevel 1 goto :psfail
 
 findstr /C:"P2P/p2p_preload.rb" "%TMPJSON%" >nul

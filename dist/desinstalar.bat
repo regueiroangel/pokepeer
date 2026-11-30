@@ -42,7 +42,7 @@ if exist "%GAME%\mkxp.json.p2p.bak" (
     copy /Y "%GAME%\mkxp.json" "%TMPJSON%" >nul
     if errorlevel 1 goto :tmpfail
     set "P2P_MKXP=%TMPJSON%"
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=Get-Content -LiteralPath '%~f0' -Raw; $i=$t.IndexOf('P2PPSBEGIN'); $c=$t.Substring($i); $c=$c.Substring($c.IndexOf([char]10)+1); Invoke-Expression $c"
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=Get-Content -LiteralPath '%~f0' -Raw; $i=$t.LastIndexOf('P2PPSBEGIN'); $c=$t.Substring($i); $c=$c.Substring($c.IndexOf([char]10)+1); Invoke-Expression $c"
     if errorlevel 1 goto :psfail
     findstr /C:"P2P/p2p_preload.rb" "%TMPJSON%" >nul
     if not errorlevel 1 goto :verifyfail
@@ -53,7 +53,7 @@ if exist "%GAME%\mkxp.json.p2p.bak" (
 
 echo.
 rem --- 4) Borrar carpeta P2P solo si el usuario dice SI ---
-choice /C SN /N /D N /M "Borrar la carpeta P2P? [S/N, por defecto N]: "
+choice /C SN /N /T 15 /D N /M "Borrar la carpeta P2P? [S/N, por defecto N]: "
 if errorlevel 2 goto :keepp2p
 if errorlevel 1 goto :delp2p
 goto :keepp2p
