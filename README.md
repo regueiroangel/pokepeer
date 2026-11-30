@@ -2,12 +2,12 @@
 
 **Modo online P2P para Pokémon Z** — proyecto privado de investigación y desarrollo.
 
-> **Estado:** viabilidad técnica validada. Todavía no hay modo online jugable.
-> El objetivo es batallas link e intercambios sin depender de un servidor pagado por el creador.
+> **Estado:** Fase 1 (sesión P2P) implementada y probada con transportes falsos en Linux.
+> Falta la prueba de dos instancias dentro del juego en Windows. Todavía no hay batalla ni trade.
 
 ## Qué es esto
 
-PokePeer investiga y desarrolla una capa online peer-to-peer para **Pokémon Z v2.19** (fan game de Eric Lostie, sobre Pokémon Essentials v16.x y mkxp-z).
+PokePeer investiga y desarrolla una capa online peer-to-peer para **Pokémon Z v2.18** (fan game de Eric Lostie, sobre Pokémon Essentials v16.x y mkxp-z).
 
 La idea es que dos jugadores puedan:
 
@@ -27,10 +27,14 @@ Sin un servidor central de juego: un jugador hace de host y el otro se conecta, 
 | TCP cliente/servidor dentro del juego | Hecho y probado |
 | UDP y modo no bloqueante | Hecho y probado |
 | HTTP / IP pública | Hecho y probado |
-| Núcleo P2P (`src/p2p/core.rb`) | Hecho y probado |
-| Sesión/handshake | Pendiente |
-| Intercambios | Pendiente |
-| Batallas link | Pendiente |
+| Núcleo P2P (`src/p2p/core.rb`) | Hecho y probado (SO_REUSEADDR, connect con select, tope de buffer) |
+| Protocolo binario con lista blanca | Hecho, sin `Marshal` |
+| Sesión/handshake + heartbeat + desconexión | Hecho; probado con transportes falsos (Windows pendiente) |
+| Menú "Online" y log `P2P/p2p.log` | Implementados; probada la lógica, pendiente prueba en juego |
+| Intercambios | No empezados (Fase 2) |
+| Batallas link | No empezadas (Fase 3) |
+
+Detalle de lo que está y no está probado en `ESTADO.md`.
 
 ## Evidencia técnica
 
@@ -46,10 +50,19 @@ Todo esto se probó dentro del runtime real del juego, no en teoría:
 ## Estructura del repo
 
     docs/
-      analysis-pokemon-z.md   # informe completo del análisis
+      analysis-pokemon-z.md   # informe completo del análisis (v2.18)
       architecture.md         # diseño técnico del online
       roadmap.md              # plan por fases
-    src/p2p/core.rb           # núcleo TCP no bloqueante + framing
+    src/
+      p2p_loader.rb           # único script a inyectar antes de Main
+      p2p/core.rb             # TCP no bloqueante + framing
+      p2p/protocol.rb         # tipos, esquemas y codec con lista blanca
+      p2p/transport.rb        # interfaz + adaptador + transporte falso
+      p2p/session.rb          # handshake, heartbeat, desconexión
+      p2p/runtime.rb          # crear sala / unirse / update / log
+      p2p/menu.rb             # menú Online (modelo + escena RGSS)
+    test/                     # suite sin gems
+    ESTADO.md                 # probado aquí / pendiente en Windows
     tools/
       extract_scripts.rb      # extrae Scripts.rxdata a .rb
       inject_script.rb        # inserta un script antes de Main
@@ -75,15 +88,26 @@ El juego original se queda fuera por tamaño y por derechos de autor. Las herram
 
        ruby tools/extract_scripts.rb "RUTA/Data/Scripts.rxdata" "salida/scripts"
 
-4. Prepara un script de integración y insértalo antes de `Main`:
+4. Copia los seis `.rb` de `src/p2p/` en una carpeta `P2P/` junto a `Game.exe`.
+5. Inyecta el loader antes de `Main`:
 
-       ruby tools/inject_script.rb "RUTA/Data/Scripts.rxdata" "P2P Loader" "ruta/al/loader.rb"
+       ruby tools/inject_script.rb "RUTA/Data/Scripts.rxdata" "P2P Loader" "ruta/a/pokepeer/src/p2p_loader.rb"
 
-5. Para probar solo el núcleo, usa `tools/net_smoke_test.rb` con un `customScript` de mkxp-z y el peer Node.
+   La herramienta hace backup de `Scripts.rxdata` si no existe.
+6. En el mapa, pulsa **F8** para abrir el menú Online: *Crear sala*, *Unirse por IP:puerto* o *Salir*.
+7. Todo se escribe en `P2P/p2p.log`. Los pasos exactos de la prueba de dos instancias están en `ESTADO.md`.
+
+### Pruebas en Linux (sin juego ni gems)
+
+    export LD_LIBRARY_PATH=$HOME/work/tools/ruby/usr/lib/x86_64-linux-gnu
+    export RUBYLIB=$HOME/work/tools/ruby/usr/lib/ruby/3.3.0:$HOME/work/tools/ruby/usr/lib/x86_64-linux-gnu/ruby/3.3.0
+    $HOME/work/tools/ruby/usr/bin/ruby3.3 test/run_all.rb
+
+Para probar solo el núcleo dentro de mkxp-z, usa `tools/net_smoke_test.rb` con un `customScript` y el peer Node.
 
 ## Hoja de ruta
 
-1. **Sesión P2P + handshake.**
+1. **Sesión P2P + handshake — implementada (Fase 1).**
 2. **Intercambios.**
 3. **Batalla link singles** (movimientos y cambios; sin objetos en la v1).
 4. **Pulido:** objetos, mega, dobles, espejado de UI, reconexión.

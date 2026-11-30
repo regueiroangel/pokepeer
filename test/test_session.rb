@@ -165,6 +165,41 @@ class TestSession < TinyTest::Case
     assert_include(host.last_error, "lista blanca")
   end
 
+  # Equivalente a localhost: dos Connection reales de core.rb con un par de
+  # sockets falsos, sin transportes falsos en medio.
+  def test_extremo_a_extremo_sobre_core_con_sockets_falsos
+    FakeWinsock.reset!
+    sock_a = P2P::Socket.tcp
+    sock_b = P2P::Socket.tcp
+    FakeWinsock.pipe(sock_a.fd, sock_b.fd)
+    clock = FakeClock.new
+    logs = []
+    logger = proc { |line| logs << line }
+    host = P2P::Session.new(
+      P2P::Transport::ConnectionAdapter.new(P2P::Connection.new(sock_a)),
+      identity("Host", 1), :role => :host, :logger => logger, :clock => clock)
+    guest = P2P::Session.new(
+      P2P::Transport::ConnectionAdapter.new(P2P::Connection.new(sock_b)),
+      identity("Guest", 2), :role => :guest, :logger => logger, :clock => clock)
+    host.start
+    guest.start
+    pump(host, guest, 4)
+    assert_equal(:connected, host.state)
+    assert_equal(:connected, guest.state)
+    assert_equal("Guest", host.peer["name"])
+
+    clock.advance(1.1)
+    pump(host, guest, 3)
+    assert(host.stats[:pongs] >= 1)
+    assert(guest.stats[:pongs] >= 1)
+
+    start = Time.now
+    clock.advance(P2P::Session::TIMEOUT + 0.1)
+    host.update
+    assert_equal(:disconnected, host.state)
+    assert(Time.now - start < 5.0)
+  end
+
   def test_sin_hilos_ni_marshal
     source = File.read(File.join($P2P_ROOT, "src/p2p/session.rb"))
     assert_equal(nil, source[/Thread|Marshal\.(load|dump)|require_relative|JSON\./])

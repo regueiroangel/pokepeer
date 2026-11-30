@@ -39,7 +39,7 @@ module FakeWinsock
   class << self
     attr_accessor :last_error, :so_error, :connect_result, :select_results,
                   :select_default, :accept_queue, :binds, :listens, :setsockopts,
-                  :sent, :closed, :recv_queues, :connect_calls, :select_calls,
+                  :sent, :closed, :recv_queues, :pipes, :connect_calls, :select_calls,
                   :next_fd, :bound_port
 
     def reset!
@@ -55,6 +55,7 @@ module FakeWinsock
       @sent = []
       @closed = []
       @recv_queues = {}
+      @pipes = {}
       @connect_calls = 0
       @select_calls = 0
       @next_fd = 100
@@ -73,6 +74,11 @@ module FakeWinsock
       s = str.to_s.dup
       s.force_encoding("ASCII-8BIT") if s.respond_to?(:force_encoding)
       s
+    end
+
+    def pipe(first_fd, second_fd)
+      @pipes[first_fd] = second_fd
+      @pipes[second_fd] = first_fd
     end
 
     def install
@@ -103,7 +109,13 @@ module FakeWinsock
         result.nil? ? FakeWinsock.select_default : result
       end
       Win32API.define("send") do |fd, data, len, flags|
-        FakeWinsock.sent << FakeWinsock.binary(data[0, len])
+        payload = FakeWinsock.binary(data[0, len])
+        FakeWinsock.sent << payload
+        peer = FakeWinsock.pipes[fd]
+        if peer
+          FakeWinsock.recv_queues[peer] ||= []
+          FakeWinsock.recv_queues[peer] << payload
+        end
         len
       end
       Win32API.define("recv") do |fd, buf, len, flags|

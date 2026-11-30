@@ -1,5 +1,7 @@
 # Roadmap
 
+> Versión objetivo corregida el 30/11/2026: **Pokémon Z v2.18** (el repo decía v2.19 por error).
+
 ## Fase 0 — Base (hecha)
 
 - [x] Analizar el juego y la versión de Essentials.
@@ -12,13 +14,18 @@
 - [x] Núcleo P2P con framing (`src/p2p/core.rb`).
 - [x] Smoke test del núcleo contra un peer Node.
 
-## Fase 1 — Sesión
+## Fase 1 — Sesión (código hecho; prueba en Windows pendiente)
 
-- [ ] Loader externo `P2P/*.rb`.
-- [ ] Handshake con versión/hash.
-- [ ] Heartbeat y desconexión.
-- [ ] Menú mínimo: crear sala / unirse por IP.
-- [ ] Logs de red en un archivo.
+- [x] Loader externo `P2P/*.rb` (`src/p2p_loader.rb`, se inyecta antes de `Main`).
+- [x] Handshake: versión de protocolo, versión del juego (v2.18), hash de datos, nombre, trainer id, `trainertype` y género; `REJECT` con motivo.
+- [x] Heartbeat cada 1 s con `PING`/`PONG`; desconexión detectada antes de 5 s (timeout 4 s), sin hilos.
+- [x] Menu mínimo con F8: crear sala / unirse por IP:puerto / salir; bombeo desde `Scene_Map#update`.
+- [x] Logs en `P2P/p2p.log`.
+- [x] Codec binario con lista blanca y sin `Marshal` (TRADE_*/BATTLE_* solo constantes).
+- [x] Suite `test/` sin gems: handshake, PING/PONG, caída < 5 s, rechazo por versión, core con winsock falso.
+- [ ] Repetir la prueba con dos instancias reales en Windows (ver `ESTADO.md`).
+
+**Fuera de Fase 1:** no se empieza la batalla ni el trade.
 
 ## Fase 2 — Intercambios
 

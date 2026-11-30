@@ -1,8 +1,10 @@
-# Pokémon Z v2.19 — Viabilidad de un modo online P2P
+# Pokémon Z v2.18 — Viabilidad de un modo online P2P
 
 **Fecha:** 30/11/2026
-**Ruta analizada:** D:\Dev\PokePeer\Pokemon Z v2.19
+**Ruta analizada:** D:\Dev\PokePeer\Pokemon Z v2.18
 **Objetivo:** estudiar si se puede añadir un modo online sin depender de un servidor pagado por el creador, usando conexiones directas entre jugadores (P2P) o uno de ellos como host.
+
+> **Corrección (30/11/2026):** la versión oficial instalada es **v2.18**. El informe se escribió originalmente como "v2.19" por error; las rutas, títulos y comandos se han corregido a v2.18. Los números de línea de los scripts analizados son los mismos.
 
 ---
 
@@ -419,8 +421,8 @@ Plan:
 ## Anexo: herramientas y rutas
 
 - Ruby portable: D:\Dev\tools\ruby-4.0.10\bin\ruby.exe
-- Scripts extraídos: D:\Dev\PokePeer\analysis\Z219\scripts
-- Índice: D:\Dev\PokePeer\analysis\Z219\scripts_index.json
+- Scripts extraídos: D:\Dev\PokePeer\analysis\Z218\scripts
+- Índice: D:\Dev\PokePeer\analysis\Z218\scripts_index.json
 - Extractor: D:\Dev\PokePeer\analysis\tools\extract_scripts.rb
 - Pruebas de socket: D:\Dev\PokePeer\analysis\sockettest
 - Copia de prueba con script inyectado: D:\Dev\PokePeer\analysis\gametest
@@ -430,7 +432,7 @@ Plan:
 
 Extraer scripts:
 
-    & 'D:\Dev\tools\ruby-4.0.10\bin\ruby.exe' 'D:\Dev\PokePeer\analysis\tools\extract_scripts.rb' 'D:\Dev\PokePeer\Pokemon Z v2.19\Data\Scripts.rxdata' 'D:\Dev\PokePeer\analysis\Z219\scripts'
+    & 'D:\Dev\tools\ruby-4.0.10\bin\ruby.exe' 'D:\Dev\PokePeer\analysis\tools\extract_scripts.rb' 'D:\Dev\PokePeer\Pokemon Z v2.18\Data\Scripts.rxdata' 'D:\Dev\PokePeer\analysis\Z218\scripts'
 
 Abrir el juego de prueba:
 

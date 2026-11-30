@@ -1,0 +1,136 @@
+# Estado de la Fase 1 — sesión P2P
+
+**Fecha:** 30/11/2026.
+**Juego objetivo:** Pokémon Z **v2.18** (la versión oficial actual; el repo decía v2.19 por error y ya está corregido).
+**Rama:** `goal/fase1`. Sin push a `main`. No se empieza la batalla ni el trade.
+
+## Entorno donde se ha trabajado
+
+- Linux. El juego **no se puede ejecutar aquí**: necesita Windows + mkxp-z 1.3.0 (Ruby 1.8.7 + `ws2_32`).
+- Ruby portable usado para los tests (sin instalar nada):
+
+      export LD_LIBRARY_PATH=$HOME/work/tools/ruby/usr/lib/x86_64-linux-gnu
+      export RUBYLIB=$HOME/work/tools/ruby/usr/lib/ruby/3.3.0:$HOME/work/tools/ruby/usr/lib/x86_64-linux-gnu/ruby/3.3.0
+      $HOME/work/tools/ruby/usr/bin/ruby3.3 test/run_all.rb
+
+- Los fuentes están escritos para **Ruby 1.8.7**: sin `require_relative`, sin keyword args, sin gems, sin hilos y sin `json`/`Marshal` en el protocolo. En tests se sustituye `Win32API` por un winsock falso, por lo que **core.rb se ejecuta de verdad** (framing, socket, select, send/recv) aunque no exista Windows.
+
+## Qué SÍ está probado aquí (evidencia real)
+
+Comando `ruby -c` sobre todos los `.rb` del repo (salida real):
+
+    src/p2p/core.rb: Syntax OK
+    src/p2p_loader.rb: Syntax OK
+    src/p2p/menu.rb: Syntax OK
+    src/p2p/protocol.rb: Syntax OK
+    src/p2p/runtime.rb: Syntax OK
+    src/p2p/session.rb: Syntax OK
+    src/p2p/transport.rb: Syntax OK
+    test/run_all.rb: Syntax OK
+    test/test_core.rb: Syntax OK
+    test/test_helper.rb: Syntax OK
+    test/test_protocol.rb: Syntax OK
+    test/test_runtime_menu.rb: Syntax OK
+    test/test_session.rb: Syntax OK
+    test/test_transport.rb: Syntax OK
+    tools/extract_scripts.rb: Syntax OK
+    tools/inject_script.rb: Syntax OK
+    tools/net_smoke_test.rb: Syntax OK
+
+Comando `ruby test/run_all.rb` (salida real):
+
+    . TestCore#test_buffer_de_entrada_tope
+    . TestCore#test_connect_con_timeout_y_pump
+    . TestCore#test_connect_usa_select_y_pump_sin_sleep
+    . TestCore#test_frame_invalido_cierra_conexion
+    . TestCore#test_frames_parciales_se_acumulan
+    . TestCore#test_poll_devuelve_tipo_entero_y_payload
+    . TestCore#test_send_frame_envia_bytes_por_el_socket
+    . TestCore#test_servidor_activa_reuseaddr_antes_de_bind
+    . TestProtocol#test_frame_malformado
+    . TestProtocol#test_generacion_de_frames_y_resto
+    . TestProtocol#test_lista_blanca_rechaza_trade
+    . TestProtocol#test_nombre_no_ascii_no_rompe_el_codec
+    . TestProtocol#test_ping_pong_y_reject
+    . TestProtocol#test_roundtrip_hello
+    . TestProtocol#test_sin_marshal_ni_json_en_el_protocolo
+    . TestProtocol#test_tipos_reservados_solo_constantes
+    . TestProtocol#test_version_y_nombres
+    . TestRuntimeMenu#test_crear_sala_usa_reuseaddr_y_espera
+    . TestRuntimeMenu#test_direccion_ip_puerto
+    . TestRuntimeMenu#test_hash_estable_y_cambia_con_los_datos
+    . TestRuntimeMenu#test_identidad_de_handshake_completa
+    . TestRuntimeMenu#test_loader_y_menu_sin_hilos_ni_marshal
+    . TestRuntimeMenu#test_log_escribe_archivo
+    . TestRuntimeMenu#test_menu_comandos_y_salida
+    . TestRuntimeMenu#test_menu_no_se_unela_con_direccion_vacia
+    . TestRuntimeMenu#test_unirse_arranca_handshake_y_bombea_connect
+    . TestRuntimeMenu#test_unirse_con_connect_fallido_devuelve_motivo
+    . TestSession#test_caida_se_detecta_en_menos_de_cinco_segundos
+    . TestSession#test_extremo_a_extremo_sobre_core_con_sockets_falsos
+    . TestSession#test_handshake_host_invitado
+    . TestSession#test_hash_de_datos_distinto_se_rechaza
+    . TestSession#test_heartbeat_ping_pong_cada_segundo
+    . TestSession#test_intervalos_de_heartbeat_y_timeout
+    . TestSession#test_lista_blanca_en_session
+    . TestSession#test_sin_hilos_ni_marshal
+    . TestSession#test_transporte_cerrado_desconecta_al_instante
+    . TestSession#test_version_de_juego_distinta_se_rechaza
+    . TestSession#test_version_de_protocolo_distinta_se_rechaza
+    . TestTransport#test_adaptador_sobre_connection_real
+    . TestTransport#test_adaptador_usa_connection
+    . TestTransport#test_fake_transport_closed
+    . TestTransport#test_fake_transport_entrega_frames_al_peer
+    ----------------------------------------
+    42 tests, 0 fallos
+    TODO EN VERDE
+
+En concreto queda demostrado:
+
+1. **Handshake completo entre dos sesiones** con dos transportes falsos enlazados: `HELLO` del invitado -> `WELCOME` del host; ambas terminan en `:connected` y conocen nombre, trainer ID, versión de protocolo y versión del juego del otro (`TestSession#test_handshake_host_invitado`). Además `test_extremo_a_extremo_sobre_core_con_sockets_falsos` repite handshake, `PING`/`PONG` y caída usando **dos `P2P::Connection` reales de core.rb** sobre un par de sockets falsos (equivalente a localhost en Linux: el framing, `poll_frames` y `send_frame` reales pasan por el camino).
+2. **Heartbeat cada segundo:** con un reloj simulado, ambas sesiones intercambian `PING`/`PONG` y contabilizan latencia (`test_heartbeat_ping_pong_cada_segundo`).
+3. **Detección de caída en menos de 5 s:** timeout configurado de 4 s; al advancear 4.1 s sin respuesta la sesión pasa a `:disconnected` con motivo `sin respuesta por 4.1s` (`test_caida_se_detecta_en_menos_de_cinco_segundos`). Si el transporte se cierra, la detección es inmediata (`test_transporte_cerrado_desconecta_al_instante`).
+4. **Rechazo con motivo claro:** versión de protocolo distinta (`local=1 remoto=99`), versión de juego distinta (`2.19` vs `2.18`) y hash distinto producen `REJECT` con ese texto; el invitado también pasa a `:rejected` (`test_version_*`, `test_hash_*`).
+5. **Lista blanca:** un frame `TRADE_OFFER` (tipo 20) se descarta antes de decodificar y cierra la sesión; `TRADE_*`/`BATTLE_*` solo existen como constantes (`test_lista_blanca_en_session`, `test_tipos_reservados_solo_constantes`).
+6. **Core arreglado:** `SO_REUSEADDR` antes de `bind`; `connect` usa `select` con timeout y llama al callback de bombeo, y se ha verificado que **no llama a `sleep`** (se anula `sleep` en el socket falso); buffer de entrada limitado a 1 MiB, cerrando la conexión si se excede. Se corrigió también la lectura del byte de tipo (`buffer[4]` devolvía un carácter, no un entero).
+7. **Integración probada como lógica:** `Runtime#host` crea el servidor con reuseaddr, `Runtime#join` arranca el handshake con callback de bombeo, `MenuModel` despacha los tres comandos y `Log` escribe en archivo.
+
+## Qué NO está probado aquí (pendiente en Windows)
+
+- Ejecutar el juego: **imposible en esta máquina** (Windows + mkxp-z). Por tanto no está verificado:
+  - Que `load "P2P/*.rb"` funcione desde el `customScript`/Scripts.rxdata parcheado con `tools/inject_script.rb`.
+  - Que el parche de `Scene_Map#update` y la tecla **F8** abran realmente `P2POnlineMenu`.
+  - Que `Window_Command`, `Window_Base`, `Graphics.width/height` y `Kernel.pbMessageFreeText` se comporten como se espera en esta build del juego (la UI del menú está escrita contra la API Essentials estándar).
+  - Comunicación TCP real con `ws2_32` entre dos ventanas: `bind`, `accept` y `connect` reales, NAT/f firewall, y latencia real de `PING`/`PONG`.
+  - Que `Data/Scripts.rxdata` exista en la ruta usada por `Runtime#data_hash` (si no existe, se usa solo la versión del juego como hash; **ambos jugadores deben tener la misma instalación**).
+- No hay prueba de reconexión, código de sala, presence/chat, trade ni batalla: están fuera de Fase 1.
+- `Marshal` sigue usándose en `tools/inject_script.rb` para repack de `Scripts.rxdata` (es local, no datos remotos) y en la Fase 0; el protocolo de sesión no lo usa.
+
+## Prueba exacta de dos instancias en Windows
+
+1. Copia tu instalación de **Pokémon Z v2.18** a dos carpetas distintas, por ejemplo
+   `C:\PokePeer\A` y `C:\PokePeer\B`. No copies nada del juego al repo.
+2. En cada carpeta crea `P2P\` y copia los seis `.rb` de `src/p2p/`
+   (`core.rb`, `protocol.rb`, `transport.rb`, `session.rb`, `runtime.rb`, `menu.rb`).
+3. Con Ruby de escritorio, inyecta el loader en cada copia (la herramienta crea `Scripts.rxdata.bak`):
+
+       ruby tools\inject_script.rb "C:\PokePeer\A\Data\Scripts.rxdata" "P2P Loader" "C:\ruta\pokepeer\src\p2p_loader.rb"
+       ruby tools\inject_script.rb "C:\PokePeer\B\Data\Scripts.rxdata" "P2P Loader" "C:\ruta\pokepeer\src\p2p_loader.rb"
+
+4. Arranca `Game.exe` de A y de B (la carpeta `P2P\` debe quedar junto al exe).
+5. En A, dentro del mapa, pulsa **F8** -> *Crear sala*. Anota el puerto mostrado (por defecto 45690) y comprueba `P2P\p2p.log`: debe decir `sala creada en el puerto 45690`.
+6. En B, pulsa **F8** -> *Unirse por IP:puerto* y escribe `127.0.0.1:45690` (usa la IP lan de A si están en equipos distintos).
+7. En ambos logs deben aparecer, en este orden: `conectado a ...`, `conexion entrante aceptada`, `handshake OK con ...`. El menú debe mostrar `estado: connected` y el nombre del otro entrenador.
+8. Deja los juegos abiertos más de 3 segundos: el heartbeat no debe generar errores ni desconexiones en los logs.
+9. Cierra el proceso de B sin avisar. En A, en **menos de 5 segundos**, el menú debe pasar a `estado: disconnected` y el log debe decir `desconectado: sin respuesta por 4.xs` (o `transporte cerrado` si Windows notifica el cierre antes).
+10. **Rechazo por versión:** repite el paso 6 pero cambia en B la constante `VERSION` de `src/p2p/protocol.rb` a `2` (o `GAME_VERSION` a `2.19`). En A el log debe mostrar `rechazado: version de protocolo distinta: local=1 remoto=2` (o `version del juego distinta: local=2.18 remoto=2.19`), y en B `rechazado por el peer: ...`. Restaura el archivo después.
+11. Para salir limpiamente, pulsa F8 -> *Salir* en ambos.
+
+Si alguno de los pasos 5-10 falla, anota el mensaje exacto de `P2P\p2p.log`: es la prueba que falta y no debe darse por buena.
+
+## Commits de esta fase (en `goal/fase1`)
+
+- `8ec0600` — protocolo binario con lista blanca, corrección de `core.rb` y suite inicial.
+- `7dafad2` — transporte y tests de `core` con winsock falso.
+- `f301ea0` — sesión host/invitado con handshake, heartbeat y desconexión.
+- (este paso) — runtime, menú, loader, documentación y `ESTADO.md`.
