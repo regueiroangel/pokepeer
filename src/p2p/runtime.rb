@@ -254,7 +254,9 @@ module P2P
     end
 
     def status
-      if @session
+      if @session && @link && @link.reconnecting? && !TERMINAL_STATES.include?(@session.state)
+        "reconectando... (#{@link.reconnect_seconds.to_i}s de #{P2P::Link::RECONNECT_WINDOW.to_i})"
+      elsif @session
         text = "estado: #{@session.state.to_s}"
         text += " | peer: #{@session.peer['name']} (ID #{@session.peer['trainer_id']})" if @session.peer
         text += " | latencia: #{@session.latency} ms" if @session.latency
