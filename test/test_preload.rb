@@ -239,6 +239,10 @@ begin
       @width = width
       @index = 0
     end
+    # Como el real (getAutoDims): 32 por comando mas el marco.
+    def height
+      @commands.size * 32 + 32
+    end
     def update; end
     def dispose; end
   end

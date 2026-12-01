@@ -43,8 +43,8 @@ versión e instalación** que tu amigo (si los datos difieren, la conexión se r
 2. **Instala:** doble clic en `instalar.bat` y arrastra la carpeta del juego sobre la ventana. Verás `INSTALADO`. (Hace una copia de seguridad de `mkxp.json`.)
 3. **Abre `Game.exe`**, carga tu partida y entra en cualquier **Centro Pokémon**.
 4. Habla con la **recepcionista** de pelo castaño rojizo (la del mostrador de la izquierda, junto a las flores; la que ofrece «Recordar movimiento»). Entre sus opciones aparece **Online**: elígela y se abre el menú **Online**. Si no hay nadie en el Centro (un tramo de la historia vacía los Centros), lee el **Tablón de Misiones**: después del texto pregunta si quieres abrir el menú Online.
-5. **Anfitrión:** elige **Crear sala online**. Tu código se copia solo: pégaselo a tu amigo por WhatsApp, Discord, etc.
-6. **Invitado:** copia ese código y elige **Unirse online**; aparece ya pegado, pulsa Enter. Te sale **tu código de vuelta**: mándaselo al anfitrión, que lo pega y pulsa Enter.
+5. Dentro del menú elige **Combatir** o **Intercambiar**: si aún no hay conexión, el menú te pregunta primero **cómo conectar**. **Anfitrión:** elige **Crear sala online**. Tu código se copia solo: pégaselo a tu amigo por WhatsApp, Discord, etc.
+6. **Invitado:** en el mismo submenú elige **Unirse online**; pega el código del anfitrión (aparece ya pegado) y pulsa Enter. Te sale **tu código de vuelta**: mándaselo al anfitrión, que lo pega y pulsa Enter.
 
 En unos segundos el menú dice `Estado: conectado (enlace directo)` con el nombre del otro entrenador, la latencia y su versión de PokePeer. La primera línea de la ventana muestra **tu versión** de PokePeer: los dos tenéis que tener la misma (si no, el rechazo dice cuál tiene cada uno).
 
@@ -56,9 +56,10 @@ Si la conexión se corta un momento (Wi-Fi que parpadea), el menú dice `reconec
 Si algo falla, abre un [issue](../../issues) y adjunta el archivo `P2P\p2p.log`
 de **los dos** jugadores.
 
-¿LAN o Tailscale en vez de códigos? Usa **Crear sala LAN / Unirse por IP:puerto**
-(puerto 45690). Esa guía, la resolución de problemas y cómo desinstalar están en
-[`dist/README.md`](dist/README.md).
+¿LAN o Tailscale en vez de códigos? En el submenú de conexión (el que te sale
+al elegir **Combatir** o **Intercambiar** sin conexión) usa **Crear sala LAN /
+Unirse por IP:puerto** (puerto 45690). Esa guía, la resolución de problemas y
+cómo desinstalar están en [`dist/README.md`](dist/README.md).
 
 ## Cómo funciona
 

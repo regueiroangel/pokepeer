@@ -2,6 +2,16 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.3.0-beta.2] - 2026-12-01
+
+### Cambiado
+- **Menú Online reorganizado:** solo **Combatir**, **Intercambiar** y **Salir**. La conexión ya no es una opción suelta: si aún no hay sesión, Combatir/Intercambiar abre un submenú (Crear sala online / Unirse online / Crear sala LAN / Unirse por IP:puerto / Volver) y, al conectar, sigue solo con el reto o el intercambio. Las opciones se siguen eligiendo por nombre.
+- **Menú a pantalla completa:** la lista de comandos ocupa todo el ancho arriba y la ventana de estado llena el resto por debajo; antes, con ventanas grandes, el estado tapaba a los comandos.
+- `MOD_VERSION` se actualizaba a mano y se quedó en `0.2.0-beta.4` (así salía en el menú y en el log): ahora coincide con el release.
+
+### Pruebas
+- 280 tests en verde con Ruby 1.8.7: submenús de conexión (crear sala, unirse por IP, volver sin tocar el runtime), layout sin solape y firma del prompt a través del submenú.
+
 ## [0.3.0-beta.1] - 2026-12-01
 
 ### Añadido

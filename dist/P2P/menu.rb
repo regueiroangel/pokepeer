@@ -153,8 +153,12 @@ module P2P
   end
 
   class MenuModel
-    COMMANDS = ["Crear sala online", "Unirse online", "Crear sala LAN",
-                "Unirse por IP:puerto", "Combatir", "Intercambiar", "Salir"] unless const_defined?(:COMMANDS)
+    # Menu principal: dos actividades y salir. La conexion ya no es una
+    # opcion mas: si no hay sesion, Combatir/Intercambiar abren primero el
+    # submenus de conexion (CONNECT_OPTIONS) y siguen solos al conectar.
+    COMMANDS = ["Combatir", "Intercambiar", "Salir"] unless const_defined?(:COMMANDS)
+    CONNECT_OPTIONS = ["Crear sala online", "Unirse online", "Crear sala LAN",
+                       "Unirse por IP:puerto", "Volver"] unless const_defined?(:CONNECT_OPTIONS)
     HOST_OPTIONS = ["Pegar codigo de vuelta", "Crear sala nueva",
                     "Copiar mi codigo otra vez", "Cancelar"] unless const_defined?(:HOST_OPTIONS)
 
@@ -181,27 +185,20 @@ module P2P
     end
 
     def choose(index)
-      if COMMANDS[index.to_i] == "Intercambiar"
-        @status = @trade ? @trade.call.to_s : "Intercambiar no esta disponible"
-        @on_message.call(@status)
-        return @status
-      end
-      case index.to_i
-      when 0 then online_host
-      when 1 then online_join
-      when 2
-        @status = @runtime.host ? @runtime.status : @runtime.last_error.to_s
-      when 3
-        address = @prompt.call("IP:puerto (ej. 192.168.1.10:45690)", "").to_s.strip
-        if address.empty?
-          @status = "direccion vacia"
-        elsif @runtime.join(address)
-          @status = @runtime.status
-        else
-          @status = @runtime.last_error.to_s
+      case COMMANDS[index.to_i]
+      when "Combatir"
+        if connect_first("combatir")
+          battle_challenge
+          @on_message.call(@status)
+          return @status
         end
-      when COMMANDS.index("Combatir") then battle_challenge
-      when COMMANDS.index("Salir")
+      when "Intercambiar"
+        if connect_first("intercambiar")
+          @status = @trade ? @trade.call.to_s : "Intercambiar no esta disponible"
+          @on_message.call(@status)
+          return @status
+        end
+      when "Salir"
         @runtime.leave
         @status = "saliendo..."
         @on_message.call(@status)
@@ -211,6 +208,12 @@ module P2P
       end
       @on_message.call(@status)
       @status
+    end
+
+    # Hay una sesion conectada ahora mismo.
+    def connected?
+      session = @runtime.respond_to?(:session) ? @runtime.session : nil
+      !!(session && session.connected?)
     end
 
     # Controlador del combate de la sesion actual (battle.rb), o nil.
@@ -223,6 +226,42 @@ module P2P
     end
 
     private
+
+    # Devuelve true si ya hay sesion conectada. Si no, abre el submenus de
+    # conexion (crear sala / unirse, online o LAN) y, si conecta, devuelve
+    # true para seguir con la actividad pedida (combatir o intercambiar).
+    def connect_first(actividad)
+      return true if connected?
+      unless @choose
+        @status = "Para #{actividad}, conectate antes con otro jugador " +
+                  "(recepcionista del Centro Pokemon)."
+        return false
+      end
+      opcion = CONNECT_OPTIONS[@choose.call(
+        "Para #{actividad} necesitas estar conectado. Como quieres conectar?",
+        CONNECT_OPTIONS).to_i]
+      case opcion
+      when "Crear sala online" then online_host
+      when "Unirse online" then online_join
+      when "Crear sala LAN"
+        @status = @runtime.host ? @runtime.status : @runtime.last_error.to_s
+      when "Unirse por IP:puerto"
+        address = @prompt.call("IP:puerto (ej. 192.168.1.10:45690)", "").to_s.strip
+        if address.empty?
+          @status = "direccion vacia"
+        elsif @runtime.join(address)
+          @status = @runtime.status
+        else
+          @status = @runtime.last_error.to_s
+        end
+      else
+        # "Volver" (o cancelar): sin conectar. La sala queda esperando en
+        # segundo plano si se llego a abrir; se puede volver luego.
+        @status = "Sin conectar. Elige Combatir o Intercambiar cuando quieras."
+        return false
+      end
+      connected?
+    end
 
     # "Combatir": reta al otro jugador (o cancela el reto si ya hay uno).
     # Si acepta, el menu se cierra solo y el combate empieza en el mapa.
@@ -386,7 +425,9 @@ end
 if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
    defined?(Scene_Map) && defined?(Input)
   class P2POnlineMenu
-    STATUS_HEIGHT = 192
+    # Altura minima de la ventana de estado cuando el resto de la pantalla
+    # no alcanza (la normal es todo lo que sobra bajo los comandos).
+    STATUS_HEIGHT = 96
     attr_reader :previous
 
     def initialize(previous = nil)
@@ -418,16 +459,18 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       @model = P2P::MenuModel.new(@runtime, :prompt => prompt, :show => show,
                                   :log => log, :choose => choose, :trade => trade,
                                   :clipboard => (defined?(P2P::Clipboard) ? P2P::Clipboard : nil))
-      # Sin ancho fijo: Window_CommandPokemon calcula el ancho por el texto
-      # (051 - SpriteWindow.rb:3235-3240). Con 220 fijos se cortaba.
-      @command = Window_CommandPokemon.new(P2P::MenuModel::COMMANDS)
-      ancho = @command.width.to_i > 0 ? @command.width.to_i : 220
-      @command.x = [Graphics.width - ancho, 0].max
-      @command.y = 32
-      # Window_UnformattedTextPokemon.new("") se ajusta al texto vacio (33x33)
-      # y no crece despues: el estado salia en una barra vacia. Se crea con
-      # tamano fijo para 5 lineas en la parte de abajo.
-      alto = STATUS_HEIGHT
+      # Menu a pantalla completa: la lista de comandos ocupa todo el ancho
+      # arriba (Window_CommandPokemon.new acepta ancho fijo,
+      # 051 - SpriteWindow.rb:3233) y la ventana de estado llena el resto
+      # por debajo. Antes los comandos iban a la derecha y el estado abajo,
+      # y con ventanas grandes uno tapaba al otro.
+      @command = Window_CommandPokemon.new(P2P::MenuModel::COMMANDS, Graphics.width)
+      @command.x = 0
+      @command.y = 0
+      # El estado empieza donde acaban los comandos y llega hasta el fondo:
+      # no hay hueco ni solape posible pase lo que pase con el texto.
+      alto = Graphics.height - @command.height.to_i
+      alto = STATUS_HEIGHT if alto < STATUS_HEIGHT
       if Window_UnformattedTextPokemon.respond_to?(:newWithSize)
         @status = Window_UnformattedTextPokemon.newWithSize("", 0,
           Graphics.height - alto, Graphics.width, alto)
@@ -492,8 +535,9 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
         return_to_previous
       elsif Input.trigger?(Input::C)
         index = @command.index
-        if index == 0 || index == 1
-          # STUN tarda 1-4 s: que se vea que esta trabajando.
+        # Combatir/Intercambiar pueden tener que conectar primero (STUN
+        # tarda 1-4 s): que se vea que esta trabajando.
+        if (index == 0 || index == 1) && @model.respond_to?(:connected?) && !@model.connected?
           @status.text = p2p_title + "Preparando la conexion..." if @status
           Graphics.update
         end

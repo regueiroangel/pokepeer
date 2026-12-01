@@ -204,17 +204,22 @@ class TestTradeFlow < TinyTest::Case
   # --- menu Online -------------------------------------------------------------
 
   def test_menu_tiene_intercambiar_y_llama_al_flujo
-    assert_equal(["Crear sala online", "Unirse online", "Crear sala LAN", "Unirse por IP:puerto",
-                  "Combatir", "Intercambiar", "Salir"], P2P::MenuModel::COMMANDS)
+    assert_equal(["Combatir", "Intercambiar", "Salir"], P2P::MenuModel::COMMANDS)
     llamado = []
+    sesion = Object.new
+    def sesion.connected?; true; end
     runtime = Object.new
+    def runtime.session; @sesion; end
+    def runtime.sesion=(s); @sesion = s; end
     def runtime.leave; true; end
+    runtime.sesion = sesion
     model = P2P::MenuModel.new(runtime, :trade => proc { llamado << 1; "hecho!" })
     assert_equal("hecho!", model.choose(P2P::MenuModel::COMMANDS.index("Intercambiar")))
     assert_equal([1], llamado)
     assert_equal(:exit, model.choose(P2P::MenuModel::COMMANDS.index("Salir")))
-    sin = P2P::MenuModel.new(runtime)
-    assert_include(sin.choose(P2P::MenuModel::COMMANDS.index("Intercambiar")), "no esta disponible")
+    # Sin sesion conectada, Intercambiar explica como conectar en vez de fallar.
+    sin = P2P::MenuModel.new(Object.new)
+    assert_include(sin.choose(P2P::MenuModel::COMMANDS.index("Intercambiar")), "conectate")
   end
 
   def test_menu_tick_reconcilia_y_avisa_de_ofertas

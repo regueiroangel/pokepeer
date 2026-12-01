@@ -37,13 +37,13 @@ Entra en cualquier **Centro Pokemon** y habla con la **recepcionista** de pelo c
 Conexion directa entre los dos PCs, cifrada, sin abrir puertos, sin escribir IPs y sin ningun servidor nuestro. Los dos jugadores se pasan **un codigo de ida y uno de vuelta** por WhatsApp/Discord.
 
 1. Los dos: abrid `Game.exe`, cargad la partida, id a un **Centro Pokemon**, hablad con la recepcionista y elegid **Online**.
-2. **Anfitrion:** elige **Crear sala online**. Sale tu codigo (ya copiado al portapapeles), por ejemplo `K7QM-2DXA-9PRT-...`. Pegaselo a tu amigo por chat. El juego se queda pidiendo el **codigo de vuelta**: deja esa ventana abierta.
-3. **Invitado:** elige **Unirse online**. Copia el codigo del anfitrion en el chat (vale copiar el mensaje entero: el juego encuentra el codigo dentro) y, con la caja abierta, pulsa **Ctrl+V** (o Mayus+Insert) y Enter. Si lo copiaste antes de abrir la caja, aparece ya pegado. Sale **tu codigo de vuelta** (ya copiado): mandaselo al anfitrion.
+2. **Anfitrion:** elige **Combatir** o **Intercambiar** (da igual cual: siempre conecta antes). En el submenus elige **Crear sala online**. Sale tu codigo (ya copiado al portapapeles), por ejemplo `K7QM-2DXA-9PRT-...`. Pegaselo a tu amigo por chat. El juego se queda pidiendo el **codigo de vuelta**: deja esa ventana abierta.
+3. **Invitado:** con el mismo menu delante, elige lo mismo (**Combatir** o **Intercambiar**) y en el submenus **Unirse online**. Copia el codigo del anfitrion en el chat (vale copiar el mensaje entero: el juego encuentra el codigo dentro) y, con la caja abierta, pulsa **Ctrl+V** (o Mayus+Insert) y Enter. Si lo copiaste antes de abrir la caja, aparece ya pegado. Sale **tu codigo de vuelta** (ya copiado): mandaselo al anfitrion.
 4. **Anfitrion:** copia el codigo de vuelta, vuelve al juego, pulsa **Ctrl+V** y Enter.
 
 Si Ctrl+V no pega nada, el juego dice por que al cerrar la caja (portapapeles vacio, no hay ningun codigo en lo copiado, es tu propio codigo o es un codigo de sala cuando se espera el de vuelta). Tambien puedes pulsar Enter con la caja vacia: si el portapapeles tiene el codigo de tu amigo, se usa ese.
 
-Si el anfitrion cierra la ventana del codigo de vuelta sin pegarlo, la sala sigue abierta: elige otra vez **Crear sala online** y podras pegar el codigo de vuelta, crear una sala nueva o copiar otra vez tu codigo.
+Si el anfitrion cierra la ventana del codigo de vuelta sin pegarlo, la sala sigue abierta: elige otra vez **Combatir** (o **Intercambiar**) y en el submenus **Crear sala online**: podra pegar el codigo de vuelta, crear una sala nueva o copiar otra vez su codigo.
 
 Si al elegir **Online** el menu no puede abrirse, el juego lo dice en pantalla y el detalle queda en `P2P\p2p.log`.
 
@@ -61,7 +61,7 @@ Un codigo de otra version de PokePeer se rechaza al pegarlo, diciendo las dos ve
 
 Con los dos jugadores **conectados** (por codigo, LAN o IP):
 
-1. Los dos elegis **Intercambiar** en el menu Online.
+1. Los dos elegis **Intercambiar** en el menu Online (si aun no estais conectados, el submenus de conexion os pregunta como: por codigo, LAN o IP).
 2. Cada uno elige un Pokemon en la pantalla del equipo de siempre.
 3. Cuando llega la oferta del otro ves su resumen (especie, nivel, mote, entrenador original, objeto, naturaleza, habilidad y movimientos) y eliges **Aceptar**, **Ver sus datos** (la pantalla de datos del juego), **Cambiar mi Pokemon** o **Cancelar**. Mientras esperas al otro, **B** cancela.
 4. Cuando los dos aceptais, el juego **guarda la partida** (antes hace una copia en `P2P\copias\`) y sale la animacion de intercambio. Si el Pokemon evoluciona por intercambio, evoluciona y se vuelve a guardar.
@@ -77,10 +77,9 @@ Si algo falla, el motivo queda en `P2P\p2p.log` (lineas `P2P Trade`). Para volve
 
 Combate individual entre los dos, con la pantalla de combate del juego. **Tu equipo no cambia**: no se gana experiencia ni dinero, no se gastan objetos y al terminar tus Pokemon estan exactamente como antes (PS, PP, estado y objetos).
 
-1. Conectaos primero (por codigo, LAN o IP). El menu Online debe decir `Estado: conectado`.
-2. Uno de los dos elige **Combatir** en el menu Online. El menu dice `Reto enviado a ...`.
-3. Al otro le sale en el mapa (si tenia el menu abierto, se cierra solo): `X te reta a un combate individual... Aceptas?`. Si dice que si, se intercambian los equipos (unos segundos) y empieza el combate en los dos juegos.
-4. Cada uno elige su accion en su turno; el juego espera a que el otro elija (`Esperando a ...`).
+1. Los dos elegis **Combatir** en el menu Online (si aun no estais conectados, el submenus de conexion os pregunta como). Cuando hay conexion, dice `Reto enviado a ...`.
+2. Al otro le sale en el mapa (si tenia el menu abierto, se cierra solo): `X te reta a un combate individual... Aceptas?`. Si dice que si, se intercambian los equipos (unos segundos) y empieza el combate en los dos juegos.
+3. Cada uno elige su accion en su turno; el juego espera a que el otro elija (`Esperando a ...`).
 
 Reglas y avisos:
 
@@ -96,9 +95,9 @@ Reglas y avisos:
 ## Jugar por IP (LAN o Tailscale)
 
 1. Abre `Game.exe`, carga tu partida, habla con la recepcionista de un Centro Pokemon y elige **Online**.
-2. En el PC que hace de servidor elige **Crear sala LAN**. Escucha en el puerto **45690**.
-3. En el otro PC elige **Unirse por IP:puerto** y escribe la direccion con ese puerto, por ejemplo `192.168.1.10:45690`.
-4. Cuando conecten, el menu muestra `Estado: conectado (LAN/IP)`, el nombre del otro entrenador y la latencia. Todo queda registrado en `P2P\p2p.log`.
+2. En el PC que hace de servidor elige **Combatir** o **Intercambiar** y en el submenus de conexion **Crear sala LAN**. Escucha en el puerto **45690**.
+3. En el otro PC elige tambien **Combatir** o **Intercambiar** y en el submenus **Unirse por IP:puerto**: escribe la direccion con ese puerto, por ejemplo `192.168.1.10:45690`.
+4. Cuando conecten, el menu muestra `Estado: conectado (LAN/IP)`, el nombre del otro entrenador y la latencia; y sigue solo con el combate o el intercambio. Todo queda registrado en `P2P\p2p.log`.
 
 Por IP no hay reconexion automatica: si la conexion se corta mas de 4,5 segundos, la sesion se cierra y hay que volver a unirse.
 

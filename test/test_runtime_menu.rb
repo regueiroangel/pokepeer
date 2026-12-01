@@ -94,18 +94,45 @@ class TestRuntimeMenu < TinyTest::Case
   def test_menu_comandos_y_salida
     stub = StubRuntime.new
     menu = P2P::MenuModel.new(stub, :prompt => proc { "192.168.1.5:45690" })
-    assert_equal(["Crear sala online", "Unirse online", "Crear sala LAN", "Unirse por IP:puerto", "Combatir", "Intercambiar", "Salir"], P2P::MenuModel::COMMANDS)
-    menu.choose(2)
-    menu.choose(3)
-    assert_equal([[:host], [:join, "192.168.1.5:45690"]], stub.calls)
+    assert_equal(["Combatir", "Intercambiar", "Salir"], P2P::MenuModel::COMMANDS)
+    # Sin conexion y sin submenus, Combatir lo explica y no toca el runtime.
+    assert_include(menu.choose(P2P::MenuModel::COMMANDS.index("Combatir")), "conectate")
+    assert_equal([], stub.calls)
     assert_equal(:exit, menu.choose(P2P::MenuModel::COMMANDS.index("Salir")))
-    assert_equal([[:host], [:join, "192.168.1.5:45690"], [:leave]], stub.calls)
+    assert_equal([[:leave]], stub.calls)
+  end
+
+  # Combatir/Intercambiar sin conexion abren el submenus de conexion y
+  # siguen solos al conectar.
+  def test_combatir_abre_el_submenus_de_conexion
+    stub = StubRuntime.new
+    preguntas = []
+    elecciones = [P2P::MenuModel::CONNECT_OPTIONS.index("Crear sala LAN"),
+                  P2P::MenuModel::CONNECT_OPTIONS.index("Unirse por IP:puerto"),
+                  P2P::MenuModel::CONNECT_OPTIONS.index("Volver")]
+    menu = P2P::MenuModel.new(stub, :prompt => proc { "192.168.1.5:45690" },
+      :choose => proc do |mensaje, opciones|
+        preguntas << mensaje
+        eleccion = elecciones.shift
+        eleccion.nil? ? 0 : eleccion
+      end)
+    menu.choose(P2P::MenuModel::COMMANDS.index("Combatir"))
+    assert_equal([[:host]], stub.calls)
+    assert_include(preguntas[0], "combatir")
+    menu.choose(P2P::MenuModel::COMMANDS.index("Combatir"))
+    assert_equal([[:host], [:join, "192.168.1.5:45690"]], stub.calls)
+    # "Volver" (o cancelar) no toca el runtime.
+    menu.choose(P2P::MenuModel::COMMANDS.index("Intercambiar"))
+    assert_equal([[:host], [:join, "192.168.1.5:45690"]], stub.calls)
+    assert_include(menu.status, "Sin conectar")
+    assert_equal(3, preguntas.size)
   end
 
   def test_menu_no_se_unela_con_direccion_vacia
     stub = StubRuntime.new
-    menu = P2P::MenuModel.new(stub, :prompt => proc { "" })
-    assert_equal("direccion vacia", menu.choose(3))
+    menu = P2P::MenuModel.new(stub, :prompt => proc { "" },
+      :choose => proc { |m, o| P2P::MenuModel::CONNECT_OPTIONS.index("Unirse por IP:puerto") })
+    assert_equal("direccion vacia", menu.choose(P2P::MenuModel::COMMANDS.index("Combatir")))
     assert_equal([], stub.calls)
   end
 
