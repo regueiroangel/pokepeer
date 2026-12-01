@@ -26,7 +26,7 @@ Si te sale un aviso de SmartScreen o de tu antivirus, elige **Permitir / Ejecuta
 
 ## Abrir el menu Online
 
-Entra en cualquier **Centro Pokemon** y habla con la **recepcionista** de pelo castano rojizo (mostrador de la izquierda, junto a las flores; es la que ofrece "Recordar movimiento"). Entre sus opciones aparece **Online**: eligela y salen las opciones del menu (Crear sala online, Unirse online, Crear sala LAN, Unirse por IP:puerto, Salir). Al salir vuelves al Centro.
+Entra en cualquier **Centro Pokemon** y habla con la **recepcionista** de pelo castano rojizo (mostrador de la izquierda, junto a las flores; es la que ofrece "Recordar movimiento"). Entre sus opciones aparece **Online**: eligela y salen las opciones del menu (Crear sala online, Unirse online, Crear sala LAN, Unirse por IP:puerto, Combatir, Intercambiar, Salir). Al salir vuelves al Centro.
 
 - **Si no hay nadie en el Centro** (hay un tramo de la historia en el que desaparecen los NPC, tambien la recepcionista y el anciano del PC): lee el **Tablon de Misiones** (en la pared del fondo, a la izquierda de donde estaria la recepcionista). Despues del texto el juego pregunta si quieres abrir el menu Online. Si dices que no, ves los encargos como siempre. Funciona en todos los Centros menos uno (mapa 463).
 - La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.2.0-beta.4`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
@@ -56,6 +56,42 @@ Si Windows pregunta si permites a `Game.exe` comunicarse en redes, pulsa **Permi
 Un codigo de otra version de PokePeer se rechaza al pegarlo, diciendo las dos versiones: instalad los dos la misma.
 
 **Prueba en un solo PC:** copia el juego en dos carpetas, instala el kit en las dos y abre los dos `Game.exe`. Haz el paso 2 en uno y el 3 en el otro: conectan por la IP local.
+
+## Intercambiar Pokemon
+
+Con los dos jugadores **conectados** (por codigo, LAN o IP):
+
+1. Los dos elegis **Intercambiar** en el menu Online.
+2. Cada uno elige un Pokemon en la pantalla del equipo de siempre.
+3. Cuando llega la oferta del otro ves su resumen (especie, nivel, mote, entrenador original, objeto, naturaleza, habilidad y movimientos) y eliges **Aceptar**, **Ver sus datos** (la pantalla de datos del juego), **Cambiar mi Pokemon** o **Cancelar**. Mientras esperas al otro, **B** cancela.
+4. Cuando los dos aceptais, el juego **guarda la partida** (antes hace una copia en `P2P\copias\`) y sale la animacion de intercambio. Si el Pokemon evoluciona por intercambio, evoluciona y se vuelve a guardar.
+
+El Pokemon recibido **conserva su entrenador original y su ID** (no pasa a ser tuyo), se marca como intercambiado y se registra en tu Pokedex.
+
+No se puede intercambiar: tu **unico Pokemon sano**, **huevos** ni **Pokemon oscuros**. Si el Pokemon del otro tiene algo que tu juego no conoce (especie, objeto, movimiento) o datos imposibles, se rechaza y los dos veis el motivo.
+
+**Si se corta la conexion justo al cerrar el intercambio**, no se pierde nada: queda apuntado en `P2P\intercambios\` y **se termina solo la proxima vez que os conecteis los dos** (con la misma partida) y tengais el menu Online abierto. El juego avisa con un mensaje. **No borres la carpeta `P2P\intercambios\`** mientras haya algo pendiente.
+
+Si algo falla, el motivo queda en `P2P\p2p.log` (lineas `P2P Trade`). Para volver atras una partida, en `P2P\copias\` estan las 10 ultimas copias (`Game.rxdata.AAAAMMDD-HHMMSS.bak`): copia la que quieras sobre tu `Game.rxdata` (en `Partidas guardadas\Pokemon Z`) con el juego cerrado.
+## Combatir con tu amigo (nuevo)
+
+Combate individual entre los dos, con la pantalla de combate del juego. **Tu equipo no cambia**: no se gana experiencia ni dinero, no se gastan objetos y al terminar tus Pokemon estan exactamente como antes (PS, PP, estado y objetos).
+
+1. Conectaos primero (por codigo, LAN o IP). El menu Online debe decir `Estado: conectado`.
+2. Uno de los dos elige **Combatir** en el menu Online. El menu dice `Reto enviado a ...`.
+3. Al otro le sale en el mapa (si tenia el menu abierto, se cierra solo): `X te reta a un combate individual... Aceptas?`. Si dice que si, se intercambian los equipos (unos segundos) y empieza el combate en los dos juegos.
+4. Cada uno elige su accion en su turno; el juego espera a que el otro elija (`Esperando a ...`).
+
+Reglas y avisos:
+
+- **Equipos:** el que llevas encima (hasta 6, sin huevos), **curado** para el combate. Individual (uno contra uno).
+- **Huir = rendirse:** pide confirmacion y el otro gana. **Mochila y Ball** no se pueden usar.
+- **Megaevolucion** si tienes el Mega Aro y el Pokemon puede.
+- **Quien se ve donde:** el que creo la sala se ve abajo; el que se unio se ve **arriba** (sus Pokemon salen como "rival"). Es normal en esta version.
+- **Si el otro tarda:** a los 60 s sale una cuenta atras y a los 120 s puedes **seguir esperando** o **terminar el combate** (no cuenta).
+- **Si la conexion se corta un momento,** el combate se queda en pausa (`Reconectando con ...`) y sigue solo al volver. Si se pierde del todo, el combate termina sin tocar tu partida.
+- **Desincronizacion:** si los dos juegos dejan de ver lo mismo, el combate se para en los dos (`Desincronizacion en el turno N...`) y no cuenta. Mandad los dos vuestro `P2P\p2p.log`: dice el turno y que parte no coincidia.
+- Para cancelar un reto que no te han contestado, elige otra vez **Combatir**.
 
 ## Jugar por IP (LAN o Tailscale)
 
@@ -123,7 +159,8 @@ Puedes ejecutar ambos `.bat` las veces que quieras: no duplican la entrada ni so
 ## Que incluye el kit
 
 - `instalar.bat` y `desinstalar.bat`.
-- `P2P\core.rb`, `P2P\crypto.rb`, `P2P\link.rb`, `P2P\protocol.rb`, `P2P\transport.rb`, `P2P\session.rb`, `P2P\runtime.rb`, `P2P\menu.rb`, `P2P\npc.rb`, `P2P\p2p_loader.rb` y `P2P\p2p_preload.rb`: solo codigo Ruby de PokePeer.
+- `P2P\core.rb`, `P2P\crypto.rb`, `P2P\link.rb`, `P2P\protocol.rb`, `P2P\transport.rb`, `P2P\session.rb`, `P2P\runtime.rb`, `P2P\menu.rb`, `P2P\npc.rb`, `P2P\pokemon_codec.rb`, `P2P\trade.rb`, `P2P\trade_ui.rb`, `P2P\battle.rb`, `P2P\battle_engine.rb`, `P2P\p2p_loader.rb` y `P2P\p2p_preload.rb`: solo codigo Ruby de PokePeer.
+- Al intercambiar, el kit crea `P2P\intercambios\` (intercambios pendientes e historial) y `P2P\copias\` (copias de la partida antes de guardar).
 - La opcion Online de la recepcionista (y la pregunta del Tablon de Misiones cuando no hay nadie) se anade en memoria mientras juegas: no se modifica ningun mapa ni `Scripts.rxdata`.
 - No se toca el `preload.rb` propio del juego: sigue como estaba.
 

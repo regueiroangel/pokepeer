@@ -1,0 +1,252 @@
+# Subproceso de test_battle_game.rb: el lanzador del combate (BattleGame)
+# con clases FALSAS del juego, aislado del proceso principal de la suite.
+# Escribe "PROBE OK" al final o lanza con el motivo.
+$stdout.sync = true
+ROOT = File.expand_path(File.join(File.dirname(__FILE__), ".."))
+Dir.chdir(ROOT)
+require File.join(ROOT, "test", "test_helper")
+require File.join(ROOT, "test", "test_battle")
+
+def check(condition, message)
+  raise "FALLO: " + message unless condition
+end
+
+# Base comun (feat/base-pokemon-red): Session#send_bulk y el buzon son los
+# reales; el codec es el doble FakePokemonCodec porque los Pokemon de este
+# test son FakePkmn.
+P2P::BattleNet.codec = FakePokemonCodec
+P2P::BattleNet.team_provider = proc { P2P::BattleTeam.encode($Trainer.party, FakePokemonCodec) }
+
+# --- Juego falso -------------------------------------------------------------
+PokeBattle_Battle = FakeEssentialsBattle
+PokeBattle_Battler = FakeBattler
+class PokeBattle_Move
+  def initialize(battle); @battle = battle; end
+  def roll; rand(1000); end
+end
+PokeBattle_Scene = FakeBattleScene
+
+class PokeBattle_Trainer
+  attr_accessor :name, :trainertype, :id, :party
+  def initialize(name, trainertype)
+    @name = name; @trainertype = trainertype; @id = rand(65536); @party = []
+  end
+end
+
+module PBEnvironment; None = 0; end
+module PBTypes
+  def self.setInverse(value); $inverse_calls << value; end
+end
+$inverse_calls = []
+
+class FakePokemonSystem; def battlescene; 0; end; end
+$PokemonSystem = FakePokemonSystem.new
+
+class FakeGameSwitches
+  def initialize; @data = []; end
+  def [](i); @data[i] || false; end
+  def []=(i, v); @data[i] = v; end
+end
+$game_switches = FakeGameSwitches.new
+$game_switches[279] = true     # cortaria el combate a los 2 turnos
+$game_switches[300] = true
+$game_variables = [0, 0, 0]
+$game_variables[2] = 77
+
+module Graphics
+  def self.update; $pump.call if $pump; end
+  def self.width; 512; end
+  def self.height; 384; end
+end
+module Input
+  B = 13
+  def self.update; end
+  def self.trigger?(key); false; end
+end
+
+$messages = []
+$confirms = []
+module Kernel
+  def self.pbMessage(message, *rest); $messages << message; 0; end
+  def self.pbConfirmMessage(message); $confirms << message; true; end
+end
+
+$scripts = {}
+def pbNewBattleScene
+  scene = FakeBattleScene.new(AutoScript.new([[:fight, 0]] * 80), proc { Graphics.update })
+  $local_scene = scene
+  scene
+end
+def pbBattleAnimation(bgm, trainerid, trainername)
+  $animation = [bgm, trainerid, trainername]
+  yield
+end
+def pbSceneStandby; yield; end
+def pbGetTrainerBattleBGM(trainer); "Battle #{trainer.name}"; end
+
+class FakeMapScene; def update; end; end
+$scene = FakeMapScene.new
+
+# El loader real (P2P::Loader: menu_blocked_reason, tell, boot_log) con su
+# log en una carpeta temporal, no en el checkout.
+require "fileutils"
+$p2p_dir = File.join(ENV["TMPDIR"] || ENV["TEMP"] || "/tmp", "p2p_battle_probe_#{Process.pid}")
+FileUtils.mkdir_p($p2p_dir)
+at_exit { FileUtils.rm_rf($p2p_dir) }
+load File.join(ROOT, "src", "p2p_loader.rb")
+
+# --- Dos jugadores: el local (este juego) y uno remoto simulado -------------
+clock = BattleClock.new
+logs = []
+lock = Mutex.new
+logger = proc { |line| lock.synchronize { logs << line } }
+ta = LockedTransport.new
+tb = LockedTransport.new
+ta.peer = tb
+tb.peer = ta
+local = P2P::Session.new(ta, { "name" => "Rojo", "trainer_id" => 11, "trainertype" => 3 },
+  :role => :host, :logger => logger, :clock => clock, :timeout => 100000.0)
+remote = P2P::Session.new(tb, { "name" => "Azul", "trainer_id" => 22, "trainertype" => 4 },
+  :role => :guest, :logger => logger, :clock => clock, :timeout => 100000.0)
+local.start
+remote.start
+4.times { remote.update; local.update }
+check(local.connected?, "sin handshake")
+
+class FakeRuntime
+  attr_reader :session, :log
+  def initialize(session, log); @session = session; @log = log; end
+end
+runtime = FakeRuntime.new(local, logger)
+
+# Equipo real del jugador local: no debe cambiar.
+$Trainer = FakeTrainer.new("Rojo")
+$Trainer.party = fake_team_a
+before = $Trainer.party.map { |p| [p.hp, p.status, p.moves.map { |m| m.pp }] }
+
+P2P::BattleNet.attach(runtime, local)
+link = P2P::BattleNet.link
+check(link.session.equal?(local), "BattleNet no se engancho a la sesion")
+
+$remote_link = P2P::BattleLink.new(remote, :log => logger, :clock => clock, :codec => FakePokemonCodec,
+  :team_provider => proc { P2P::BattleTeam.encode(fake_team_b, FakePokemonCodec) })
+
+$pump = proc do
+  local.update
+  P2P::BattleNet.update(runtime)
+  clock.advance(0.02)
+  Thread.pass
+end
+
+# La instalacion: P2PLinkBattle y el rand del combate.
+check(P2P::BattleGame.install, "install fallo")
+check(defined?(::P2PLinkBattle) && ::P2PLinkBattle.ancestors.include?(P2P::LinkBattle),
+      "no se creo P2PLinkBattle")
+check(PokeBattle_Move.include?(P2P::BattleRandHook), "rand de los movimientos sin enganchar")
+move = PokeBattle_Move.new(nil)
+x = move.roll
+check(x >= 0 && x < 1000, "rand fuera de combate debe seguir funcionando")
+
+# El remoto reta; el combate del remoto corre en otro hilo cuando este listo.
+check($remote_link.challenge!, "el remoto no pudo retar")
+remote_battle = nil
+remote_result = nil
+remote_thread = Thread.new do
+  begin
+    loop do
+      remote.update
+      $remote_link.update
+      break if $remote_link.ready? || $remote_link.state == :over
+      Thread.pass
+    end
+    if $remote_link.ready?
+      setup = $remote_link.setup
+      hp = P2P::BattleTeam.decode(setup[:host_team], FakePokemonCodec)
+      gp = P2P::BattleTeam.decode(setup[:guest_team], FakePokemonCodec)
+      (hp + gp).each { |p| p.heal }
+      pump = proc { remote.update; $remote_link.update; clock.advance(0.02); Thread.pass }
+      scene = FakeBattleScene.new(AutoScript.new([[:fight, 0]] * 80), pump)
+      remote_battle = FakeLinkBattle.new(scene, hp, gp, FakeTrainer.new("Rojo"), FakeTrainer.new("Azul"))
+      scene.battle = remote_battle
+      remote_battle.p2p_setup($remote_link, :seed => setup[:seed], :local_index => 1,
+                              :names => { 0 => "Rojo", 1 => "Azul" }, :clock => clock)
+      $remote_link.begin!
+      remote_result = remote_battle.pbStartBattle(true)
+    end
+  rescue Exception => e
+    remote_result = "#{e.class}: #{e.message} #{(e.backtrace || []).first(3).join(' | ')}"
+  end
+end
+
+# Llega el reto: el mapa pregunta, se acepta, se esperan los equipos y se
+# juega el combate (todo dentro de map_update, como en Scene_Map#update).
+5.times { $pump.call }
+check(link.incoming?, "el reto no llego (#{link.state})")
+# Antes de abrir la escena hay que darle la batalla: pbNewBattleScene crea la
+# escena y P2PLinkBattle.new la recibe; la escena falsa necesita la batalla.
+class P2PLinkBattle
+  alias_method :probe_initialize, :initialize
+  def initialize(*args)
+    probe_initialize(*args)
+    @scene.battle = self
+    $local_battle = self
+  end
+end
+P2P::BattleGame.map_update($scene)
+check($confirms.size == 1 && $confirms[0].include?("Azul te reta"), "no pregunto: #{$confirms.inspect}")
+check(remote_thread.join(60), "el combate remoto se colgo")
+check(remote_result.is_a?(Integer), "el remoto fallo: #{remote_result.inspect}")
+battle = $local_battle
+check(battle, "no se creo la batalla local")
+check(battle.decision > 0, "el combate local no termino")
+check(battle.decision == remote_result, "finales distintos #{battle.decision}/#{remote_result}")
+check(link.local_hashes.size >= 2, "pocos hashes")
+link.local_hashes.each do |turn, value|
+  check(value[0] == $remote_link.local_hashes[turn][0], "hash distinto en el turno #{turn}")
+end
+check(battle.internalbattle == false, "internalbattle debe ser false")
+check(battle.turncount >= 2, "el interruptor 279 corto el combate")
+check($animation[0] == "Battle Azul" && $animation[2] == "Azul", "animacion de entrada: #{$animation.inspect}")
+check($inverse_calls == [false], "combate inverso no desactivado")
+
+# La partida: equipo, interruptores y variables como antes.
+after = $Trainer.party.map { |p| [p.hp, p.status, p.moves.map { |m| m.pp }] }
+check(before == after, "el equipo del jugador cambio: #{before.inspect} -> #{after.inspect}")
+check($game_switches[279] == true && $game_switches[300] == true, "interruptores no restaurados")
+check($game_variables[2] == 77, "variables no restauradas")
+check(P2P::BattleRng.current.nil?, "el PRNG del combate sigue activo")
+check(link.state == :idle, "el controlador no quedo libre (#{link.state})")
+check(P2P::BattleGame.last_result && P2P::BattleGame.last_result[:reason] == P2P::BattleLink::FINISHED,
+      "sin resultado: #{P2P::BattleGame.last_result.inspect}")
+check(local.stats[:bulk_sent] == 1 && remote.stats[:bulk_received] == 1,
+      "el equipo debe ir por Session#send_bulk: #{local.stats.inspect}")
+check(local.inbox_size == 0, "quedaron mensajes del combate en el buzon")
+
+# Menu: "Combatir" sin conexion y con conexion.
+class NoSessionRuntime; def session; nil; end; end
+model = P2P::MenuModel.new(NoSessionRuntime.new)
+check(model.choose(P2P::MenuModel::COMMANDS.index("Combatir")).include?("conectate"), "Combatir sin conexion: #{model.status}")
+model = P2P::MenuModel.new(runtime, :choose => proc { |msg, opts| 0 })
+status = model.choose(P2P::MenuModel::COMMANDS.index("Combatir"))
+check(status.include?("Reto enviado a Azul"), "Combatir conectado: #{status}")
+check(link.state == :challenging, "no quedo retando")
+5.times { remote.update; $remote_link.update; $pump.call }
+check($remote_link.incoming?, "el remoto no recibio el reto")
+status = model.choose(P2P::MenuModel::COMMANDS.index("Combatir"))   # ya retando: pregunta y cancela
+check(status == "Reto cancelado.", "no cancelo: #{status}")
+5.times { remote.update; $remote_link.update; $pump.call }
+check($remote_link.state == :over, "el remoto no se entero de la cancelacion")
+
+# Reto rechazado por el otro: se avisa en el mapa una sola vez.
+link.release!
+$remote_link.release!
+check(link.challenge!, "no pudo retar otra vez")
+5.times { remote.update; $remote_link.update; $pump.call }
+$remote_link.answer!(false)
+5.times { remote.update; $remote_link.update; $pump.call }
+$messages.clear
+P2P::BattleGame.map_update($scene)
+P2P::BattleGame.map_update($scene)
+check($messages.size == 1 && $messages[0].include?("rechazado"), "aviso de rechazo: #{$messages.inspect}")
+
+puts "PROBE OK"

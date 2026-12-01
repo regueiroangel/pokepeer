@@ -202,13 +202,23 @@ class TestSession < TinyTest::Case
     assert_include(host.last_error, "hash de datos distinto")
   end
 
+  # Tipos sin registrar (77) fuera; un blob registrado (TRADE_OFFER) que
+  # llega como mensaje suelto, tambien: solo vale por send_bulk.
   def test_lista_blanca_en_session
     a, b, host, guest, clock, logs = make_pair
     host.start
-    a.test_receive(P2P::Protocol.encode(P2P::Protocol::TRADE_OFFER, "x"))
+    a.test_receive(P2P::Protocol.encode(77, "x"))
     host.update
     assert_equal(:disconnected, host.state)
     assert_include(host.last_error, "lista blanca")
+    a, b, host, guest, clock, logs = make_pair
+    host.start
+    guest.start
+    4.times { guest.update; host.update }
+    a.test_receive(P2P::Protocol.encode(P2P::Protocol::TRADE_OFFER, "x"))
+    host.update
+    assert_equal(:disconnected, host.state)
+    assert_include(host.last_error, "sin esquema")
   end
 
   # Equivalente a localhost: dos Connection reales de core.rb con un par de

@@ -154,7 +154,7 @@ module P2P
 
   class MenuModel
     COMMANDS = ["Crear sala online", "Unirse online", "Crear sala LAN",
-                "Unirse por IP:puerto", "Salir"] unless const_defined?(:COMMANDS)
+                "Unirse por IP:puerto", "Combatir", "Intercambiar", "Salir"] unless const_defined?(:COMMANDS)
     HOST_OPTIONS = ["Pegar codigo de vuelta", "Crear sala nueva",
                     "Copiar mi codigo otra vez", "Cancelar"] unless const_defined?(:HOST_OPTIONS)
 
@@ -166,6 +166,7 @@ module P2P
     #   :clipboard objeto con read / write (P2P::Clipboard en el juego)
     #   :on_message proc { |estado| }  (notificacion, opcional)
     #   :choose    proc { |mensaje, opciones| indice } (opcional)
+    #   :trade     proc { texto } que hace el intercambio (trade_ui.rb)
     #   :log       proc { |linea| } para P2P\p2p.log (opcional)
     def initialize(runtime, opts = {})
       @runtime = runtime
@@ -175,10 +176,16 @@ module P2P
       @on_message = opts[:on_message] || proc { |message| }
       @log = opts[:log] || proc { |message| }
       @choose = opts[:choose]
+      @trade = opts[:trade]
       @status = ""
     end
 
     def choose(index)
+      if COMMANDS[index.to_i] == "Intercambiar"
+        @status = @trade ? @trade.call.to_s : "Intercambiar no esta disponible"
+        @on_message.call(@status)
+        return @status
+      end
       case index.to_i
       when 0 then online_host
       when 1 then online_join
@@ -193,7 +200,8 @@ module P2P
         else
           @status = @runtime.last_error.to_s
         end
-      when 4
+      when COMMANDS.index("Combatir") then battle_challenge
+      when COMMANDS.index("Salir")
         @runtime.leave
         @status = "saliendo..."
         @on_message.call(@status)
@@ -205,7 +213,50 @@ module P2P
       @status
     end
 
+    # Controlador del combate de la sesion actual (battle.rb), o nil.
+    def battle_link
+      return nil unless defined?(P2P::BattleNet)
+      link = P2P::BattleNet.link
+      session = @runtime.respond_to?(:session) ? @runtime.session : nil
+      return nil unless link && session && link.session.equal?(session)
+      link
+    end
+
     private
+
+    # "Combatir": reta al otro jugador (o cancela el reto si ya hay uno).
+    # Si acepta, el menu se cierra solo y el combate empieza en el mapa.
+    def battle_challenge
+      session = @runtime.respond_to?(:session) ? @runtime.session : nil
+      link = battle_link
+      if !session || !session.connected? || !link
+        @status = "Para combatir, conectate antes con otro jugador " +
+                  "(Crear sala / Unirse)."
+        return
+      end
+      if defined?(P2P::BattleTeam) && !P2P::BattleTeam.available?
+        @status = "Falta la base comun de PokePeer para mandar el equipo. " +
+                  "Actualiza el mod."
+        return
+      end
+      if link.state == :challenging
+        if @choose && @choose.call("Ya retaste a #{link.peer_name}. " +
+                                   "\302\277Cancelar el reto?", ["Si", "No"]).to_i == 0
+          link.cancel!("#{link.peer_name} retiro el reto.")
+          @status = "Reto cancelado."
+        else
+          @status = link.status_text.to_s
+        end
+        return
+      end
+      link.release!
+      if link.challenge!
+        @status = "Reto enviado a #{link.peer_name}. Esperando respuesta...\n" +
+                  "Si acepta, el combate empieza solo."
+      else
+        @status = link.result ? link.result[:text].to_s : "no se pudo retar"
+      end
+    end
 
     # Anfitrion: crea la sala, ensena y copia el codigo y pide el de vuelta.
     # Si ya hay una sala esperando, solo pide el codigo de vuelta.
@@ -362,8 +413,10 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       if defined?(P2P::Clipboard) && P2P::Clipboard.respond_to?(:log=)
         P2P::Clipboard.log = log
       end
+      # Intercambiar (trade_ui.rb): el flujo usa las pantallas del juego.
+      trade = proc { p2p_trade }
       @model = P2P::MenuModel.new(@runtime, :prompt => prompt, :show => show,
-                                  :log => log, :choose => choose,
+                                  :log => log, :choose => choose, :trade => trade,
                                   :clipboard => (defined?(P2P::Clipboard) ? P2P::Clipboard : nil))
       # Sin ancho fijo: Window_CommandPokemon calcula el ancho por el texto
       # (051 - SpriteWindow.rb:3235-3240). Con 220 fijos se cortaba.
@@ -426,7 +479,15 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
     # estado en vivo cuando cambia (p. ej. "esperando" -> "connected").
     def update
       @command.update
+      # Reto recibido o combate listo: se sigue en el mapa (battle_engine.rb).
+      link = @model.respond_to?(:battle_link) ? @model.battle_link : nil
+      if link && (link.ready? || link.incoming?)
+        p2p_menu_log("combate #{link.state}: se cierra el menu y sigue en el mapa")
+        return_to_previous
+        return
+      end
       refresh_live
+      p2p_trade_tick
       if Input.trigger?(Input::B)
         return_to_previous
       elsif Input.trigger?(Input::C)
@@ -467,7 +528,15 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
 
     def live_status
       return nil unless @runtime.respond_to?(:status)
-      @runtime.status.to_s
+      text = @runtime.status.to_s
+      # Linea del combate en lugar de la ultima (la ventana tiene 4 libres).
+      link = @model.respond_to?(:battle_link) ? @model.battle_link : nil
+      battle = link ? link.status_text : nil
+      if battle
+        lines = text.split("\n")[0, 3]
+        text = (lines + [battle]).join("\n")
+      end
+      text
     end
 
     # Primera linea de la ventana de estado: version del mod.
@@ -516,6 +585,20 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
         rescue Exception
         end
       end
+    end
+
+    def p2p_trade
+      return "Intercambiar no esta disponible (falta trade_ui.rb)" unless defined?(P2P::Trade::Flow)
+      P2P::Trade::Flow.new(@runtime, P2P::Trade::GameUi.new, P2P::Trade::GameAdapter.new).run
+    end
+
+    # Intercambios pendientes con el jugador conectado y avisos de ofertas.
+    def p2p_trade_tick
+      return unless defined?(P2P::Trade) && P2P::Trade.respond_to?(:menu_tick)
+      P2P::Trade.menu_tick(@runtime, P2P::Trade::GameAdapter.new,
+                           proc { |text| Kernel.pbMessage(text) if Kernel.respond_to?(:pbMessage) })
+    rescue Exception => error
+      p2p_menu_log("intercambio: #{error.class}: #{error.message}")
     end
 
     def p2p_menu_log(message)

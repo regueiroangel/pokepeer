@@ -15,6 +15,18 @@ module P2P
     # latido quedan en pausa (ver paused?).
     TIMEOUT = 4.5
 
+    # Datos grandes por trozos (send_bulk). Link::MAX_FRAME es 1.100 B por
+    # frame; un BULK_DATA con 900 B de datos ocupa ~935 B con su cabecera.
+    BULK_CHUNK = 900
+    # Tope de un blob ya reensamblado: un equipo de 6 Pokemon codificados
+    # ocupa unos 3 KB; 64 KiB deja margen y acota la memoria de un peer
+    # malicioso.
+    BULK_MAX = 64 * 1024
+    # Transferencias a medias a la vez por cada lado.
+    BULK_OPEN_MAX = 4
+    # Mensajes de funciones sin recoger (take) antes de cortar la sesion.
+    INBOX_MAX = 256
+
     attr_reader :state, :role, :identity, :peer, :last_error,
                 :last_activity, :stats, :latency
 
@@ -35,7 +47,13 @@ module P2P
       @latency = nil
       @paused = false
       @pong_floor = 0
-      @stats = { :pings => 0, :pongs => 0, :rejects => 0, :pauses => 0 }
+      @stats = { :pings => 0, :pongs => 0, :rejects => 0, :pauses => 0,
+                 :bulk_sent => 0, :bulk_received => 0, :bulk_dropped => 0 }
+      # Buzon de las funciones de juego: [tipo, Hash] o [tipo, String].
+      @inbox = []
+      # Blobs a medias: id -> { :kind, :total, :data }.
+      @bulk_in = {}
+      @bulk_next_id = 0
     end
 
     def start
@@ -114,10 +132,75 @@ module P2P
     def close
       log("cerrada por el jugador")
       @state = :closed
+      drop_partial_bulks("sesion cerrada")
       begin
         @transport.close
       rescue Exception
       end
+    end
+
+    # --- API para las funciones de juego (intercambio, combate) ------------
+
+    # Manda un mensaje pequeno de un tipo registrado con esquema
+    # (Protocol.register). Devuelve true, o false si la sesion no esta
+    # conectada o el envio fallo (la sesion se cae con el motivo).
+    def send_message(type, values)
+      return false unless connected?
+      unless Protocol.app_type?(type) && !Protocol.bulk_type?(type)
+        raise P2P::Error, "#{Protocol.name_for(type)} no es un mensaje registrado"
+      end
+      emit(type, values)
+    end
+
+    # Manda un blob de cualquier tamano (hasta BULK_MAX) partido en trozos
+    # BULK_DATA. kind es un tipo registrado sin esquema. El enlace es fiable
+    # y ordenado, asi que el otro lo reensambla en orden. Devuelve el id de
+    # la transferencia o false si no esta conectada.
+    def send_bulk(kind, data)
+      return false unless connected?
+      unless Protocol.bulk_type?(kind)
+        raise P2P::Error, "#{Protocol.name_for(kind)} no es un tipo de blob registrado"
+      end
+      data = Protocol.binary(data)
+      total = Protocol.bytesize(data)
+      raise P2P::Error, "blob de #{total} B: el maximo es #{BULK_MAX}" if total > BULK_MAX
+      id = (@bulk_next_id += 1)
+      offset = 0
+      loop do
+        piece = data[offset, BULK_CHUNK] || ""
+        ok = emit(Protocol::BULK_DATA, "id" => id, "kind" => kind.to_i,
+                  "total" => total, "offset" => offset, "data" => piece)
+        return false unless ok
+        offset += piece.size
+        break if offset >= total
+      end
+      @stats[:bulk_sent] += 1
+      log("blob #{Protocol.name_for(kind)} enviado: #{total} B en " +
+          "#{total == 0 ? 1 : (total + BULK_CHUNK - 1) / BULK_CHUNK} trozos")
+      id
+    end
+
+    # Saca del buzon los mensajes de los tipos pedidos (Array o Range), en
+    # el orden en que llegaron, y deja los demas para su funcion. Cada uno
+    # es [tipo, Hash] (mensaje) o [tipo, String] (blob reensamblado).
+    def take(types)
+      mine = []
+      rest = []
+      @inbox.each do |entry|
+        (types.include?(entry[0]) ? mine : rest) << entry
+      end
+      @inbox = rest
+      mine
+    end
+
+    # Mensajes de funciones que nadie ha recogido todavia.
+    def inbox_size
+      @inbox.size
+    end
+
+    # Transferencias de blob a medias (para tests y el log).
+    def partial_bulks
+      @bulk_in.size
     end
 
     private
@@ -163,7 +246,10 @@ module P2P
       when Protocol::REJECT  then on_reject(values)
       when Protocol::PING    then on_ping(values)
       when Protocol::PONG    then on_pong(values)
+      when Protocol::BULK_DATA  then on_bulk_data(values)
+      when Protocol::BULK_ABORT then on_bulk_abort(values)
       else
+        return on_app(type, values) if Protocol.app_type?(type)
         disconnect("tipo no soportado: #{Protocol.name_for(type)}")
       end
     rescue P2P::Error => error
@@ -272,6 +358,91 @@ module P2P
       @latency = measured if measured >= 0
     end
 
+    # --- funciones de juego y blobs --------------------------------------------
+
+    # Solo con la sesion ya saludada: antes no se sabe quien es el otro.
+    def app_allowed?(type)
+      return true if @state == :connected
+      disconnect("#{Protocol.name_for(type)} antes del saludo")
+      false
+    end
+
+    def push_inbox(type, payload)
+      if @inbox.size >= INBOX_MAX
+        disconnect("demasiados mensajes sin procesar (#{INBOX_MAX})")
+        return
+      end
+      @inbox << [type, payload]
+    end
+
+    def on_app(type, values)
+      return unless app_allowed?(type)
+      push_inbox(type, values)
+    end
+
+    # Reensambla un blob. Todo lo que no cuadra corta la sesion: con un
+    # transporte fiable y ordenado un trozo raro solo puede venir de un
+    # peer roto o malicioso.
+    def on_bulk_data(values)
+      return unless app_allowed?(Protocol::BULK_DATA)
+      id = values["id"].to_i
+      kind = values["kind"].to_i
+      total = values["total"].to_i
+      offset = values["offset"].to_i
+      piece = Protocol.binary(values["data"])
+      unless Protocol.bulk_type?(kind)
+        return disconnect("blob de tipo no registrado: #{Protocol.name_for(kind)}")
+      end
+      if total < 0 || total > BULK_MAX
+        return disconnect("blob de #{total} B: el maximo es #{BULK_MAX}")
+      end
+      entry = @bulk_in[id]
+      if entry.nil?
+        return disconnect("blob #{id} empieza a mitad (#{offset})") if offset != 0
+        if @bulk_in.size >= BULK_OPEN_MAX
+          return disconnect("demasiados blobs a medias (#{BULK_OPEN_MAX})")
+        end
+        entry = { :kind => kind, :total => total, :data => Protocol.binary("") }
+        @bulk_in[id] = entry
+      end
+      if entry[:kind] != kind || entry[:total] != total
+        return disconnect("blob #{id} cambia de tipo o tamano a mitad")
+      end
+      if offset != entry[:data].size
+        return disconnect("blob #{id}: trozo en #{offset}, se esperaba #{entry[:data].size}")
+      end
+      if piece.size > BULK_CHUNK || (piece.empty? && total > 0)
+        return disconnect("blob #{id}: trozo de #{piece.size} B no valido")
+      end
+      if offset + piece.size > total
+        return disconnect("blob #{id}: mas datos que los anunciados (#{total} B)")
+      end
+      entry[:data] << piece
+      return if entry[:data].size < total
+      @bulk_in.delete(id)
+      @stats[:bulk_received] += 1
+      log("blob #{Protocol.name_for(kind)} recibido: #{total} B")
+      push_inbox(kind, entry[:data])
+    end
+
+    def on_bulk_abort(values)
+      return unless app_allowed?(Protocol::BULK_ABORT)
+      id = values["id"].to_i
+      if @bulk_in.delete(id)
+        @stats[:bulk_dropped] += 1
+        log("blob #{id} cancelado por el otro: #{values['reason']}")
+      end
+    end
+
+    # Lo que estaba a medias no se entrega nunca: un blob cortado no vale.
+    def drop_partial_bulks(reason)
+      return if @bulk_in.nil? || @bulk_in.empty?
+      count = @bulk_in.size
+      @stats[:bulk_dropped] += count
+      @bulk_in = {}
+      log("#{count} blob(s) a medias descartados: #{reason}")
+    end
+
     def send_hello
       emit(Protocol::HELLO, @identity)
     end
@@ -300,6 +471,7 @@ module P2P
       @last_error = reason
       @state = :disconnected
       log("desconectado: #{reason}")
+      drop_partial_bulks("desconexion")
       begin
         @transport.close
       rescue Exception
