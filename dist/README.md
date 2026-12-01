@@ -38,11 +38,14 @@ Conexion directa entre los dos PCs, cifrada, sin abrir puertos, sin escribir IPs
 
 1. Los dos: abrid `Game.exe`, cargad la partida, id a un **Centro Pokemon**, hablad con la recepcionista y elegid **Online**.
 2. **Anfitrion:** elige **Crear sala online**. Sale tu codigo (ya copiado al portapapeles), por ejemplo `K7QM-2DXA-9PRT-...`. Pegaselo a tu amigo por chat. El juego se queda pidiendo el **codigo de vuelta**: deja esa ventana abierta.
-3. **Invitado:** copia el codigo del anfitrion y elige **Unirse online**. El codigo aparece ya pegado: pulsa Enter. Sale **tu codigo de vuelta** (ya copiado): mandaselo al anfitrion.
-4. **Anfitrion:** copia el codigo de vuelta, vuelve al juego y pulsa Enter (aparece ya pegado).
-5. En unos segundos el menu muestra `Estado: conectado (enlace directo)`, el nombre del otro entrenador, la latencia en ms y su version de PokePeer.
+3. **Invitado:** elige **Unirse online**. Copia el codigo del anfitrion en el chat (vale copiar el mensaje entero: el juego encuentra el codigo dentro) y, con la caja abierta, pulsa **Ctrl+V** (o Mayus+Insert) y Enter. Si lo copiaste antes de abrir la caja, aparece ya pegado. Sale **tu codigo de vuelta** (ya copiado): mandaselo al anfitrion.
+4. **Anfitrion:** copia el codigo de vuelta, vuelve al juego, pulsa **Ctrl+V** y Enter.
 
-Si el anfitrion cierra la ventana del codigo de vuelta sin pegarlo, la sala sigue abierta: elige otra vez **Crear sala online** y te lo vuelve a pedir.
+Si Ctrl+V no pega nada, el juego dice por que al cerrar la caja (portapapeles vacio, no hay ningun codigo en lo copiado, es tu propio codigo o es un codigo de sala cuando se espera el de vuelta). Tambien puedes pulsar Enter con la caja vacia: si el portapapeles tiene el codigo de tu amigo, se usa ese.
+
+Si el anfitrion cierra la ventana del codigo de vuelta sin pegarlo, la sala sigue abierta: elige otra vez **Crear sala online** y podras pegar el codigo de vuelta, crear una sala nueva o copiar otra vez tu codigo.
+
+Si al elegir **Online** el menu no puede abrirse, el juego lo dice en pantalla y el detalle queda en `P2P\p2p.log`.
 
 Si Windows pregunta si permites a `Game.exe` comunicarse en redes, pulsa **Permitir** (red privada).
 
