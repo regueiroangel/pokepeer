@@ -78,20 +78,29 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       refresh
     end
 
-    # Escena de verdad: el bucle principal hace $scene.main.
+    # Escena de verdad: el bucle principal hace $scene.main. Contrato RGSS:
+    # Scene_Map#main deja Graphics.freeze al salir (057 - Scene_Map.rb:73) y
+    # en mkxp-z Graphics.update no dibuja con freeze activo
+    # (src/graphics.cpp:598), asi que hay que hacer transition al entrar y
+    # freeze al salir, como cualquier escena del juego.
     def main
+      Graphics.transition
       loop do
         Graphics.update
         Input.update
         update
         break if $scene != self
       end
+      Graphics.freeze
       dispose
     end
 
+    # El runtime se bombea desde el hook de Graphics.update del loader (asi
+    # tambien late en menus, mensajes y combates); aqui solo se muestra el
+    # estado en vivo cuando cambia (p. ej. "esperando" -> "connected").
     def update
       @command.update
-      @runtime.update
+      refresh_live
       if Input.trigger?(Input::B)
         return_to_previous
       elsif Input.trigger?(Input::C)
@@ -105,7 +114,20 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
     end
 
     def refresh
+      @live = live_status
       @status.text = "Online - PokePeer\n" + @model.status.to_s if @status
+    end
+
+    def refresh_live
+      actual = live_status
+      return if actual.nil? || actual == @live
+      @live = actual
+      @status.text = "Online - PokePeer\n" + actual if @status
+    end
+
+    def live_status
+      return nil unless @runtime.respond_to?(:status)
+      @runtime.status.to_s
     end
 
     def dispose

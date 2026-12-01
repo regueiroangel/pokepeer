@@ -41,7 +41,10 @@ class TestPreload < TinyTest::Case
   # [codigo_de_salida, salida_combinada].
   def probe(mode)
     File.open(@script, "w") { |file| file.write(probe_source(mode)) }
-    salida = `#{RbConfig.ruby.inspect} #{@script.inspect} 2>&1`
+    # P2P_PROBE_RUBY permite ejecutar el subproceso con Ruby 1.8.7 real.
+    interprete = ENV["P2P_PROBE_RUBY"].to_s
+    interprete = RbConfig.ruby if interprete.empty?
+    salida = `#{interprete.inspect} #{@script.inspect} 2>&1`
     [$?.exitstatus, salida]
   end
 
@@ -123,6 +126,13 @@ begin
     load File.join(ROOT, "P2P/p2p_loader.rb")
     check(P2P::Loader.installed?, "la via de inyeccion no instalo al momento")
     check(defined?(P2POnlineMenu), "la via de inyeccion no definio P2POnlineMenu")
+    cuenta = [0]
+    falso = Object.new
+    falso.instance_variable_set(:@cuenta, cuenta)
+    def falso.update; @cuenta[0] += 1; end
+    P2P::Runtime.instance_variable_set(:@instance, falso)
+    2.times { Graphics.update }
+    check_equal(2, cuenta[0], "en modo inyeccion Graphics.update no bombea la sesion")
     puts "OK inyeccion"
     exit 0
   end
@@ -215,6 +225,46 @@ begin
   if MODE == "deferred_turbo"
     check_equal(3, $turbo_calls, "el wrapper del turbo se perdio al instalar")
   end
+
+  # La sesion se bombea desde Graphics.update (todos los bucles del juego
+  # pasan por ahi), no desde Scene_Map#update: si no, un dialogo o el menu
+  # de pausa de mas de 4 s cortaban la sesion por timeout en el otro lado.
+  cuenta = [0]
+  falso = Object.new
+  falso.instance_variable_set(:@cuenta, cuenta)
+  def falso.update; @cuenta[0] += 1; end
+  def falso.status; ""; end
+  P2P::Runtime.instance_variable_set(:@instance, falso)
+  3.times { Graphics.update }
+  check_equal(3, cuenta[0], "Graphics.update no bombea la sesion")
+  $scene = scene
+  Input.triggers = []
+  scene.update
+  check_equal(3, cuenta[0], "Scene_Map#update tambien bombea (doble bombeo)")
+
+  # Guardas de F7: mismas condiciones que el menu de pausa del juego.
+  class FakeTemp
+    attr_accessor :message_window_showing, :player_transferring,
+                  :transition_processing, :to_title
+  end
+  $game_temp = FakeTemp.new
+  $game_temp.message_window_showing = true
+  $scene = scene
+  Input.triggers = [Input::F7]
+  scene.update
+  check($scene.equal?(scene), "F7 abrio el menu con un mensaje abierto")
+  $game_temp.message_window_showing = false
+  $evento = true
+  def pbMapInterpreterRunning?; $evento; end
+  scene.update
+  check($scene.equal?(scene), "F7 abrio el menu con un evento en curso")
+  $evento = false
+  scene.update
+  primero = $scene
+  check(primero.is_a?(P2POnlineMenu), "F7 no abrio el menu en estado seguro")
+  # Doble disparo: otro Scene_Map#update con F7 en el mismo frame.
+  scene.update
+  check($scene.equal?(primero), "un segundo update con F7 creo otro menu")
 
   puts "OK #{MODE}"
   exit 0

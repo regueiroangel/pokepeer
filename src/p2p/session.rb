@@ -94,9 +94,9 @@ module P2P
 
     private
 
+    # Float#round no admite argumentos en Ruby 1.8.7 (ArgumentError).
     def format_seconds(seconds)
-      return seconds.to_s if !seconds.respond_to?(:round)
-      seconds.round(2).to_s
+      ((seconds.to_f * 100).round / 100.0).to_s
     end
 
     def handle_frame(frame)
@@ -134,12 +134,21 @@ module P2P
         disconnect("HELLO inesperado en el invitado")
         return
       end
+      if @state != :handshaking
+        disconnect("HELLO fuera del handshake")
+        return
+      end
       reason = check_identity(values)
       if reason
         send_reject(reason)
         @last_error = reason
         @state = :rejected
         log("rechazado: #{reason}")
+        # REJECT ya esta en el buffer del sistema; closesocket es ordenado.
+        begin
+          @transport.close
+        rescue Exception
+        end
         return
       end
       @peer = values
@@ -152,6 +161,10 @@ module P2P
     def on_welcome(values)
       if @role != :guest
         disconnect("WELCOME inesperado en el anfitrion")
+        return
+      end
+      if @state != :handshaking
+        disconnect("WELCOME fuera del handshake")
         return
       end
       reason = check_identity(values)

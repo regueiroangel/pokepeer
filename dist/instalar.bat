@@ -52,7 +52,9 @@ copy /Y "%GAME%\mkxp.json" "%TMPJSON%" >nul
 if errorlevel 1 goto :tmpfail
 set "P2P_MKXP=%TMPJSON%"
 echo Anadiendo P2P/p2p_preload.rb a la clave activa preloadScript...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=Get-Content -LiteralPath '%~f0' -Raw; $i=$t.IndexOf('P2PPSBEGIN'); $c=$t.Substring($i); $c=$c.Substring($c.IndexOf([char]10)+1); Invoke-Expression $c"
+rem La ruta va por entorno (apostrofes) y LastIndexOf salta esta linea, que tambien contiene el marcador.
+set "P2P_SELF=%~f0"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=Get-Content -LiteralPath $env:P2P_SELF -Raw; $i=$t.LastIndexOf('P2PPSBEGIN'); $c=$t.Substring($i); $c=$c.Substring($c.IndexOf([char]10)+1); Invoke-Expression $c"
 if errorlevel 1 goto :psfail
 
 findstr /C:"P2P/p2p_preload.rb" "%TMPJSON%" >nul
@@ -132,6 +134,22 @@ try {
     $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
     $entry = '"P2P/p2p_preload.rb"'
     if ($text.Contains($entry)) { exit 0 }
+    # Separa un comentario // final (fuera de comillas) para poner la coma
+    # antes de el y no dentro del comentario.
+    function Add-Comma([string]$s) {
+        $q = $false
+        for ($k = 0; $k -lt $s.Length - 1; $k++) {
+            if ($s[$k] -eq '"' -and ($k -eq 0 -or $s[$k - 1] -ne '\')) { $q = -not $q }
+            if (-not $q -and $s[$k] -eq '/' -and $s[$k + 1] -eq '/') {
+                $code = $s.Substring(0, $k).TrimEnd()
+                if ($code.EndsWith(',') -or $code.EndsWith('{') -or $code.EndsWith('[')) { return $s }
+                return $code + ', ' + $s.Substring($k)
+            }
+        }
+        $t2 = $s.TrimEnd()
+        if ($t2.EndsWith(',') -or $t2.EndsWith('{') -or $t2.EndsWith('[')) { return $s }
+        return $t2 + ','
+    }
     $pat = '(?m)^([ \t]*"preloadScript"[ \t]*:[ \t]*\[)([^\]]*?)(\])'
     $m = [regex]::Match($text, $pat)
     if ($m.Success) {
@@ -146,7 +164,7 @@ try {
             if ($li -ge 0) {
                 $lp = $parts[$li]
                 $indent = $lp.Substring(0, $lp.Length - $lp.TrimStart().Length)
-                if (-not $lp.TrimEnd().EndsWith(',')) { $parts[$li] = $lp.TrimEnd() + ',' }
+                $parts[$li] = Add-Comma $lp
             } else {
                 $indent = $parts[$parts.Count - 1]
             }
@@ -173,10 +191,7 @@ try {
         if ($last -lt 0) { throw 'mkxp.json no tiene llave de cierre' }
         $p = $last - 1
         while ($p -ge 0 -and ($lines[$p].Trim() -eq '' -or $lines[$p].TrimStart().StartsWith('//'))) { $p-- }
-        if ($p -ge 0) {
-            $pt = $lines[$p].TrimEnd()
-            if (-not $pt.EndsWith(',') -and -not $pt.EndsWith('{')) { $lines[$p] = $pt + ',' }
-        }
+        if ($p -ge 0) { $lines[$p] = Add-Comma $lines[$p] }
         $cl = $lines[$last]
         $indent = $cl.Substring(0, $cl.Length - $cl.TrimStart().Length)
         if ($indent -match '\S') { $indent = '' }

@@ -72,6 +72,67 @@ module P2P
       return !!@deferred
     end
 
+    # Motivo por el que F7 no debe abrir el menu ahora, o nil si es seguro.
+    # Mismas condiciones con las que el juego deja abrir su menu de pausa
+    # (057 - Scene_Map.rb:136-141) mas los estados de transicion/mensaje en
+    # los que Scene_Map#update sale antes (057 - Scene_Map.rb:116-131).
+    def self.menu_blocked_reason(scene)
+      return "la escena activa no es el mapa" unless $scene.equal?(scene)
+      if $game_temp
+        if $game_temp.respond_to?(:message_window_showing) && $game_temp.message_window_showing
+          return "hay un mensaje abierto"
+        end
+        if $game_temp.respond_to?(:player_transferring) && $game_temp.player_transferring
+          return "cambio de mapa en curso"
+        end
+        if $game_temp.respond_to?(:transition_processing) && $game_temp.transition_processing
+          return "transicion en curso"
+        end
+        if $game_temp.respond_to?(:to_title) && $game_temp.to_title
+          return "volviendo al titulo"
+        end
+      end
+      if respond_to?(:pbMapInterpreterRunning?, true) && pbMapInterpreterRunning?
+        return "hay un evento en curso"
+      end
+      if $game_player && $game_player.respond_to?(:moving?) && $game_player.moving?
+        return "el jugador se esta moviendo"
+      end
+      if $game_system && $game_system.respond_to?(:menu_disabled) && $game_system.menu_disabled
+        return "el juego tiene el menu desactivado"
+      end
+      return nil
+    end
+
+    def self.open_menu(scene)
+      return false unless defined?(P2POnlineMenu)
+      reason = menu_blocked_reason(scene)
+      if reason
+        boot_log("F7 ignorado: #{reason}")
+        return false
+      end
+      $scene = P2POnlineMenu.new(scene)
+      return true
+    end
+
+    # Se llama en cada Graphics.update (hook). Todos los bucles del juego
+    # pasan por ahi: mapa, menu de pausa, mensajes (pbMessage solo llama a
+    # Scene_Map#miniupdate, 053 - Messages.rb:142-145), combates y
+    # transiciones. Bombear aqui evita que el otro jugador corte la sesion
+    # por timeout (4 s) mientras este lee un dialogo o esta en un menu.
+    def self.frame
+      if !@installed
+        install if game_ready?
+        return
+      end
+      return if !defined?(P2P::Runtime)
+      begin
+        P2P::Runtime.instance.update
+      rescue Exception => error
+        boot_log("error bombeando la sesion: #{error.class}: #{error.message}")
+      end
+    end
+
     def self.install
       return if @installed
       # Marcar antes de trabajar: si algo falla, no se reintentan parches
@@ -84,18 +145,22 @@ module P2P
           # la escena P2POnlineMenu.
           load File.join(dir, "menu.rb")
         end
+        if defined?(P2P::Runtime) && defined?(Graphics)
+          # connect espera hasta 5 s con select: que la ventana siga viva.
+          P2P::Runtime.instance.pump = proc { Graphics.update }
+        end
         if defined?(Scene_Map)
           Scene_Map.class_eval do
             unless method_defined?(:p2p_update_without_online)
               alias_method :p2p_update_without_online, :update
             end
 
+            # Solo F7: la sesion se bombea desde Graphics.update (frame).
             define_method(:update) do
               p2p_update_without_online
               begin
-                P2P::Runtime.instance.update if defined?(P2P::Runtime)
-                if defined?(P2POnlineMenu) && Input.trigger?(Input::F7)
-                  $scene = P2POnlineMenu.new($scene)
+                if Input.trigger?(Input::F7)
+                  P2P::Loader.open_menu(self)
                 end
               rescue Exception => error
                 P2P::Loader.boot_log(
@@ -119,37 +184,41 @@ module P2P
     #   229 - TurboNuevo.rb:43   def self.update (primer wrapper)
     #   229 - TurboNuevo.rb:54   def update (wrapper final del singleton)
     # Si restauraramos el metodo original borrariamos el wrapper del turbo.
-    # Dejar nuestro wrapper en la cadena es equivalente al update nativo y,
-    # tras instalar, solo cuesta una comprobacion booleana por frame.
+    # Ademas el hook es el que bombea la sesion en cada frame (ver frame).
+    def self.hook_graphics
+      return true if @hooked
+      if !(defined?(Graphics) && Graphics.respond_to?(:update))
+        boot_log("sin Graphics.update; no se puede enganchar el bucle")
+        return false
+      end
+      @hooked = true
+      begin
+        class << Graphics
+          unless method_defined?(:p2p_update_without_defer)
+            alias_method :p2p_update_without_defer, :update
+          end
+
+          define_method(:update) do
+            p2p_update_without_defer
+            P2P::Loader.frame
+          end
+        end
+        return true
+      rescue Exception => error
+        boot_log("FALLO al enganchar Graphics.update: #{error.class}: #{error.message}")
+        return false
+      end
+    end
 
     def self.defer_install
       if game_ready?
         install
+        hook_graphics
         return
       end
-      if defined?(Graphics) && Graphics.respond_to?(:update)
-        if !@deferred
-          @deferred = true
-          begin
-            class << Graphics
-              unless method_defined?(:p2p_update_without_defer)
-                alias_method :p2p_update_without_defer, :update
-              end
-
-              define_method(:update) do
-                p2p_update_without_defer
-                if !P2P::Loader.installed? && P2P::Loader.game_ready?
-                  P2P::Loader.install
-                end
-              end
-            end
-            boot_log("instalacion diferida pendiente de Graphics.update")
-          rescue Exception => error
-            boot_log("FALLO al diferir install: #{error.class}: #{error.message}")
-          end
-        end
-      else
-        boot_log("sin Graphics.update; instalacion diferida no disponible")
+      if !@deferred && hook_graphics
+        @deferred = true
+        boot_log("instalacion diferida pendiente de Graphics.update")
       end
     end
 
@@ -158,6 +227,7 @@ module P2P
       if game_ready?
         boot_log("modo inyeccion (instalacion inmediata)")
         install
+        hook_graphics
       else
         boot_log("modo preload (instalacion diferida)")
         defer_install

@@ -167,13 +167,16 @@ module P2P
       return Socket.new(newfd)
     end
 
-    # Selecciona escritura con timeout acotado. No usa sleep: el juego puede
-    # seguir bombeando frames/graphics mientras la conexion se establish.
+    # Espera el resultado de un connect no bloqueante con timeout acotado.
+    # Winsock avisa del exito en writefds y del FALLO en exceptfds (doc. de
+    # select); sin exceptfds un "connection refused" agotaba el timeout.
+    # Tras select, check_connect_error lee SO_ERROR y distingue los casos.
+    # No usa sleep: el juego puede seguir bombeando mientras tanto.
     def wait_writable(timeout)
       return -1 if @closed
       secs = timeout.to_i
       usecs = ((timeout - secs) * 1000000).to_i
-      return Win32::SELECT.call(0, 0, [1, @fd].pack("ll"), 0,
+      return Win32::SELECT.call(0, 0, [1, @fd].pack("ll"), [1, @fd].pack("ll"),
         [secs, usecs].pack("ll"))
     end
 
@@ -276,8 +279,9 @@ module P2P
       return conn
     end
 
-    # Un frame valido nunca supera MAX_FRAME: con eso acotamos el buffer.
-    MAX_INPUT_BUFFER = Protocol::MAX_FRAME
+    # Un frame valido ocupa como mucho 4 + MAX_FRAME bytes y split_frames ya
+    # rechaza longitudes mayores; lo que queda tras partir nunca puede ser mas.
+    MAX_INPUT_BUFFER = Protocol::MAX_FRAME + 4
 
     def initialize(socket, peer = nil)
       @socket = socket
@@ -329,11 +333,6 @@ module P2P
           return
         elsif data != :wouldblock
           @inbuf << Protocol.binary(data)
-          if @inbuf.size > MAX_INPUT_BUFFER
-            @inbuf = ""
-            @closed = true
-            return
-          end
           begin
             frames, @inbuf = Protocol.split_frames(@inbuf)
           rescue Error
@@ -342,6 +341,11 @@ module P2P
             return
           end
           @frames.concat(frames)
+          if @inbuf.size > MAX_INPUT_BUFFER
+            @inbuf = ""
+            @closed = true
+            return
+          end
         end
       end
     end
@@ -373,8 +377,9 @@ module P2P
       return messages
     end
 
+    # Cierra siempre el socket: @closed puede estar ya a true porque el peer
+    # cerro o hubo error, y aun asi hay que llamar a closesocket.
     def close
-      return if @closed
       @socket.close
       @closed = true
       return true

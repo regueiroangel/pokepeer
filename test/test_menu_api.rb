@@ -12,12 +12,31 @@ module Graphics
       360
     end
 
+    attr_accessor :draws
+
+    # Semantica de mkxp-z 1.3.0 (src/graphics.cpp:589-627): update no dibuja
+    # mientras hay freeze; transition lo levanta.
     def update
       @updates = (@updates || 0) + 1
+      @draws = (@draws || 0) + 1 unless @frozen
+    end
+
+    def freeze
+      @frozen = true
+    end
+
+    def transition(duration = 8, filename = "", vague = 20)
+      @frozen = false
+    end
+
+    def frozen?
+      !!@frozen
     end
 
     def reset!
       @updates = 0
+      @draws = 0
+      @frozen = false
     end
   end
 end

@@ -34,3 +34,5 @@ Desktop.ini
 .bundle/
 vendor/bundle/
 *.gem
+__pycache__/
+*.pyc

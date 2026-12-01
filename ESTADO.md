@@ -6,6 +6,22 @@
 
 ---
 
+# Auditoría F1.5 (01/12/2026, rama `audit/f15-conexion`)
+
+Detalle completo en [`docs/auditoria-f15.md`](docs/auditoria-f15.md) y decisión de conexión en [`docs/conexion-sin-friccion.md`](docs/conexion-sin-friccion.md).
+
+**Correcciones a lo que este documento daba por probado:**
+
+- El instalador **no funcionaba**: el bloque PowerShell se extraía mal (el marcador aparece en la propia línea de `powershell`). La «simulación equivalente» no ejecutaba el `-Command` real. Ahora se ejecuta con PowerShell 7.4 sobre el `mkxp.json` real y seis variantes.
+- La detección de caída en < 5 s **no funcionaba en Ruby 1.8.7** (`Float#round(2)` lanza `ArgumentError`). Los tests pasaban porque se ejecutaban con 3.3. Ahora la suite de lógica también se ejecuta con Ruby 1.8.7-p358 real (`P2P_RUBY18`).
+- El menú F7 habría salido **invisible** (pantalla congelada) por no hacer `Graphics.transition` tras el `Graphics.freeze` de `Scene_Map#main`.
+- La sesión solo latía en el mapa: un diálogo o un menú de más de 4 s la cortaba. Ahora se bombea desde `Graphics.update`.
+- Hay 15 fallos en total, con parche y test de regresión; `ruby test/run_all.rb` → **94 tests, 0 fallos**.
+
+**Conexión sin IP ni puertos:** hace falta un **relay alojado** con código de sala. Hay un prototipo probado en `tools/relay/`; el cliente todavía no lo usa.
+
+---
+
 # Fase 1.5 — instalación sin Ruby y kit para un amigo
 
 **Objetivo:** que un amigo pueda probar PokePeer en su PC Windows sin instalar Ruby y sin repackear los 5 MB de `Data/Scripts.rxdata`.

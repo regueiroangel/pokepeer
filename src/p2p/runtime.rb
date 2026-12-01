@@ -38,6 +38,9 @@ module P2P
     DEFAULT_PORT = 45690
 
     attr_reader :session, :server, :mode, :port, :last_error, :log
+    # Callback que se llama mientras connect espera (el loader pone
+    # Graphics.update para que la ventana no se congele hasta 5 s).
+    attr_accessor :pump
 
     def self.instance
       @instance ||= new
@@ -47,6 +50,7 @@ module P2P
       @log = opts[:log]
       @log = Log.new(opts[:log_path] || "P2P/p2p.log") unless @log
       @pump = opts[:pump] || proc { }
+      @updating = false
       @port = opts[:port] || DEFAULT_PORT
       @scripts_path = opts[:scripts_path] || "Data/Scripts.rxdata"
       @session = nil
@@ -95,6 +99,7 @@ module P2P
     # "Crear sala": abre el servidor no bloqueante y espera al invitado.
     def host(port = nil)
       port = @port if port.nil? || port.to_i == 0
+      @session.close if @session
       @server.close if @server
       @server = P2P::Server.new(port.to_i, "0.0.0.0")
       @port = @server.port
@@ -113,7 +118,14 @@ module P2P
     # el juego mientras connect espera con select.
     def join(address, port = nil)
       host, remote_port = split_address(address, port)
-      connection = P2P::Connection.connect(host, remote_port, 5.0, nil, @pump)
+      # Unirse cierra la sesion o la sala anteriores (no quedan sockets vivos).
+      @session.close if @session
+      @session = nil
+      @server.close if @server
+      @server = nil
+      @mode = :offline
+      pump = proc { @pump.call if @pump }
+      connection = P2P::Connection.connect(host, remote_port, 5.0, nil, pump)
       start_session(connection, :guest)
       @mode = :guest
       @last_error = nil
@@ -125,9 +137,24 @@ module P2P
       false
     end
 
-    # Se llama una vez por frame desde Scene_Map#update.
+    TERMINAL_STATES = [:disconnected, :rejected, :closed]
+
+    # Se llama una vez por frame desde el hook de Graphics.update (todos los
+    # bucles del juego pasan por ahi: mapa, menus, mensajes y combates).
+    # No reentra: el bombeo de connect vuelve a llamar a Graphics.update.
     def update
+      return if @updating
+      @updating = true
       begin
+        # La sala sigue abierta tras una sesion fallida: se descarta la
+        # sesion terminada (su motivo queda en last_error) y se vuelve a
+        # aceptar. Si no, el siguiente invitado se quedaba en el backlog.
+        if @mode == :host && @session && @server &&
+           TERMINAL_STATES.include?(@session.state)
+          @last_error = @session.last_error
+          log("sala abierta de nuevo tras: #{@last_error}")
+          @session = nil
+        end
         if @mode == :host && !@session && @server
           connection = @server.poll
           if connection
@@ -139,6 +166,8 @@ module P2P
       rescue Exception => error
         @last_error = "error en update: #{error.class}: #{error.message}"
         log(@last_error)
+      ensure
+        @updating = false
       end
     end
 
@@ -161,7 +190,9 @@ module P2P
         text += " | error: #{@session.last_error}" if @session.last_error
         text
       elsif @mode == :host && @server
-        "esperando jugador en el puerto #{@port}"
+        text = "esperando jugador en el puerto #{@port}"
+        text += " | ultimo intento: #{@last_error}" if @last_error
+        text
       else
         "sin conexion"
       end
