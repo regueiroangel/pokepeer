@@ -2,8 +2,15 @@
 # Sin hilos: se bombea llamando a update una vez por frame desde Scene_Map.
 module P2P
   class Session
-    HEARTBEAT = 1.0
-    TIMEOUT = 4.0   # deteccion de caida por debajo de los 5 s exigidos
+    # Latido cada 2 s (antes 1 s): la mitad de paquetes y de cifrado.
+    HEARTBEAT = 2.0
+    # Sin ningun frame del otro en 4,5 s -> caida. Por que 4,5:
+    #   * el hueco normal mas largo entre frames es un latido (2 s: el PING
+    #     del otro; sus PONG a los nuestros llegan entre medias);
+    #   * el enlace directo reenvia un DATA perdido cada 300 ms, asi que los
+    #     2,5 s restantes aguantan unas 8 perdidas seguidas sin cortar;
+    #   * se detecta en 4,5 s + 1 frame, por debajo de los 5 s exigidos.
+    TIMEOUT = 4.5
 
     attr_reader :state, :role, :identity, :peer, :last_error,
                 :last_activity, :stats, :latency
