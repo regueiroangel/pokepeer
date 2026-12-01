@@ -10,6 +10,9 @@ module P2P
     #   * el enlace directo reenvia un DATA perdido cada 300 ms, asi que los
     #     2,5 s restantes aguantan unas 8 perdidas seguidas sin cortar;
     #   * se detecta en 4,5 s + 1 frame, por debajo de los 5 s exigidos.
+    # En el enlace directo un corte lo detecta antes el propio enlace (3,5 s
+    # sin paquetes) y pasa a reconectar: mientras tanto este timeout y el
+    # latido quedan en pausa (ver paused?).
     TIMEOUT = 4.5
 
     attr_reader :state, :role, :identity, :peer, :last_error,
@@ -30,7 +33,9 @@ module P2P
       @last_ping = 0.0
       @last_activity = @clock.call
       @latency = nil
-      @stats = { :pings => 0, :pongs => 0, :rejects => 0 }
+      @paused = false
+      @pong_floor = 0
+      @stats = { :pings => 0, :pongs => 0, :rejects => 0, :pauses => 0 }
     end
 
     def start
@@ -50,7 +55,8 @@ module P2P
       return if @state == :offline || @state == :closed ||
                 @state == :rejected || @state == :disconnected
       if @transport.closed?
-        disconnect("transporte cerrado")
+        reason = @transport.respond_to?(:last_error) ? @transport.last_error : nil
+        disconnect(reason ? "transporte cerrado: #{reason}" : "transporte cerrado")
         return
       end
       begin
@@ -64,6 +70,7 @@ module P2P
         break if @state == :rejected || @state == :disconnected
       end
       now = @clock.call
+      return if pause_check(now)
       if @state == :connected && (now - @last_ping) >= @heartbeat
         emit(Protocol::PING, "seq" => (@seq += 1), "time" => (now * 1000).to_i)
         @last_ping = now
@@ -90,6 +97,11 @@ module P2P
       @state == :disconnected
     end
 
+    # El enlace esta reconectando: ni latido ni timeout hasta que vuelva.
+    def paused?
+      @paused
+    end
+
     def close
       log("cerrada por el jugador")
       @state = :closed
@@ -100,6 +112,33 @@ module P2P
     end
 
     private
+
+    # Devuelve true si la sesion esta en pausa porque el transporte (el
+    # enlace directo) esta reconectando. TCP no tiene reconnecting?.
+    def pause_check(now)
+      reconnecting = (@state == :connected || @state == :handshaking) &&
+                     @transport.respond_to?(:reconnecting?) && @transport.reconnecting?
+      if reconnecting
+        unless @paused
+          @paused = true
+          @stats[:pauses] += 1
+          log("en pausa: el enlace esta reconectando")
+        end
+        @last_activity = now
+        return true
+      end
+      if @paused
+        @paused = false
+        @last_activity = now
+        # Latido ya, para medir otra vez la latencia; un PONG de un PING de
+        # antes del corte daria la duracion del corte, no la latencia.
+        @last_ping = now - @heartbeat
+        @latency = nil
+        @pong_floor = (now * 1000).to_i
+        log("enlace recuperado; la sesion sigue")
+      end
+      false
+    end
 
     # Float#round no admite argumentos en Ruby 1.8.7 (ArgumentError).
     def format_seconds(seconds)
@@ -204,7 +243,7 @@ module P2P
     def on_pong(values)
       @stats[:pongs] += 1
       moment = values["time"].to_i
-      return if moment <= 0
+      return if moment <= 0 || moment < @pong_floor
       measured = (@clock.call * 1000).to_i - moment
       @latency = measured if measured >= 0
     end

@@ -299,7 +299,27 @@ module P2P
     # dentro de cada DATA; el ACK suelto solo sale si en ACK_DELAY no hay
     # ningun DATA en el que meterlo.
     WANT_REPLY = 1        # flag de PUNCH: contesta (punching/reconexion)
+    RECONNECTING = 2      # flag de PUNCH: no te oigo, estoy reconectando
     ACK_DELAY = 0.15      # < RTO: el otro no retransmite por esperar al acuse
+    BYE_CLOSED = 0        # motivo de BYE: el jugador cerro
+    BYE_LOST = 1          # motivo de BYE: la reconexion se agoto
+    # Reconexion (ver docs/enlace-directo.md):
+    #   * SILENCE: sin ningun paquete autenticado en 3,5 s -> :reconnecting.
+    #     En sesion llega algo al menos cada 2 s (latido), asi que 3,5 s son
+    #     ~5 reenvios perdidos seguidos; y es menor que el TIMEOUT de la
+    #     sesion (4,5 s), que mientras tanto queda en pausa.
+    #   * Durante RECONNECT_WINDOW se manda un PUNCH cada PROBE_EVERY, con
+    #     las mismas claves, a la ultima direccion y a las del codigo. Lo
+    #     primero autenticado que llegue (de donde sea) recupera el enlace y
+    #     se reenvia lo pendiente: los ids evitan perder o duplicar frames.
+    #   * KEEPALIVE: si en 2,5 s no ha salido nada se manda un PUNCH sin
+    #     respuesta, para que el otro no crea que hay corte (la sesion ya
+    #     manda un latido cada 2 s; esto es por si no hay sesion encima).
+    SILENCE = 3.5
+    RECONNECT_WINDOW = 25.0
+    PROBE_EVERY = 0.5
+    KEEPALIVE = 2.5
+    PEER_RECONNECT_HOLD = 1.5
     MAX_FRAME = 1100      # cabe en un datagrama sin fragmentar
     STUN_RETRY = 0.5
     STUN_GIVE_UP = 4.0
@@ -323,7 +343,8 @@ module P2P
       @local_addr = [opts[:local_ip] || UdpSocket.local_ip, @socket.local_port]
       @peer = opts[:peer_code]
       @state = :new
-      @stats = { :sent => 0, :received => 0, :bad => 0, :early => 0, :replay => 0, :retx => 0 }
+      @stats = { :sent => 0, :received => 0, :bad => 0, :early => 0, :replay => 0,
+                 :retx => 0, :reconnects => 0 }
       @send_seq = 0
       @next_id = 0
       @recv_next = 0
@@ -365,8 +386,14 @@ module P2P
       when :stun then stun_step(now)
       when :punching then punch_step(now)
       when :connected
-        retransmit(now)
-        flush_ack(now) unless closed?
+        if now - @last_rx > SILENCE
+          begin_reconnect(now)
+        else
+          retransmit(now)
+          flush_ack(now) unless closed?
+          keepalive(now) unless closed?
+        end
+      when :reconnecting then reconnect_step(now)
       end
     end
 
@@ -398,6 +425,22 @@ module P2P
       @state == :connected
     end
 
+    # Verdadero mientras no hay camino de vuelta: este lado esta reconectando
+    # o el otro avisa (PUNCH con RECONNECTING) de que no nos oye. Session no
+    # corta por timeout mientras tanto.
+    def reconnecting?
+      return true if @state == :reconnecting
+      return false unless @state == :connected && @peer_reconnecting_until
+      @clock.call < @peer_reconnecting_until
+    end
+
+    # Segundos que lleva la reconexion (nil si no hay ninguna).
+    def reconnect_seconds
+      return nil unless reconnecting?
+      since = @state == :reconnecting ? @reconnect_started : @peer_reconnect_since
+      since ? @clock.call - since : 0.0
+    end
+
     # --- interfaz de transporte para Session ---------------------------------
 
     def send_frame(frame)
@@ -407,6 +450,7 @@ module P2P
       id = @next_id
       @next_id += 1
       @unacked[id] = [[id].pack("V") + frame, -1.0, 0]
+      # Reconectando se guarda: sale en cuanto vuelva el camino.
       retransmit(@clock.call) if connected?
       true
     end
@@ -423,8 +467,8 @@ module P2P
 
     def close
       return if closed?
-      if connected?
-        3.times { send_packet(BYE, "") }
+      if @state == :connected || @state == :reconnecting
+        3.times { send_packet(BYE, [BYE_CLOSED].pack("C")) }
       end
       @state = :closed
       @socket.close
@@ -436,7 +480,10 @@ module P2P
       when :wait_code then "online: esperando el codigo de vuelta\ntu codigo: #{@code}"
       when :punching
         "online: conectando con tu amigo... (#{(@clock.call - @punch_started).to_i}s)"
-      when :connected then "online: enlace cifrado establecido"
+      when :connected
+        reconnecting? ? "online: reconectando... (el otro no te oye)" : "online: enlace cifrado establecido"
+      when :reconnecting
+        "online: reconectando... (#{reconnect_seconds.to_i}s de #{RECONNECT_WINDOW.to_i})"
       when :failed then "online: fallo - #{@last_error}"
       else "online: cerrado"
       end
@@ -617,9 +664,20 @@ module P2P
         @peer_addr = [ip, port]
       end
       @peer_rx = now if @peer_addr == [ip, port]
+      @last_rx = now
+      flags = (type == PUNCH && plain.size > 0) ? plain[0, 1].unpack("C")[0] : 0
+      if @state == :reconnecting
+        end_reconnect(now)
+      elsif @peer_reconnecting_until && (flags & RECONNECTING) == 0
+        # El otro ya nos oye otra vez: lo pendiente sale ya.
+        @peer_reconnecting_until = nil
+        log("el otro jugador vuelve a oirnos")
+        reset_retransmit(now)
+      end
       if @state == :punching
         @state = :connected
         log("conectado en #{((now - @punch_started) * 1000).to_i} ms; enlace cifrado")
+        @last_rx = now
         # Aviso sin pedir respuesta: si se pierde, el otro sigue pidiendo.
         send_packet(PUNCH, "\0")
         retransmit(now)
@@ -628,7 +686,11 @@ module P2P
       when PUNCH
         # Solo se contesta si lo pide (antes dos PUNCH podian contestarse
         # entre si para siempre con mas de 125 ms de latencia).
-        flags = plain.size > 0 ? plain[0, 1].unpack("C")[0] : 0
+        if (flags & RECONNECTING) != 0 && @state == :connected
+          log("el otro jugador no nos oye; esperando a que reconecte") unless @peer_reconnecting_until
+          @peer_reconnect_since = now unless @peer_reconnecting_until
+          @peer_reconnecting_until = now + PEER_RECONNECT_HOLD
+        end
         if (flags & WANT_REPLY) != 0 &&
            (@last_punch_reply.nil? || now - @last_punch_reply >= PUNCH_EVERY)
           @last_punch_reply = now
@@ -637,7 +699,11 @@ module P2P
       when DATA then on_data(plain, now)
       when ACK then on_ack(plain)
       when BYE
-        @last_error = "el otro jugador cerro el enlace"
+        reason = plain.size > 0 ? plain[0, 1].unpack("C")[0] : BYE_CLOSED
+        @last_error = reason == BYE_LOST ?
+          "el otro jugador perdio la conexion y no pudo recuperarla" :
+          "el otro jugador cerro el enlace"
+        log(@last_error)
         @state = :closed
         @socket.close
       end
@@ -682,8 +748,66 @@ module P2P
       send_ack if @ack_due && now >= @ack_due
     end
 
+    def keepalive(now)
+      send_packet(PUNCH, "\0") if @last_tx.nil? || now - @last_tx >= KEEPALIVE
+    end
+
+    # Pendientes como nuevos: salen ya y con los intentos a cero.
+    def reset_retransmit(now)
+      @unacked.each_value do |entry|
+        entry[1] = -1.0
+        entry[2] = 0
+      end
+      retransmit(now)
+    end
+
+    # --- reconexion ------------------------------------------------------------
+
+    def begin_reconnect(now)
+      @state = :reconnecting
+      @reconnect_started = now
+      @last_probe = nil
+      @peer_reconnecting_until = nil
+      @stats[:reconnects] += 1
+      log("sin paquetes del otro jugador en #{SILENCE}s: reconectando " +
+          "(hasta #{RECONNECT_WINDOW.to_i}s; ultima direccion #{@peer_addr.join(':')})")
+      reconnect_step(now)
+    end
+
+    def reconnect_step(now)
+      if now - @reconnect_started > RECONNECT_WINDOW
+        # Por si el corte es de un solo sentido y el otro aun nos oye.
+        3.times { send_packet(BYE, [BYE_LOST].pack("C")) }
+        fail!("se perdio la conexion con el otro jugador y no volvio en " +
+              "#{RECONNECT_WINDOW.to_i}s. Si cambio la red de alguno, " +
+              "haced codigos nuevos")
+        return
+      end
+      return if @last_probe && now - @last_probe < PROBE_EVERY
+      @last_probe = now
+      flags = [WANT_REPLY | RECONNECTING].pack("C")
+      reconnect_targets.each { |addr| send_packet(PUNCH, flags, addr) }
+    end
+
+    # Ultima direccion buena y las del codigo del otro (IP local y publica).
+    def reconnect_targets
+      targets = []
+      targets << @peer_addr if @peer_addr
+      (@candidates || []).each { |addr| targets << addr unless targets.include?(addr) }
+      targets
+    end
+
+    def end_reconnect(now)
+      @state = :connected
+      log("conexion recuperada tras #{sprintf('%.1f', now - @reconnect_started)}s " +
+          "(#{@peer_addr.join(':')})")
+      reset_retransmit(now)
+    end
+
     def retransmit(now)
       return if @unacked.empty?
+      # Si el otro no nos oye, reenviar solo gastaria intentos (MAX_TRIES).
+      return if @peer_reconnecting_until && now < @peer_reconnecting_until
       @unacked.keys.sort.each do |id|
         entry = @unacked[id]
         next if entry[1] >= 0 && now - entry[1] < RTO

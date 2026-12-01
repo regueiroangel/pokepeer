@@ -1,7 +1,9 @@
 # Enlace directo (link.rb + crypto.rb) sobre una red UDP FALSA con NAT.
 # FakeNet reproduce lo medido en la red real del dueno: mapeo independiente
 # del destino y filtrado restringido por direccion:puerto. Tambien NAT
-# simetrico, perdida de paquetes, misma LAN y STUN caido.
+# simetrico, perdida de paquetes, misma LAN y STUN caido, y para la
+# reconexion: cortes (offline), cortes de un solo sentido (deaf), filtrado
+# solo por direccion y NAT que pierde el mapeo y cambia de puerto (rebind!).
 
 module FakeNet
   STUN_IP = "1.1.1.1"
@@ -9,7 +11,9 @@ module FakeNet
 
   class Machine
     attr_reader :name, :private_ip, :public_ip, :nat
-    attr_accessor :symmetric
+    # offline: no entra ni sale nada (Wi-Fi caida). deaf: no entra nada.
+    # filter: :port (direccion:puerto, por defecto) o :address (solo IP).
+    attr_accessor :symmetric, :offline, :deaf, :filter
 
     def initialize(name, private_ip, public_ip, nat = true)
       @name = name
@@ -19,6 +23,16 @@ module FakeNet
       @symmetric = false
       @maps = {}
       @next_public = 50000 + rand(1000)
+      @allowed = {}
+      @offline = false
+      @deaf = false
+      @filter = :port
+    end
+
+    # El router olvida los mapeos (reinicio, caducidad): lo siguiente que
+    # salga recibe un puerto publico nuevo y lo de antes ya no entra.
+    def rebind!
+      @maps = {}
       @allowed = {}
     end
 
@@ -35,7 +49,9 @@ module FakeNet
 
     def allowed?(port, src)
       return true unless @nat
-      !!(@allowed[port] && @allowed[port][src])
+      return false unless @allowed[port]
+      return !!@allowed[port][src] if @filter == :port
+      @allowed[port].keys.any? { |dest| dest[0] == src[0] }
     end
 
     def private_port_for(public_port)
@@ -77,7 +93,9 @@ module FakeNet
 
     def deliver(fd, data, ip, port)
       return if @loss > 0 && rand < @loss
-      @sockets[fd][:inbox] << [data, ip, port] if @sockets[fd]
+      s = @sockets[fd]
+      return if s.nil? || s[:machine].offline || s[:machine].deaf
+      s[:inbox] << [data, ip, port]
     end
 
     def find(ip, port)
@@ -100,6 +118,7 @@ module FakeNet
       s = @sockets[fd]
       return -1 if s.nil? || s[:closed]
       m = s[:machine]
+      return len if m.offline
       data = FakeWinsock.binary(data[0, len])
       dest = decode(addr)
       if dest[0] == STUN_IP || dest[0] == STUN2_IP
@@ -588,6 +607,184 @@ class TestLink < TinyTest::Case
     por_segundo = (host.stats[:sent] - enviados + host.stats[:received] - recibidos) / segundos.to_f
     assert(por_segundo <= 3.0, "demasiados paquetes: #{por_segundo}/s")
     assert(hs.latency, "sin latencia medida")
+  end
+
+  # --- reconexion ------------------------------------------------------------
+
+  def conectados(opts = {})
+    host, guest = pair(opts)
+    assert(until_true([host, guest], 5) { host.connected? && guest.connected? },
+      "no conectaron: host=#{host.state} guest=#{guest.state}")
+    [host, guest]
+  end
+
+  def sesiones(host, guest)
+    hs = P2P::Session.new(host, { "name" => "Ana" }, :role => :host, :clock => @clock,
+                          :logger => proc { |l| @logs << l }).start
+    gs = P2P::Session.new(guest, { "name" => "Luis" }, :role => :guest, :clock => @clock,
+                          :logger => proc { |l| @logs << l }).start
+    correr([host, guest], [hs, gs], 3)
+    assert(hs.connected? && gs.connected?, "sin sesion")
+    [hs, gs]
+  end
+
+  # Avanza el reloj de 50 en 50 ms; con bloque, para en cuanto sea cierto.
+  def correr(links, sessions, seconds)
+    (seconds / 0.05).to_i.times do
+      step(links)
+      sessions.each { |x| x.update }
+      return true if block_given? && yield
+    end
+    block_given? ? yield : true
+  end
+
+  # Wi-Fi que parpadea 8 s: la sesion no se corta (pausa), el menu dice
+  # reconectando y despues todo sigue.
+  def test_corte_breve_se_recupera_y_la_sesion_sigue
+    host, guest = conectados
+    hs, gs = sesiones(host, guest)
+    b = FakeNet.machines[1]
+    b.offline = true
+    assert(correr([host, guest], [hs, gs], 5) { host.reconnecting? && guest.reconnecting? },
+      "no paso a reconectar: host=#{host.state} guest=#{guest.state}")
+    assert_include(host.status_text, "reconectando")
+    correr([host, guest], [hs, gs], 3)       # 8 s de corte en total
+    assert(hs.connected? && gs.connected?, "la sesion se corto durante la reconexion: #{hs.last_error}")
+    assert(hs.paused? && gs.paused?, "la sesion deberia estar en pausa")
+    b.offline = false
+    assert(correr([host, guest], [hs, gs], 3) { host.connected? && guest.connected? && !hs.paused? && !gs.paused? },
+      "no se recupero: host=#{host.state} guest=#{guest.state}")
+    pongs = hs.stats[:pongs]
+    correr([host, guest], [hs, gs], 5)
+    assert(hs.connected? && gs.connected?)
+    assert(hs.stats[:pongs] > pongs, "el latido no volvio")
+    assert(hs.latency && hs.latency < 1000, "latencia absurda tras el corte: #{hs.latency.inspect}")
+    assert_include(@logs.join("\n"), "conexion recuperada")
+    assert_equal(1, host.stats[:reconnects])
+  end
+
+  # Frames enviados antes y durante el corte: llegan todos, en orden y una
+  # sola vez, en los dos sentidos.
+  def test_reconexion_no_pierde_ni_duplica_frames
+    host, guest = conectados
+    b = FakeNet.machines[1]
+    de_guest = []
+    de_host = []
+    3.times { |i| de_guest << "g#{i}"; guest.send_frame("g#{i}") }
+    b.offline = true
+    step([host, guest])
+    3.times { |i| de_host << "h#{i}"; host.send_frame("h#{i}") }
+    until_true([host, guest], 5) { guest.reconnecting? }
+    3.upto(5) { |i| de_guest << "g#{i}"; guest.send_frame("g#{i}") }
+    until_true([host, guest], 4) { false }
+    b.offline = false
+    recibido_host = []
+    recibido_guest = []
+    until_true([host, guest], 6) do
+      recibido_host.concat(host.poll)
+      recibido_guest.concat(guest.poll)
+      recibido_host.size >= 6 && recibido_guest.size >= 3
+    end
+    until_true([host, guest], 2) { recibido_host.concat(host.poll); recibido_guest.concat(guest.poll); false }
+    assert_equal(de_guest, recibido_host, "el anfitrion perdio o duplico frames")
+    assert_equal(de_host, recibido_guest, "el invitado perdio o duplico frames")
+  end
+
+  # Corte largo: los dos cierran con un mensaje claro, no antes de la
+  # ventana de reconexion y sin quedarse colgados.
+  def test_corte_largo_cierra_limpio_con_mensaje
+    host, guest = conectados
+    hs, gs = sesiones(host, guest)
+    FakeNet.machines[1].offline = true
+    inicio = @clock.call
+    correr([host, guest], [hs, gs], 20)
+    assert(!host.closed? && hs.connected?, "cerro antes de agotar la reconexion")
+    assert(correr([host, guest], [hs, gs], 15) { host.closed? && guest.closed? },
+      "no cerro tras el corte largo")
+    duracion = @clock.call - inicio
+    # El silencio se cuenta desde el ultimo paquete, que pudo llegar hasta un
+    # latido antes del corte.
+    assert(duracion >= P2P::Link::RECONNECT_WINDOW, "cerro demasiado pronto: #{duracion}")
+    assert(duracion <= P2P::Link::SILENCE + P2P::Link::RECONNECT_WINDOW + 1.0, "tardo demasiado: #{duracion}")
+    assert_include(host.last_error, "no volvio")
+    correr([host, guest], [hs, gs], 0.2)
+    assert_equal(:disconnected, hs.state)
+    assert_include(hs.last_error, "no volvio")
+    assert(gs.disconnected?)
+  end
+
+  # El NAT del invitado pierde el mapeo y sale por otro puerto. Si el NAT
+  # del anfitrion filtra solo por IP (o no hay NAT), el anfitrion acepta la
+  # direccion nueva y todo sigue.
+  def test_cambio_de_puerto_del_otro_lado_se_recupera
+    host, guest = conectados
+    hs, gs = sesiones(host, guest)
+    FakeNet.machines[0].filter = :address
+    antes = host.peer_addr
+    FakeNet.machines[1].rebind!
+    correr([host, guest], [hs, gs], 8)
+    assert(host.connected? && guest.connected?, "no se recupero: host=#{host.state} guest=#{guest.state}")
+    assert(hs.connected? && gs.connected?, "la sesion se corto: #{hs.last_error} / #{gs.last_error}")
+    assert(host.peer_addr != antes, "el anfitrion no cambio de direccion (#{antes.inspect})")
+    assert_include(@logs.join("\n"), "el otro jugador cambio a")
+  end
+
+  # Limite documentado: si el NAT del anfitrion filtra por direccion:puerto,
+  # el puerto nuevo del invitado no entra y no hay forma de saberlo sin
+  # codigos nuevos. Se cierra limpio con un mensaje que lo dice.
+  def test_cambio_de_puerto_con_filtro_estricto_cierra_y_pide_codigos_nuevos
+    host, guest = conectados
+    hs, gs = sesiones(host, guest)
+    FakeNet.machines[1].rebind!
+    assert(correr([host, guest], [hs, gs], 35) { host.closed? && guest.closed? }, "no cerro")
+    assert_include(host.last_error, "codigos nuevos")
+    assert(hs.disconnected? || correr([host, guest], [hs, gs], 0.2) { hs.disconnected? })
+  end
+
+  # Corte de un solo sentido: el invitado no recibe nada pero lo suyo llega.
+  # El anfitrion no lo da por caido aunque no lleguen frames de sesion.
+  def test_corte_en_un_solo_sentido_no_corta_la_sesion
+    host, guest = conectados
+    hs, gs = sesiones(host, guest)
+    b = FakeNet.machines[1]
+    b.deaf = true
+    correr([host, guest], [hs, gs], 9)
+    assert(guest.reconnecting?, "el invitado deberia estar reconectando")
+    assert(host.reconnecting?, "el anfitrion deberia saber que el otro no le oye")
+    assert(hs.connected? && gs.connected?, "la sesion se corto: #{hs.last_error} / #{gs.last_error}")
+    b.deaf = false
+    assert(correr([host, guest], [hs, gs], 3) { !host.reconnecting? && !guest.reconnecting? },
+      "no se recupero")
+    pongs = gs.stats[:pongs]
+    correr([host, guest], [hs, gs], 5)
+    assert(hs.connected? && gs.connected?)
+    assert(gs.stats[:pongs] > pongs, "el latido no volvio")
+  end
+
+  def test_runtime_muestra_reconectando
+    a = FakeNet.machine("A", "192.168.18.10", "88.1.1.1")
+    b = FakeNet.machine("B", "10.0.0.20", "95.2.2.2")
+    opts = { :stun_servers => STUNS, :clock => @clock }
+    FakeNet.current = a
+    ra = P2P::Runtime.new(:log => proc { |l| @logs << l }, :scripts_path => "no",
+                          :link_opts => opts.merge(:local_ip => a.private_ip),
+                          :pump => proc { @clock.advance(0.05) })
+    rb = P2P::Runtime.new(:log => proc { |l| @logs << l }, :scripts_path => "no",
+                          :link_opts => opts.merge(:local_ip => b.private_ip),
+                          :pump => proc { @clock.advance(0.05) })
+    code = ra.link_host
+    FakeNet.current = b
+    back = rb.link_join(code)
+    assert(ra.link_accept(back), ra.last_error.to_s)
+    60.times { @clock.advance(0.05); ra.update; rb.update }
+    assert(ra.session && ra.session.connected?, "sin sesion: #{ra.status}")
+    b.offline = true
+    100.times { @clock.advance(0.05); ra.update; rb.update }
+    assert_include(ra.status.downcase, "reconectando")
+    b.offline = false
+    40.times { @clock.advance(0.05); ra.update; rb.update }
+    assert(ra.status.downcase.index("reconectando").nil?, "sigue reconectando: #{ra.status}")
+    assert(ra.session.connected?)
   end
 
   # --- runtime: flujo completo de dos jugadores --------------------------------
