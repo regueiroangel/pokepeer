@@ -3,11 +3,18 @@
 # sin gems y sin hilos. El framing es el de core.rb:
 #   [4 bytes: longitud del payload + 1][1 byte: tipo][payload]
 module P2P
+  # Version del mod: la que ve el jugador en el menu Online y en p2p.log.
+  # Cambiarla en cada release (CHANGELOG.md).
+  MOD_VERSION = "0.2.0-beta.3" unless const_defined?(:MOD_VERSION)
+
   module Protocol
     MAX_FRAME = 1024 * 1024 unless const_defined?(:MAX_FRAME)
 
     # Version del protocolo de sesion (no confundir con la version del juego).
-    VERSION = 1
+    #   1: 0.1.x a 0.2.0-beta.2
+    #   2: HELLO/WELCOME llevan "mod" (MOD_VERSION) al final; se rechaza a
+    #      quien tenga otra version con un mensaje que muestra las dos.
+    VERSION = 2
     GAME_VERSION = "2.18"
 
     # Tipos implementados en esta fase.
@@ -46,13 +53,20 @@ module P2P
     # :i = entero decimal, :s = texto (bytes UTF-8 del juego).
     SCHEMAS = {
       HELLO => [["protocol", :i], ["game", :s], ["hash", :s], ["name", :s],
-                ["trainer_id", :i], ["trainertype", :i], ["gender", :i]],
+                ["trainer_id", :i], ["trainertype", :i], ["gender", :i],
+                ["mod", :s]],
       WELCOME => [["protocol", :i], ["game", :s], ["hash", :s], ["name", :s],
-                  ["trainer_id", :i], ["trainertype", :i], ["gender", :i]],
+                  ["trainer_id", :i], ["trainertype", :i], ["gender", :i],
+                  ["mod", :s]],
       REJECT => [["reason", :s], ["protocol", :i], ["game", :s]],
       PING => [["seq", :i], ["time", :i]],
       PONG => [["seq", :i], ["time", :i]]
     }
+
+    # Campos finales que pueden faltar: un HELLO del protocolo 1 no trae
+    # "mod". Asi se decodifica igual y se rechaza por version con un mensaje
+    # claro, en vez de "payload corto".
+    OPTIONAL_TAIL = { HELLO => ["mod"], WELCOME => ["mod"] }
 
     # Lista blanca: cualquier otro tipo se descarta antes de tocar el payload.
     ALLOWED = [HELLO, WELCOME, REJECT, PING, PONG]
@@ -64,7 +78,8 @@ module P2P
       "name" => "Jugador",
       "trainer_id" => 0,
       "trainertype" => 0,
-      "gender" => 0
+      "gender" => 0,
+      "mod" => MOD_VERSION
     }
 
     # Fuerza bytes en Ruby >= 1.9; en Ruby 1.8.7 es un simple dup.
@@ -168,7 +183,12 @@ module P2P
       payload = binary(payload)
       values = {}
       pos = 0
+      optional = OPTIONAL_TAIL[type.to_i] || []
       schema.each do |name, kind|
+        if pos == payload.size && optional.include?(name)
+          values[name] = (kind == :i) ? 0 : ""
+          next
+        end
         raise Error, "payload corto en #{name}" if pos + 2 > payload.size
         length = payload[pos, 2].unpack("n")[0]
         pos += 2

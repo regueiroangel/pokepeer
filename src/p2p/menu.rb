@@ -210,7 +210,7 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
         index = @command.index
         if index == 0 || index == 1
           # STUN tarda 1-4 s: que se vea que esta trabajando.
-          @status.text = "Online - PokePeer\nPreparando la conexion..." if @status
+          @status.text = p2p_title + "Preparando la conexion..." if @status
           Graphics.update
         end
         begin
@@ -219,7 +219,7 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
         rescue Exception => error
           p2p_menu_log("opcion #{index} ERROR #{error.class}: #{error.message} | " +
                        (error.backtrace || []).first(6).join(" | "))
-          @status.text = "Online - PokePeer\nError: #{error.message}" if @status
+          @status.text = p2p_title + "Error: #{error.message}" if @status
           return
         end
         if result == :exit
@@ -232,19 +232,24 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
 
     def refresh
       @live = live_status
-      @status.text = "Online - PokePeer\n" + @model.status.to_s if @status
+      @status.text = p2p_title + @model.status.to_s if @status
     end
 
     def refresh_live
       actual = live_status
       return if actual.nil? || actual == @live
       @live = actual
-      @status.text = "Online - PokePeer\n" + actual if @status
+      @status.text = p2p_title + actual if @status
     end
 
     def live_status
       return nil unless @runtime.respond_to?(:status)
       @runtime.status.to_s
+    end
+
+    # Primera linea de la ventana de estado: version del mod.
+    def p2p_title
+      "Online - PokePeer #{P2P::MOD_VERSION}\n"
     end
 
     def dispose

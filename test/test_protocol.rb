@@ -1,7 +1,8 @@
 # Tests del registro y del codec binario (sin Marshal).
 class TestProtocol < TinyTest::Case
   def test_version_y_nombres
-    assert_equal(1, P2P::Protocol::VERSION)
+    assert_equal(2, P2P::Protocol::VERSION)
+    assert_equal("0.2.0-beta.3", P2P::MOD_VERSION)
     assert_equal("2.18", P2P::Protocol::GAME_VERSION)
     assert_equal("HELLO", P2P::Protocol.name_for(P2P::Protocol::HELLO))
     assert_equal("PONG", P2P::Protocol.name_for(P2P::Protocol::PONG))
@@ -22,7 +23,8 @@ class TestProtocol < TinyTest::Case
     frame = P2P::Protocol.encode_message(P2P::Protocol::HELLO, identidad)
     type, values = P2P::Protocol.decode_frame(frame)
     assert_equal(P2P::Protocol::HELLO, type)
-    assert_equal(1, values["protocol"])
+    assert_equal(2, values["protocol"])
+    assert_equal(P2P::MOD_VERSION, values["mod"])
     assert_equal("2.18", values["game"])
     assert_equal("Ash", values["name"])
     assert_equal(12345, values["trainer_id"])
@@ -52,6 +54,27 @@ class TestProtocol < TinyTest::Case
     assert_equal(P2P::Protocol::REJECT, type)
     assert_equal("version de protocolo distinta", values["reason"])
     assert_equal(2, values["protocol"])
+  end
+
+  # HELLO del protocolo 1 (sin "mod"): se decodifica con mod vacio; un
+  # campo que no sea el opcional del final sigue siendo error.
+  def test_hello_sin_mod_del_protocolo_1
+    completo = P2P::Protocol.encode_message(P2P::Protocol::HELLO,
+      P2P::Protocol.normalize_identity("name" => "Ash", "mod" => ""))
+    sin_mod = completo[0, completo.size - 2]
+    sin_mod[0, 4] = [sin_mod.size - 4].pack("N")
+    type, values = P2P::Protocol.decode_frame(sin_mod)
+    assert_equal(P2P::Protocol::HELLO, type)
+    assert_equal("", values["mod"])
+    assert_equal("Ash", values["name"])
+    corto = sin_mod[0, sin_mod.size - 3]
+    corto[0, 4] = [corto.size - 4].pack("N")
+    begin
+      P2P::Protocol.decode_frame(corto)
+      raise "deberia fallar"
+    rescue P2P::Error => error
+      assert_include(error.message, "payload corto")
+    end
   end
 
   def test_lista_blanca_rechaza_trade

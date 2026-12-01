@@ -181,6 +181,8 @@ class TestMenuApi < TinyTest::Case
     assert_equal(640 - 240, command.x)
     assert_equal(Window_UnformattedTextPokemon, status.class)
     assert_include(status.text, "Online - PokePeer")
+    assert_equal("Online - PokePeer #{P2P::MOD_VERSION}", status.text.split("\n")[0],
+      "la primera linea debe mostrar la version del mod")
     assert_equal(360 - P2POnlineMenu::STATUS_HEIGHT, status.y)
   end
 
