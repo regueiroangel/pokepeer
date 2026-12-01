@@ -27,3 +27,24 @@ Prueba el núcleo P2P dentro de mkxp-z:
 5. Lee `result.txt` y `peer_log.txt`.
 
 Resultado esperado: el juego conecta como cliente, recibe una respuesta, acepta una conexión como servidor y responde.
+
+## live_udp_test.rb (red real, Windows)
+
+Prueba el enlace por código con sockets UDP **reales** de Windows (ws2_32 por `Win32API`, sin `FakeWinsock`), cargando `src/p2p/*.rb` tal cual. Hay que pasarla después de cada cambio en `link.rb`, `crypto.rb`, `core.rb` o `session.rb`.
+
+    ruby tools/live_udp_test.rb           # ~50 s, solo loopback
+    ruby tools/live_udp_test.rb --stun    # además STUN real contra Internet y tipo de NAT
+
+Usa Ruby **1.8.7 i386-mingw32** (el mismo Ruby de 32 bits que lleva el juego), por ejemplo `ruby-1.8.7-p374-i386-mingw32`. Comprueba:
+
+- hole punching en loopback, cifrado y handshake de dos `Session` (nombre y versión del mod del otro),
+- caída del otro lado sin `BYE`: el enlace pasa a «reconectando» a los ~4 s y la sesión se cierra a los ~29 s (3,5 s + 25 s de ventana),
+- un frame de 1.005 B pasa y uno de 1.200 B se rechaza (`MAX_FRAME` 1.100),
+- con `--stun`: los STUN responden, tipo de NAT y código de sala con dirección pública (la IP se muestra recortada),
+- coste del bombeo por frame y de cifrar/descifrar 120 B, 1.100 B y 13.000 B.
+
+Termina con `LIVE OK` (código de salida 0) o `LIVE FALLOS: N`. El detalle de los enlaces queda en `tools/live_udp_test.log` (ignorado por git).
+
+## link_real_check.rb (red real, Linux/macOS)
+
+Lo mismo con sockets de Ruby en vez de `Win32API`, para Linux/macOS (Ruby >= 1.9): `ruby tools/link_real_check.rb`.
