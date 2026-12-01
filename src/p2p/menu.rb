@@ -154,7 +154,7 @@ module P2P
 
   class MenuModel
     COMMANDS = ["Crear sala online", "Unirse online", "Crear sala LAN",
-                "Unirse por IP:puerto", "Salir"] unless const_defined?(:COMMANDS)
+                "Unirse por IP:puerto", "Intercambiar", "Salir"] unless const_defined?(:COMMANDS)
     HOST_OPTIONS = ["Pegar codigo de vuelta", "Crear sala nueva",
                     "Copiar mi codigo otra vez", "Cancelar"] unless const_defined?(:HOST_OPTIONS)
 
@@ -166,6 +166,7 @@ module P2P
     #   :clipboard objeto con read / write (P2P::Clipboard en el juego)
     #   :on_message proc { |estado| }  (notificacion, opcional)
     #   :choose    proc { |mensaje, opciones| indice } (opcional)
+    #   :trade     proc { texto } que hace el intercambio (trade_ui.rb)
     #   :log       proc { |linea| } para P2P\p2p.log (opcional)
     def initialize(runtime, opts = {})
       @runtime = runtime
@@ -175,10 +176,16 @@ module P2P
       @on_message = opts[:on_message] || proc { |message| }
       @log = opts[:log] || proc { |message| }
       @choose = opts[:choose]
+      @trade = opts[:trade]
       @status = ""
     end
 
     def choose(index)
+      if COMMANDS[index.to_i] == "Intercambiar"
+        @status = @trade ? @trade.call.to_s : "Intercambiar no esta disponible"
+        @on_message.call(@status)
+        return @status
+      end
       case index.to_i
       when 0 then online_host
       when 1 then online_join
@@ -193,7 +200,7 @@ module P2P
         else
           @status = @runtime.last_error.to_s
         end
-      when 4
+      when COMMANDS.index("Salir")
         @runtime.leave
         @status = "saliendo..."
         @on_message.call(@status)
@@ -362,8 +369,10 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       if defined?(P2P::Clipboard) && P2P::Clipboard.respond_to?(:log=)
         P2P::Clipboard.log = log
       end
+      # Intercambiar (trade_ui.rb): el flujo usa las pantallas del juego.
+      trade = proc { p2p_trade }
       @model = P2P::MenuModel.new(@runtime, :prompt => prompt, :show => show,
-                                  :log => log, :choose => choose,
+                                  :log => log, :choose => choose, :trade => trade,
                                   :clipboard => (defined?(P2P::Clipboard) ? P2P::Clipboard : nil))
       # Sin ancho fijo: Window_CommandPokemon calcula el ancho por el texto
       # (051 - SpriteWindow.rb:3235-3240). Con 220 fijos se cortaba.
@@ -427,6 +436,7 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
     def update
       @command.update
       refresh_live
+      p2p_trade_tick
       if Input.trigger?(Input::B)
         return_to_previous
       elsif Input.trigger?(Input::C)
@@ -516,6 +526,20 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
         rescue Exception
         end
       end
+    end
+
+    def p2p_trade
+      return "Intercambiar no esta disponible (falta trade_ui.rb)" unless defined?(P2P::Trade::Flow)
+      P2P::Trade::Flow.new(@runtime, P2P::Trade::GameUi.new, P2P::Trade::GameAdapter.new).run
+    end
+
+    # Intercambios pendientes con el jugador conectado y avisos de ofertas.
+    def p2p_trade_tick
+      return unless defined?(P2P::Trade) && P2P::Trade.respond_to?(:menu_tick)
+      P2P::Trade.menu_tick(@runtime, P2P::Trade::GameAdapter.new,
+                           proc { |text| Kernel.pbMessage(text) if Kernel.respond_to?(:pbMessage) })
+    rescue Exception => error
+      p2p_menu_log("intercambio: #{error.class}: #{error.message}")
     end
 
     def p2p_menu_log(message)

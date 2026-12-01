@@ -11,7 +11,7 @@ module P2P
     # npc.rb solo define P2P::Npc; el parche de Interpreter se aplica en install.
     PURE_FILES = ["core.rb", "crypto.rb", "link.rb", "protocol.rb",
                   "transport.rb", "session.rb", "runtime.rb", "npc.rb",
-                  "pokemon_codec.rb"]
+                  "pokemon_codec.rb", "trade.rb", "trade_ui.rb"]
     # UI: menu.rb define MenuModel siempre y solo crea la escena si el juego
     # ya cargo las clases de ventana; por eso es seguro cargarlo en preload.
     UI_FILES = ["menu.rb"]
