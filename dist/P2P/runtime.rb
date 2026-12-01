@@ -155,6 +155,7 @@ module P2P
     # "Crear sala online": abre el enlace, pregunta al STUN y devuelve el
     # codigo para pasar por chat, o false (motivo en last_error).
     def link_host
+      close_link("se crea una sala nueva") if @link
       reset_all
       log("crear sala online: abriendo enlace")
       begin
@@ -191,6 +192,9 @@ module P2P
       return link_error(problem) unless code
       version = P2P::LinkCode.version_error(info)
       return link_error(version) if version
+      if @link && @mode == :link_host
+        close_link("se une a otra sala; la sala propia que esperaba el codigo de vuelta se cancela")
+      end
       reset_all
       log("unirse online: abriendo enlace")
       begin
@@ -399,10 +403,33 @@ module P2P
       @own_secrets.shift while @own_secrets.size > 16
     end
 
-    def close_link
-      @link.close if @link
+    # Cierra el enlace y deja en el log cual y en que estado estaba: antes
+    # "Unirse online" cerraba en silencio la sala propia que esperaba el
+    # codigo de vuelta.
+    def close_link(reason = nil)
+      if @link
+        log("enlace #{@link.role} cerrado (estado #{@link.state})" +
+            (reason ? ": #{reason}" : "")) if @link.respond_to?(:state)
+        @link.close
+      end
       @link = nil
     end
+
+    public
+
+    # Una linea para el log con lo que queda vivo (al salir del menu).
+    def describe
+      parts = []
+      if @link
+        parts << "enlace #{@link.role} en estado #{@link.state}" +
+                 (@link.respond_to?(:last_error) && @link.last_error ? " (#{@link.last_error})" : "")
+      end
+      parts << "sala LAN en el puerto #{@port}" if @server
+      parts << "sesion #{@session.state}" if @session
+      parts.empty? ? "nada abierto" : parts.join(", ")
+    end
+
+    private
 
     def reset_all
       @session.close if @session

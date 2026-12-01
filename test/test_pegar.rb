@@ -547,6 +547,107 @@ class TestPegar < TinyTest::Case
     end
   end
 
+  # --- Secuencia del p2p.log real de Windows (beta.3) --------------------------
+  #   16:14:34 crear sala online ... codigo de sala listo (se copia)
+  #   16:16:20 unirse online: abriendo enlace   <- con SU PROPIO codigo
+  #   16:16:21 codigo de vuelta listo
+  #   16:16:26 P2POnlineMenu: main end           <- sin rastro de los enlaces
+  # Antes: el prompt de unirse salia relleno con el propio codigo
+  # (clipboard_code(HOST) lo aceptaba), link_join no lo detectaba, reset_all
+  # cerraba EN SILENCIO la sala propia y el invitado quedaba intentando
+  # conectar consigo mismo.
+  def test_secuencia_del_log_crear_unirse_con_el_propio_codigo_y_volver
+    FakeNet.reset!
+    a = FakeNet.machine("A", "192.168.18.10", "88.1.1.1")
+    FakeNet.current = a
+    lines = []
+    r = P2P::Runtime.new(:log => proc { |l| lines << l }, :scripts_path => "no",
+                         :link_opts => { :stun_servers => TestLink::STUNS,
+                                         :local_ip => a.private_ip })
+    clip = PegarPortapapeles.new(nil)
+    shown = []
+    prompts = []
+    # El jugador acepta lo que salga en la caja (Intro) o pulsa Ctrl+V.
+    enter = proc { |message, prefill, kind| prompts << prefill; prefill }
+    model = P2P::MenuModel.new(r, :prompt => enter, :clipboard => clip,
+                               :show => proc { |m| shown << m })
+    model.choose(0) # Crear sala online
+    propio = r.link.code
+    assert(propio, "sin codigo de sala: #{r.last_error}")
+    assert_equal([propio], clip.written, "el codigo de sala se copia")
+    assert(r.link_waiting_code?)
+    model.choose(1) # Unirse online, con su propio codigo en el portapapeles
+    assert_equal("", prompts.last, "la caja de unirse no debe rellenarse con el propio codigo")
+    assert_equal("codigo vacio", model.status)
+    assert(r.link_waiting_code?, "la sala propia se cerro")
+    # Escribiendolo/pegandolo a mano: rechazado con motivo y sin cerrar nada.
+    pegar_propio = proc { |message, prefill, kind| propio }
+    model = P2P::MenuModel.new(r, :prompt => pegar_propio, :clipboard => clip,
+                               :show => proc { |m| shown << m })
+    model.choose(1)
+    assert_include(model.status, "tu propio codigo")
+    assert(r.link_waiting_code?, "rechazar el propio codigo no debe cerrar la sala")
+    assert_equal(:host, r.link.role)
+    assert(lines.none? { |l| l.include?("unirse online: abriendo enlace") }, "se unio a si mismo")
+    # Salir del menu: queda registrado lo que sigue abierto.
+    assert_include(r.describe, "enlace host en estado wait_code")
+    # Unirse de verdad a otra sala con la propia esperando: se cancela y
+    # se registra.
+    otro = P2P::LinkCode.encode(P2P::LinkCode::HOST, "95.2.2.2", 50002,
+                                "10.0.0.20", 40001, SECRET_C)
+    assert(r.link_join(otro), r.last_error.to_s)
+    assert(lines.any? { |l| l.include?("enlace host cerrado (estado wait_code): se une a otra sala") },
+           "no se registro la cancelacion de la sala propia: #{lines.inspect}")
+    assert_equal(:guest, r.link.role)
+    r.leave
+  ensure
+    FakeWinsock.reset!
+  end
+
+  # Tras eso, volver a la recepcionista y elegir Online abre el menu: ningun
+  # enlace vivo en Runtime lo bloquea, y cada paso deja linea en el log.
+  def test_volver_a_elegir_online_tras_salir_del_menu
+    return unless defined?(P2POnlineMenu) && defined?(NpcFakeInterpreter)
+    pedidos = []
+    log = []
+    saved_log = P2P::Npc.method(:log)
+    (class << P2P::Npc; self; end).send(:define_method, :log) { |m| log << m }
+    P2P::Npc.on_online = proc { |origen| pedidos << origen }
+    P2P::Npc.install(NpcFakeInterpreter)
+    saved_map = $game_map
+    $game_map = NpcFakeMap.new(10, "Centro Pokemon", { 8 => NpcFakeEvent.new("campesinaw") })
+    choices = ["Recordar movimiento", "Niveles de los lideres", "Exportar equipo"]
+    list = [NpcEventCommand.new(101, 0, ["Hola"]), NpcEventCommand.new(102, 0, [choices, 0]),
+            NpcEventCommand.new(404, 0, []), NpcEventCommand.new(0, 0, [])]
+    begin
+      NpcFakeInterpreter.choose = proc { |cmds| cmds.index("Online") }
+      2.times do
+        i = NpcFakeInterpreter.new
+        i.setup(list, 8, 10)
+        i.command_101
+      end
+      assert_equal(2, pedidos.size, "la segunda vez Online no pidio el menu")
+      assert_equal(2, log.select { |l| l.include?("Online ofrecida") }.size)
+      # Otra opcion: queda en el log por que no se abre el menu.
+      NpcFakeInterpreter.choose = proc { |cmds| 0 }
+      i = NpcFakeInterpreter.new
+      i.setup(list, 8, 10)
+      i.command_101
+      assert_equal(2, pedidos.size)
+      assert(log.any? { |l| l.include?("se eligio otra opcion (indice 0") }, log.inspect)
+      # Mismas opciones en otra NPC: tambien queda en el log.
+      $game_map.events[9] = NpcFakeEvent.new("enfermera")
+      i = NpcFakeInterpreter.new
+      i.setup(list, 9, 10)
+      i.command_101
+      assert(log.any? { |l| l.include?("no es campesinaw") }, log.inspect)
+    ensure
+      (class << P2P::Npc; self; end).send(:define_method, :log) { |m| saved_log.call(m) }
+      P2P::Npc.on_online = nil
+      $game_map = saved_map
+    end
+  end
+
   def test_fuentes_sin_apis_prohibidas
     ["src/p2p/menu.rb", "src/p2p/link.rb", "src/p2p/runtime.rb"].each do |f|
       src = File.read(File.join($P2P_ROOT, f))

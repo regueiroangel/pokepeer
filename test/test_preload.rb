@@ -323,6 +323,15 @@ begin
   scene.update
   check($scene.is_a?(P2POnlineMenu), "elegir Online no abrio el menu")
   check($scene.previous.equal?(scene), "el menu debe volver al mapa al salir")
+  # Salir con B: queda en el log que sigue abierto (antes no quedaba nada).
+  menu = $scene
+  Input.triggers = [Input::B]
+  menu.update
+  Input.triggers = []
+  check($scene.equal?(scene), "B no volvio al mapa")
+  log = File.read(File.join(ROOT, "P2P", "p2p.log"))
+  check(log.include?("al salir sigue en segundo plano: nada abierto"),
+        "salir del menu no registro el estado de los enlaces")
   $scene = scene
   scene.update
   check($scene.equal?(scene), "el pedido de la recepcionista se reutilizo dos veces")

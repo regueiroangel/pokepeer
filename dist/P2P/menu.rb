@@ -522,6 +522,15 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
 
     # Vuelve a la misma instancia de Scene_Map que estaba activa, no a una nueva.
     def return_to_previous
+      # Lo que queda abierto sigue vivo a proposito (la sala espera el codigo
+      # de vuelta aunque se cierre el menu; el runtime se bombea desde
+      # Graphics.update). Se registra para que el log lo diga.
+      begin
+        if @runtime.respond_to?(:describe)
+          p2p_menu_log("al salir sigue en segundo plano: #{@runtime.describe}")
+        end
+      rescue Exception
+      end
       scene = @previous
       scene = Scene_Map.new if !scene || scene == self
       $scene = scene
