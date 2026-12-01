@@ -6,7 +6,7 @@ Pega este texto tal cual en Claude Code, dentro del repo `pokepeer`.
 
 ## Contexto
 
-Repo privado: `regueiroangel/pokepeer` (rama `main`). Es una capa online para **Pokémon Z v2.18**, un fangame de Eric Lostie hecho con RPG Maker XP + Pokémon Essentials v16 que corre sobre **mkxp-z 1.3.0 con Ruby 1.8.7** dentro de `Game.exe`.
+Repo: `pokepeer` (rama `main`). Es una capa online para **Pokémon Z v2.18**, un fangame de Eric Lostie hecho con RPG Maker XP + Pokémon Essentials v16 que corre sobre **mkxp-z 1.3.0 con Ruby 1.8.7** dentro de `Game.exe`.
 
 Objetivo del proyecto: que dos amigos puedan **intercambiar Pokémon y combatir** sin servidor pagado.
 

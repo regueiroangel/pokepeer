@@ -1,0 +1,52 @@
+name: Fallo / no conecta
+description: Algo no funciona al instalar, abrir el menú o conectar
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por avisar. **No subas archivos del juego.** Si no conecta, los logs de **los dos** jugadores son lo más útil.
+  - type: input
+    id: version
+    attributes:
+      label: Versión del kit (por ejemplo v0.2.0-beta.2)
+    validations:
+      required: true
+  - type: dropdown
+    id: modo
+    attributes:
+      label: Modo usado
+      options: [Crear/Unirse online (códigos), Sala LAN / IP:puerto, Tailscale, Instalación, Otro]
+    validations:
+      required: true
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué pasó y qué esperabas
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para repetirlo
+  - type: textarea
+    id: log-anfitrion
+    attributes:
+      label: P2P\p2p.log del anfitrión
+      description: Pega el contenido o las últimas ~50 líneas.
+      render: text
+  - type: textarea
+    id: log-invitado
+    attributes:
+      label: P2P\p2p.log del invitado
+      render: text
+  - type: input
+    id: nat
+    attributes:
+      label: Línea `NAT:` de cada jugador
+      description: Está en `p2p.log` (busca «NAT:»).
+  - type: input
+    id: red
+    attributes:
+      label: Tipo de red de cada jugador
+      description: Por ejemplo, fibra con router, 4G/5G, WiFi universidad...

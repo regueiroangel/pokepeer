@@ -1,136 +1,152 @@
-# PokePeer
+<p align="center">
+  <img src="docs/assets/logo-256.png" alt="PokePeer: una Poké Ball con un eslabón de cadena" width="200">
+</p>
 
-**Modo online P2P para Pokémon Z** — proyecto privado de investigación y desarrollo.
+<h1 align="center">PokePeer</h1>
 
-> **Estado:** Fase 1.5 (kit para un amigo) lista para probar en Windows.
-> La instalación principal usa `preloadScript` de `mkxp.json` y no necesita Ruby
-> ni repackear `Scripts.rxdata`. Falta la prueba de dos instancias dentro del
-> juego en Windows. Todavía no hay batalla ni trade.
+<p align="center">
+  <b>Juega online con un amigo en <i>Pokémon Z</i> pasándoos solo dos códigos por chat.<br>Sin servidores, sin abrir puertos y sin escribir IPs.</b>
+</p>
 
-## Qué es esto
+<p align="center">
+  <img alt="Estado: beta" src="https://img.shields.io/badge/estado-beta%20experimental-orange">
+  <img alt="Plataforma: Windows" src="https://img.shields.io/badge/plataforma-Windows%2010%2F11-blue">
+  <img alt="Ruby 1.8.7" src="https://img.shields.io/badge/Ruby-1.8.7-red">
+  <img alt="Tests: 110" src="https://img.shields.io/badge/tests-110%20en%20verde-brightgreen">
+</p>
 
-PokePeer investiga y desarrolla una capa online peer-to-peer para **Pokémon Z v2.18** (fan game de Eric Lostie, sobre Pokémon Essentials v16.x y mkxp-z).
+> **Proyecto de fans, no oficial.** No incluye el juego: necesitas tu propia copia
+> de *Pokémon Z v2.18*. Lee el [aviso legal](#aviso-legal).
+>
+> **Beta:** hoy PokePeer ya **conecta dos juegos** y mantiene la sesión viva, pero
+> **el intercambio y el combate todavía no están hechos**. Ver
+> [Estado y hoja de ruta](#estado-y-hoja-de-ruta).
 
-La idea es que dos jugadores puedan:
+## Qué es
 
-- Verse y hablar en el mapa (fase posterior).
-- **Intercambiar Pokémon.**
-- **Combatir en batallas link.**
+PokePeer es una capa online para el fan game **Pokémon Z v2.18** (RPG Maker XP,
+Pokémon Essentials v16, motor mkxp-z 1.3.0). Añade un menú dentro del juego con el
+que dos jugadores se conectan **directamente entre sus PCs** (peer a peer). La meta
+es que puedan **intercambiar Pokémon y luchar**, sin depender de ningún servidor
+de juego.
 
-Sin un servidor central de juego: un jugador hace de host y el otro se conecta, o se usa una red virtual gratuita tipo Tailscale/ZeroTier cuando el NAT lo impide.
+Se instala con un kit de dos `.bat`: no hace falta Ruby, no se modifica
+`Scripts.rxdata` ni ningún asset del juego, y se puede desinstalar.
 
-## Estado actual
+## Para jugadores
 
-| Área | Estado |
-|---|---|
-| Análisis del juego | Hecho |
-| Extracción/repack de `Scripts.rxdata` | Hecho y probado |
-| Inyección de scripts antes de `Main` | Hecho y probado |
-| TCP cliente/servidor dentro del juego | Hecho y probado |
-| UDP y modo no bloqueante | Hecho y probado |
-| HTTP / IP pública | Hecho y probado |
-| Núcleo P2P (`src/p2p/core.rb`) | Hecho y probado (SO_REUSEADDR, connect con select, tope de buffer) |
-| Protocolo binario con lista blanca | Hecho, sin `Marshal` |
-| Sesión/handshake + heartbeat + desconexión | Hecho; probado con transportes falsos (Windows pendiente) |
-| Menú "Online" y log `P2P/p2p.log` | Implementados; probada la lógica, pendiente prueba en juego |
-| Instalación por `preloadScript` (sin Ruby) | Implementada y probada con clases falsas en Linux |
-| Kit `dist/` + `instalar.bat` / `desinstalar.bat` | Hecho; pendiente de ejecutar en Windows |
-| Intercambios | No empezados (Fase 2) |
-| Batallas link | No empezadas (Fase 3) |
+Necesitas: Windows 10/11, tu copia de **Pokémon Z v2.18** funcionando y la **misma
+versión e instalación** que tu amigo (si los datos difieren, la conexión se rechaza).
 
-Detalle de lo que está y no está probado en `ESTADO.md`.
+1. **Descarga el kit** (`.zip`) desde [Releases](../../releases) y descomprímelo en cualquier carpeta.
+2. **Instala:** doble clic en `instalar.bat` y arrastra la carpeta del juego sobre la ventana. Verás `INSTALADO`. (Hace una copia de seguridad de `mkxp.json`.)
+3. **Abre `Game.exe`**, carga tu partida y quédate en el mapa (sin diálogos abiertos).
+4. Pulsa **F7** (o Ctrl+O) para abrir el menú **Online**.
+5. **Anfitrión:** elige **Crear sala online**. Tu código se copia solo: pégaselo a tu amigo por WhatsApp, Discord, etc.
+6. **Invitado:** copia ese código y elige **Unirse online**; aparece ya pegado, pulsa Enter. Te sale **tu código de vuelta**: mándaselo al anfitrión, que lo pega y pulsa Enter.
 
-## Evidencia técnica
+En unos segundos el menú dice `estado: connected` con el nombre del otro entrenador.
 
-Todo esto se probó dentro del runtime real del juego, no en teoría:
+¿LAN o Tailscale en vez de códigos? Usa **Crear sala LAN / Unirse por IP:puerto**
+(puerto 45690). Esa guía, la resolución de problemas y cómo desinstalar están en
+[`dist/README.md`](dist/README.md).
 
-- `Game.exe` es **mkxp-z 1.3.0** con **Ruby 1.8.7** (no el player original de RMXP).
-- Win32API y Winsock funcionan.
-- No hace falta `WSAStartup`: Windows/mkxp ya lo inicializa.
-- El juego trae `Data/Scripts.rxdata` con 255 scripts y unos 507 mapas.
-- Una party de 6 Pokémon + entrenador serializa en **13.257 bytes** con `Marshal`.
-- El núcleo P2P se ha probado como cliente y como servidor contra un peer Node.
+## Cómo funciona
 
-## Estructura del repo
+Casi todos los PCs están detrás de un router (NAT) que bloquea las conexiones que
+llegan de fuera. PokePeer usa la misma idea que Tailscale, pero en pequeño y sin
+servidores propios:
 
-    docs/
-      analysis-pokemon-z.md   # informe completo del análisis (v2.18)
-      architecture.md         # diseño técnico del online
-      roadmap.md              # plan por fases
-    src/
-      p2p_preload.rb          # entrada de preloadScript (vía principal, sin Ruby)
-      p2p_loader.rb           # loader + instalación diferida / inyección alternativa
-      p2p/core.rb             # TCP no bloqueante + framing
-      p2p/protocol.rb         # tipos, esquemas y codec con lista blanca
-      p2p/transport.rb        # interfaz + adaptador + transporte falso
-      p2p/session.rb          # handshake, heartbeat, desconexión
-      p2p/runtime.rb          # crear sala / unirse / update / log
-      p2p/menu.rb             # menú Online (modelo + escena RGSS)
-    dist/                     # kit listo para copiar a un PC Windows (P2P/ + .bat)
-    test/                     # suite sin gems
-    ESTADO.md                 # probado aquí / pendiente en Windows
-    tools/
-      extract_scripts.rb      # extrae Scripts.rxdata a .rb
-      inject_script.rb        # inserta un script antes de Main
-      net_smoke_test.rb       # prueba del núcleo dentro de mkxp-z
-      peer_smoke.js           # peer Node para la prueba
-    NOTICE.md
+- **Dos códigos, en lugar de un servidor.** Cada código contiene la dirección pública del jugador y un secreto aleatorio. Os los pasáis por chat: ese chat hace de «servidor de coordinación».
+- **STUN público** (Google y Cloudflare) solo sirve para que cada juego descubra su IP y puerto públicos. Por ahí no pasa nada de la partida.
+- **Hole punching UDP:** los dos juegos se envían paquetes a la vez; así cada router abre un «agujero» para el otro y la conexión queda establecida.
+- **Cifrado:** cada paquete va cifrado y autenticado con **ChaCha20-Poly1305** (implementado en Ruby puro y validado con los vectores del RFC 8439). Las claves salen de **los dos** secretos: con solo un código no se puede entrar.
+- **Entrega fiable:** sobre UDP hay acuses y retransmisión, y encima la sesión del juego (`HELLO` / `WELCOME` / latido).
 
-## Qué NO incluye el repo
+```mermaid
+sequenceDiagram
+    participant A as Anfitrión
+    participant S as STUN público
+    participant B as Invitado
+    A->>S: ¿cuál es mi IP:puerto público?
+    S-->>A: tu IP:puerto
+    A-->>B: código 1 (por chat)
+    B->>S: ¿cuál es mi IP:puerto público?
+    S-->>B: tu IP:puerto
+    B-->>A: código 2 (por chat)
+    A-->>B: paquetes cifrados (hole punching)
+    B-->>A: paquetes cifrados (hole punching)
+    Note over A,B: conexión directa y cifrada
+```
 
-- El juego completo.
-- Assets, gráficos, audio, mapas, datos PBS.
-- Los scripts originales extraídos de `Scripts.rxdata`.
-- DLLs, ejecutables o partidas guardadas.
-- Ruby portable.
+Detalle técnico y pruebas: [`docs/enlace-directo.md`](docs/enlace-directo.md).
 
-El juego original se queda fuera por tamaño y por derechos de autor. Las herramientas permiten extraerlo/parchearlo en local.
+## Limitaciones
 
-## Empezar (vía principal: kit sin Ruby)
+- **Sin relay:** si los dos jugadores tienen un NAT «difícil» (algunas redes 4G/5G, CG-NAT o ciertos routers), no conecta. El menú avisa tras 30 s. Alternativas: LAN o [Tailscale](https://tailscale.com/download) con **Crear sala LAN**.
+- **Aún no hay intercambio ni combate.** Hoy solo hay sesión: conectar, ver al otro entrenador y mantener la conexión.
+- **Falta probar dos PCs en Windows reales.** El menú abre en Windows (confirmado), pero la conexión entre dos PCs distintos no se ha confirmado todavía.
+- **Criptografía propia sin auditar,** y sin secreto hacia adelante. Más en [`SECURITY.md`](SECURITY.md).
+- Solo Windows y solo **Pokémon Z v2.18**. Android no está soportado.
 
-1. Ten una copia **legal** de Pokémon Z **v2.18** que ya arranque en Windows.
-2. Copia la carpeta `dist/` a tu PC (o pásasela a tu amigo).
-3. Doble clic en `dist/instalar.bat` y arrastra la carpeta del juego cuando la pida.
-   El instalador copia `P2P/` junto a `Game.exe`, hace `mkxp.json.p2p.bak` y añade
-   `"P2P/p2p_preload.rb"` a `preloadScript`.
-4. Abre `Game.exe`, carga la partida y pulsa **F7** en el mapa:
-   *Crear sala*, *Unirse por IP:puerto* o *Salir*.
-5. Todo se escribe en `P2P/p2p.log`. Los pasos de LAN y Tailscale están en
-   [`dist/README.md`](dist/README.md) y la prueba de dos instancias en `ESTADO.md`.
+## Estado y hoja de ruta
 
-No hace falta Ruby ni tocar `Data/Scripts.rxdata`. Para desinstalar, ejecuta
-`dist/desinstalar.bat`.
+**Beta / experimental.** Las [releases](../../releases) están marcadas como prueba (prerelease). La última es **v0.2.0-beta.2**.
 
-### Vía alternativa: inyección en `Scripts.rxdata` (requiere Ruby)
+| Fase | Contenido | Estado |
+|---|---|---|
+| 1 | Sesión: handshake, latido, desconexión, menú F7, log | Hecha |
+| 1.5 | Kit sin Ruby (`instalar.bat`) y sala LAN / Tailscale | Hecha |
+| Enlace directo | Códigos + STUN + hole punching + cifrado | Implementado; falta confirmar entre dos PCs en Windows |
+| 2 | Intercambio de Pokémon | Pendiente |
+| 3 | Combate link (singles) | Pendiente |
+| 4 | Pulido: objetos, dobles, reconexión | Pendiente |
 
-Se mantiene por compatibilidad y para desarrollo:
+Plan completo en [`docs/roadmap.md`](docs/roadmap.md). Cambios por versión en [`CHANGELOG.md`](CHANGELOG.md).
 
-1. Copia los `.rb` de `src/p2p/` y `src/p2p_loader.rb` en una carpeta `P2P/`
-   junto a `Game.exe`.
-2. Inyecta el loader antes de `Main` (hace backup de `Scripts.rxdata`):
+## Para desarrolladores
 
-       ruby tools/inject_script.rb "RUTA/Data/Scripts.rxdata" "P2P Loader" "ruta/a/pokepeer/src/p2p_loader.rb"
+```
+src/            # código del mod (fuente de verdad)
+  p2p_preload.rb, p2p_loader.rb   # entrada por preloadScript y loader
+  p2p/core.rb       # sockets TCP no bloqueantes y framing
+  p2p/protocol.rb   # mensajes con lista blanca (sin Marshal)
+  p2p/transport.rb  # interfaz de transporte
+  p2p/session.rb    # handshake, latido, desconexión
+  p2p/link.rb       # enlace directo: códigos, STUN, hole punching, entrega fiable
+  p2p/crypto.rb     # ChaCha20-Poly1305 en Ruby puro
+  p2p/runtime.rb    # crear sala / unirse / bucle / log
+  p2p/menu.rb       # menú Online (RGSS)
+dist/           # kit para jugadores (P2P/ es copia exacta de src/ + .bat)
+test/           # suite sin gems (110 tests)
+tools/          # utilidades (extraer/inyectar scripts, pruebas de red)
+docs/           # documentación técnica (ver docs/README.md)
+```
 
-3. Arranca el juego y pulsa **F7** en el mapa.
+**Tests** (necesitan Ruby 3.x; sin gems, sin el juego):
 
-### Pruebas en Linux (sin juego ni gems)
+```
+ruby test/run_all.rb
+```
 
-    export LD_LIBRARY_PATH=$HOME/work/tools/ruby/usr/lib/x86_64-linux-gnu
-    export RUBYLIB=$HOME/work/tools/ruby/usr/lib/ruby/3.3.0:$HOME/work/tools/ruby/usr/lib/x86_64-linux-gnu/ruby/3.3.0
-    $HOME/work/tools/ruby/usr/bin/ruby3.3 test/run_all.rb
+**Restricciones del runtime** (el código corre dentro de `Game.exe`):
 
-Para probar solo el núcleo dentro de mkxp-z, usa `tools/net_smoke_test.rb` con un `customScript` y el peer Node.
+- Ruby **1.8.7** de 32 bits: sin `require_relative`, sin argumentos con nombre, sin gems.
+- Sin hilos para la lógica del juego: nada bloquea, se usa `select`/`poll` y se bombea desde `Scene_Map#update`.
+- `Win32API` (MiniFFI en mkxp-z) devuelve enteros **sin signo**: hay que convertir los resultados de Winsock.
+- Si cambias `src/`, copia los `.rb` a `dist/P2P/`: un test comprueba que son idénticos byte a byte.
 
-## Hoja de ruta
+Más: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`docs/architecture.md`](docs/architecture.md), [`docs/auditoria-f15.md`](docs/auditoria-f15.md).
 
-1. **Sesión P2P + handshake — implementada (Fase 1).**
-2. **Intercambios.**
-3. **Batalla link singles** (movimientos y cambios; sin objetos en la v1).
-4. **Pulido:** objetos, mega, dobles, espejado de UI, reconexión.
-5. **Internet fácil:** kit sin Ruby y Tailscale — kit hecho en Fase 1.5; UPnP pendiente.
+## Aviso legal
 
-Detalle en `docs/roadmap.md`.
+PokePeer es un **proyecto de fans, sin ánimo de lucro y no oficial**. **No está afiliado
+ni respaldado por** Nintendo, Game Freak, Creatures Inc., The Pokémon Company ni por
+los autores de *Pokémon Z*.
 
-## Legal
+- **Pokémon** y sus nombres, personajes y marcas pertenecen a sus propietarios.
+- **Pokémon Z** pertenece a sus autores (Eric Lostie y colaboradores).
+- Este repositorio **no contiene el juego, ni assets, ni scripts originales del juego**: solo código propio. **Necesitas tu propia copia legal** de Pokémon Z v2.18.
+- No se redistribuye el juego. Úsalo bajo tu responsabilidad y respeta las normas de sus autores.
 
-Proyecto privado de fan. Pokémon y sus nombres son propiedad de Nintendo, Game Freak y Creatures. Pokémon Z pertenece a Eric Lostie y sus colaboradores. No se redistribuyen assets ni código del juego. Ver `NOTICE.md`.
+Más detalle en [`NOTICE.md`](NOTICE.md).
