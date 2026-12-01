@@ -2,7 +2,9 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [Sin publicar]
+## [0.2.0-beta.4] - 2026-12-01
+
+Versión **0.2.0-beta.4** (`P2P::MOD_VERSION`). Mismo protocolo (2) que beta.3, pero los dos jugadores deben tener la misma versión: con beta.3 la conexión se rechaza y el mensaje dice la versión de cada uno.
 
 ### Corregido
 - **Ctrl+V no pegaba el código del amigo.** La caja de texto del juego (`Kernel.pbMessageFreeText` → `Window_TextEntry_Keyboard`, `054 - TextEntry.rb:754-785`) solo lee `Input.gets`, que en mkxp-z 1.3.0 son eventos `SDL_TEXTINPUT`; Ctrl+V no genera ninguno. El único camino era el pre-relleno al abrir la caja, y solo si el portapapeles tenía **exactamente** el código. Ahora, mientras está abierta una caja de PokePeer, **Ctrl+V** y **Mayús+Insert** leen el portapapeles y ponen el código limpio. El resto de cajas del juego no cambian.
@@ -17,6 +19,8 @@ Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado e
 
 ### Pruebas
 - 169 tests en verde (eran 141): `test/test_pegar.rb` (caja que imita la del juego sin Ctrl+V, Win32API sin signo con `CF_UNICODETEXT`, mensajes con Unicode/espacios/saltos, propio código, tipo equivocado, `Input.text_input`), ciclo guardar → cargar con `Marshal` de la lista de la recepcionista, avisos en pantalla del loader y del menú, y la secuencia del log real: crear sala, unirse con el propio código desde el portapapeles, salir del menú y volver a elegir «Online».
+- 170 tests en verde con Ruby 1.8.7 de 32 bits en Windows (el mismo Ruby que el juego).
+- **`tools/live_udp_test.rb`:** arnés con sockets UDP **reales** de Windows (ws2_32 por `Win32API`, sin `FakeWinsock`): hole punching en loopback, cifrado, handshake de dos `Session`, caída sin BYE con la ventana de reconexión (reconectando a los ~4 s, sesión caída a los ~29 s), tope de frame de 1.100 B y coste de la cripto. Con `--stun`, además STUN real contra Google/Cloudflare y tipo de NAT. Pasa entero en Windows 11.
 
 ## [0.2.0-beta.3] - 2026-12-01
 
