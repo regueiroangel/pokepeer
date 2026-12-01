@@ -137,6 +137,10 @@ module P2P
       log("conectado a #{host}:#{remote_port}, esperando WELCOME")
       true
     rescue Exception => error
+      begin
+        connection.close if connection && !connection.closed?
+      rescue Exception
+      end
       @last_error = "no se pudo unir: #{error.message}"
       log(@last_error)
       false

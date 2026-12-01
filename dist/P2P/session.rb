@@ -96,7 +96,7 @@ module P2P
 
     # Float#round no admite argumentos en Ruby 1.8.7 (ArgumentError).
     def format_seconds(seconds)
-      ((seconds.to_f * 100).round / 100.0).to_s
+      sprintf("%.2f", seconds.to_f)
     end
 
     def handle_frame(frame)

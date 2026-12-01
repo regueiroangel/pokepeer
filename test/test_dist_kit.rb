@@ -57,6 +57,8 @@ class TestDistKit < TinyTest::Case
     assert_include(instalar, "P2P/p2p_preload.rb")
     assert_include(instalar, "mkxp.json.p2p.bak")
     assert_include(instalar, "Data\\Scripts.rxdata")
+    # El preload.rb del juego es un fix Zlib dormido; activarlo puede romper
+    # esta build. La prueba A/B queda en el issue #9.
     assert_equal(nil, instalar[/"preload\.rb"/],
       "el instalador no debe activar el preload.rb dormido del juego")
   end

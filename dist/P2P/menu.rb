@@ -132,6 +132,7 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
     attr_reader :previous
 
     def initialize(previous = nil)
+      p2p_menu_log("init start")
       @previous = previous
       @previous = $scene if @previous.nil? && defined?($scene)
       @runtime = P2P::Runtime.instance
@@ -154,6 +155,7 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       @status.y = Graphics.height - 96
       @status.width = Graphics.width
       refresh
+      p2p_menu_log("init ok")
     end
 
     # Escena de verdad: el bucle principal hace $scene.main. Contrato RGSS:
@@ -162,15 +164,24 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
     # (src/graphics.cpp:598), asi que hay que hacer transition al entrar y
     # freeze al salir, como cualquier escena del juego.
     def main
+      p2p_menu_log("main start")
       Graphics.transition
-      loop do
-        Graphics.update
-        Input.update
-        update
-        break if $scene != self
+      begin
+        loop do
+          Graphics.update
+          Input.update
+          update
+          break if $scene != self
+        end
+      rescue Exception => error
+        p2p_menu_log("main ERROR #{error.class}: #{error.message}")
+        p2p_menu_log((error.backtrace || []).first(8).join(" | "))
+        return_to_previous if $scene.equal?(self)
+      ensure
+        Graphics.freeze
+        dispose
+        p2p_menu_log("main end")
       end
-      Graphics.freeze
-      dispose
     end
 
     # El runtime se bombea desde el hook de Graphics.update del loader (asi
@@ -214,6 +225,11 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
     end
 
     private
+
+    def p2p_menu_log(message)
+      P2P::Loader.boot_log("P2POnlineMenu: " + message.to_s) if defined?(P2P::Loader)
+    rescue Exception
+    end
 
     # Vuelve a la misma instancia de Scene_Map que estaba activa, no a una nueva.
     def return_to_previous
