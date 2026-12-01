@@ -127,12 +127,58 @@ class TestSession < TinyTest::Case
     guest.update
     assert_equal(:rejected, host.state)
     assert_equal(:rejected, guest.state)
-    assert_include(host.last_error, "version de protocolo distinta")
-    assert_include(host.last_error, "local=1")
-    assert_include(host.last_error, "remoto=99")
-    assert_include(guest.last_error, "version de protocolo distinta")
+    assert_include(host.last_error, "versiones distintas de PokePeer")
+    assert_include(host.last_error, "anfitrion #{P2P::MOD_VERSION} (protocolo #{P2P::Protocol::VERSION})")
+    assert_include(host.last_error, "(protocolo 99)")
+    # El invitado ve el mismo texto (con papeles, no "tu"/"el otro").
+    assert_equal(host.last_error, guest.last_error)
     assert_equal(1, count_frames(a.sent, P2P::Protocol::REJECT))
-    assert(logs.any? { |line| line.include?("version de protocolo distinta") })
+    assert(logs.any? { |line| line.include?("versiones distintas de PokePeer") })
+  end
+
+  # Un invitado de 0.2.0-beta.2 (protocolo 1) manda un HELLO sin "mod": se
+  # decodifica igual y se rechaza mostrando las dos versiones.
+  def test_invitado_del_protocolo_1_se_rechaza_con_las_dos_versiones
+    a, b, host, guest, clock, logs = make_pair
+    host.start
+    viejo = P2P::Protocol::SCHEMAS[P2P::Protocol::HELLO][0, 7]
+    valores = { "protocol" => 1, "game" => "2.18", "hash" => "dev", "name" => "Viejo",
+                "trainer_id" => 5, "trainertype" => 0, "gender" => 0 }
+    payload = ""
+    viejo.each do |nombre, tipo|
+      texto = valores[nombre].to_s
+      payload << [texto.size].pack("n") << texto
+    end
+    b.send_frame(P2P::Protocol.encode(P2P::Protocol::HELLO, payload))
+    host.update
+    assert_equal(:rejected, host.state)
+    assert_include(host.last_error, "anfitrion #{P2P::MOD_VERSION} (protocolo #{P2P::Protocol::VERSION})")
+    assert_include(host.last_error, "invitado anterior a 0.2.0-beta.3 (protocolo 1)")
+    # Lo que recibe el viejo es un REJECT de siempre (mismo esquema).
+    tipo, rechazo = P2P::Protocol.decode_frame(a.sent.last)
+    assert_equal(P2P::Protocol::REJECT, tipo)
+    assert_include(rechazo["reason"], "protocolo 1")
+  end
+
+  # Un anfitrion de 0.2.0-beta.2 no entiende el campo "mod" y corta: el
+  # invitado lo explica en vez de un "transporte cerrado" a secas.
+  def test_cierre_durante_el_saludo_sugiere_otra_version
+    a, b, host, guest, clock, logs = make_pair
+    guest.start
+    b.close            # el adaptador TCP ve el cierre del otro lado
+    guest.update
+    assert_equal(:disconnected, guest.state)
+    assert_include(guest.last_error, "otra version de PokePeer")
+    assert_include(guest.last_error, P2P::MOD_VERSION)
+  end
+
+  def test_peer_ve_la_version_del_mod
+    a, b, host, guest, clock, logs = make_pair
+    host.start
+    guest.start
+    pump(host, guest)
+    assert_equal(P2P::MOD_VERSION, host.peer["mod"])
+    assert_equal(P2P::MOD_VERSION, guest.peer["mod"])
   end
 
   def test_version_de_juego_distinta_se_rechaza

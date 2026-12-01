@@ -95,7 +95,8 @@ module P2P
         "name" => trainer ? trainer.name.to_s : "Jugador",
         "trainer_id" => trainer ? trainer.id.to_i : 0,
         "trainertype" => trainer ? trainer.trainertype.to_i : 0,
-        "gender" => trainer ? trainer.gender.to_i : 0
+        "gender" => trainer ? trainer.gender.to_i : 0,
+        "mod" => P2P::MOD_VERSION
       )
     end
 
@@ -253,26 +254,59 @@ module P2P
       true
     end
 
+    # Estado para la ventana del menu: como mucho 4 lineas cortas (la
+    # ventana mide 192 px, 5 lineas, y la primera es el titulo con la
+    # version del mod). Sin tildes: texto ASCII como el resto del mod.
     def status
-      if @session && @link && @link.reconnecting? && !TERMINAL_STATES.include?(@session.state)
-        "reconectando... (#{@link.reconnect_seconds.to_i}s de #{P2P::Link::RECONNECT_WINDOW.to_i})"
-      elsif @session
-        text = "estado: #{@session.state.to_s}"
-        text += " | peer: #{@session.peer['name']} (ID #{@session.peer['trainer_id']})" if @session.peer
-        text += " | latencia: #{@session.latency} ms" if @session.latency
-        text += " | error: #{@session.last_error}" if @session.last_error
-        text
+      if @session
+        session_status
       elsif @link
         text = @link.status_text
         text += "\n" + @link.nat_info.to_s if @link.nat_info && !@link.connected?
         text
       elsif @mode == :host && @server
-        text = "esperando jugador en el puerto #{@port}"
-        text += " | ultimo intento: #{@last_error}" if @last_error
+        text = "Sala LAN (puerto #{@port}): esperando jugador"
+        text += "\nUltimo intento: #{@last_error}" if @last_error
         text
       else
         "sin conexion"
       end
+    end
+
+    def session_status
+      s = @session
+      via = @link ? "enlace directo" : "LAN/IP"
+      reconnecting = @link && @link.reconnecting? && !TERMINAL_STATES.include?(s.state)
+      lines = []
+      if reconnecting
+        lines << "Estado: reconectando... (#{@link.reconnect_seconds.to_i}s de " +
+                 "#{P2P::Link::RECONNECT_WINDOW.to_i})"
+      elsif s.state == :connected
+        lines << "Estado: conectado (#{via})"
+      elsif s.state == :handshaking
+        lines << "Estado: saludando al otro jugador..."
+      elsif s.state == :rejected
+        lines << "Rechazado:"
+      else
+        lines << "Desconectado:"
+      end
+      if TERMINAL_STATES.include?(s.state)
+        # El motivo puede ocupar hasta 3 lineas (la ventana las parte).
+        reason = s.last_error.to_s.sub(/\Atransporte cerrado: /, "")
+        lines << (reason.empty? ? "cerrada" : reason)
+        return lines.join("\n")
+      end
+      peer = s.peer
+      lines << "Entrenador: #{peer['name']} (ID #{peer['trainer_id']})" if peer
+      if s.state == :connected
+        if reconnecting
+          lines << "Latencia: --"
+        else
+          lines << (s.latency ? "Latencia: #{s.latency} ms" : "Latencia: midiendo...")
+        end
+      end
+      lines << "Su PokePeer: #{peer['mod']}" if peer && !peer["mod"].to_s.empty?
+      lines.join("\n")
     end
 
     def split_address(address, port = nil)

@@ -778,13 +778,39 @@ class TestLink < TinyTest::Case
     assert(ra.link_accept(back), ra.last_error.to_s)
     60.times { @clock.advance(0.05); ra.update; rb.update }
     assert(ra.session && ra.session.connected?, "sin sesion: #{ra.status}")
+    # La sesion del runtime usa el reloj de verdad: se fuerza una latencia.
+    ra.session.instance_variable_set(:@latency, 42)
+    estado = ra.status
+    lineas_cortas(estado)
+    assert_include(estado, "Estado: conectado (enlace directo)")
+    assert_include(estado, "Entrenador: Jugador (ID 0)")
+    assert_include(estado, "Latencia: 42 ms")
+    assert_include(estado, "Su PokePeer: #{P2P::MOD_VERSION}")
     b.offline = true
     100.times { @clock.advance(0.05); ra.update; rb.update }
-    assert_include(ra.status.downcase, "reconectando")
+    estado = ra.status
+    lineas_cortas(estado)
+    assert_include(estado, "Estado: reconectando...")
+    assert_include(estado, "Latencia: --")
     b.offline = false
     40.times { @clock.advance(0.05); ra.update; rb.update }
     assert(ra.status.downcase.index("reconectando").nil?, "sigue reconectando: #{ra.status}")
     assert(ra.session.connected?)
+    # Corte largo: el motivo cabe en la ventana (titulo + 4 lineas).
+    b.offline = true
+    (35 * 20).times { @clock.advance(0.05); ra.update; rb.update }
+    estado = ra.status
+    assert_include(estado, "Desconectado:")
+    assert_include(estado, "codigos nuevos")
+    assert(estado.size <= 3 * 43 + 14, "motivo demasiado largo para la ventana: #{estado.inspect}")
+  end
+
+  # La ventana de estado tiene 5 lineas de ~43 caracteres y la primera es
+  # el titulo con la version.
+  def lineas_cortas(texto)
+    lineas = texto.split("\n")
+    assert(lineas.size <= 4, "demasiadas lineas: #{texto.inspect}")
+    lineas.each { |l| assert(l.size <= 43, "linea demasiado larga: #{l.inspect}") }
   end
 
   # --- runtime: flujo completo de dos jugadores --------------------------------
@@ -814,7 +840,7 @@ class TestLink < TinyTest::Case
     end
     assert(ra.session && ra.session.connected?, "sesion anfitrion: #{ra.status}")
     assert(rb.session && rb.session.connected?, "sesion invitado: #{rb.status}")
-    assert_include(ra.status, "estado: connected")
+    assert_include(ra.status, "Estado: conectado (enlace directo)")
     rb.leave
     limite = Time.now.to_f + 2
     ra.update while Time.now.to_f < limite && ra.session.connected?

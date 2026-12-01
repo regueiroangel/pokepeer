@@ -45,7 +45,8 @@ module P2P
       @last_activity = now
       @last_ping = now
       emit(Protocol::HELLO, @identity) if @role == :guest
-      log("iniciada como #{@role}, protocolo #{@identity['protocol']}, juego #{@identity['game']}")
+      log("iniciada como #{@role}, PokePeer #{@identity['mod']}, protocolo " +
+          "#{@identity['protocol']}, juego #{@identity['game']}")
       self
     end
 
@@ -56,7 +57,15 @@ module P2P
                 @state == :rejected || @state == :disconnected
       if @transport.closed?
         reason = @transport.respond_to?(:last_error) ? @transport.last_error : nil
-        disconnect(reason ? "transporte cerrado: #{reason}" : "transporte cerrado")
+        if reason
+          disconnect("transporte cerrado: #{reason}")
+        elsif @state == :handshaking
+          # Un PokePeer del protocolo 1 corta al ver el campo "mod" del HELLO.
+          disconnect("transporte cerrado durante el saludo (puede que el otro " +
+                     "tenga otra version de PokePeer; la tuya es #{P2P::MOD_VERSION})")
+        else
+          disconnect("transporte cerrado")
+        end
         return
       end
       begin
@@ -161,10 +170,23 @@ module P2P
       disconnect("frame invalido: #{error.message}")
     end
 
+    # Texto de version de un lado: "0.2.0-beta.3 (protocolo 2)". Los del
+    # protocolo 1 no mandan "mod".
+    def self.describe_version(values)
+      mod = values["mod"].to_s
+      mod = "anterior a 0.2.0-beta.3" if mod.empty?
+      "#{mod} (protocolo #{values['protocol']})"
+    end
+
     def check_identity(values)
       local = @identity
       if values["protocol"].to_i != local["protocol"].to_i
-        return "version de protocolo distinta: local=#{local['protocol']} remoto=#{values['protocol']}"
+        mine = Session.describe_version(local)
+        theirs = Session.describe_version(values)
+        # Con los papeles, el mensaje se entiende igual en los dos lados
+        # (el REJECT lleva el texto tal cual al otro).
+        host, guest = @role == :host ? [mine, theirs] : [theirs, mine]
+        return "versiones distintas de PokePeer: anfitrion #{host}, invitado #{guest}"
       end
       if values["game"].to_s != local["game"].to_s
         return "version del juego distinta: local=#{local['game']} remoto=#{values['game']}"
@@ -201,7 +223,8 @@ module P2P
       send_welcome
       @state = :connected
       @last_ping = @clock.call
-      log("handshake OK con #{values['name']} (ID #{values['trainer_id']})")
+      log("handshake OK con #{values['name']} (ID #{values['trainer_id']}, " +
+          "PokePeer #{Session.describe_version(values)})")
     end
 
     def on_welcome(values)
@@ -221,7 +244,8 @@ module P2P
       @peer = values
       @state = :connected
       @last_ping = @clock.call
-      log("handshake OK con #{values['name']} (ID #{values['trainer_id']})")
+      log("handshake OK con #{values['name']} (ID #{values['trainer_id']}, " +
+          "PokePeer #{Session.describe_version(values)})")
     end
 
     def on_reject(values)

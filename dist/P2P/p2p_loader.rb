@@ -55,7 +55,8 @@ module P2P
     def self.load_all
       boot_log("cargando PokePeer desde #{dir}")
       load_files(PURE_FILES + UI_FILES)
-      boot_log("loader terminado")
+      version = defined?(P2P::MOD_VERSION) ? P2P::MOD_VERSION : "?"
+      boot_log("loader terminado (PokePeer #{version})")
       return true
     end
 

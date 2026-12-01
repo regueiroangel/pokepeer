@@ -778,9 +778,8 @@ module P2P
       if now - @reconnect_started > RECONNECT_WINDOW
         # Por si el corte es de un solo sentido y el otro aun nos oye.
         3.times { send_packet(BYE, [BYE_LOST].pack("C")) }
-        fail!("se perdio la conexion con el otro jugador y no volvio en " +
-              "#{RECONNECT_WINDOW.to_i}s. Si cambio la red de alguno, " +
-              "haced codigos nuevos")
+        fail!("se perdio la conexion y no volvio en #{RECONNECT_WINDOW.to_i}s. " +
+              "Si alguno cambio de red, haced codigos nuevos")
         return
       end
       return if @last_probe && now - @last_probe < PROBE_EVERY
