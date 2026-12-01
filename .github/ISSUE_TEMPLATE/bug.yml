@@ -9,7 +9,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Versión del kit (por ejemplo v0.4.0-beta.2)
+      label: Versión del kit (por ejemplo v0.4.0-beta.3)
     validations:
       required: true
   - type: dropdown

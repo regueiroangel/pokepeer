@@ -38,6 +38,9 @@ module P2P
       @p2p_end_wait = (opts[:end_wait] || P2P::BattleLink::END_WAIT).to_f
       @p2p_outcome = nil
       @p2p_mirror = opts[:mirror] ? true : false
+      # Modo aleatorio: las megapiedras vienen con el equipo al azar, asi que
+      # se puede megaevolucionar sin Mega Aro en la mochila.
+      @p2p_free_mega = opts[:free_mega] ? true : false
       self
     end
 
@@ -95,6 +98,7 @@ module P2P
     # del otro lo comprobo su juego (la eleccion llega ya decidida).
     def pbHasMegaRing(battlerIndex)
       return true unless p2p_local?(battlerIndex)
+      return true if @p2p_free_mega
       rings = defined?(PokeBattle_Battle::MEGARINGS) ? PokeBattle_Battle::MEGARINGS : []
       return false unless defined?($PokemonBag) && $PokemonBag
       rings.each do |ring|
@@ -1126,6 +1130,9 @@ module P2P
       return false if P2P::Loader.menu_blocked_reason(scene, true)
       if link.incoming?
         ask_incoming(link)
+      elsif link.generating?
+        generate_random_teams(link)
+        wait_ready(link)
       elsif link.ready?
         run(link)
       elsif link.state == :over && link.result && !link.result.equal?(@told)
@@ -1142,18 +1149,8 @@ module P2P
     def self.ask_incoming(link)
       info = link.incoming_info || {}
       yes = Kernel.pbConfirmMessage(incoming_text(link.peer_name, info)) ? true : false
-      opts = {}
-      if yes && info[:random]
-        team = random_team
-        if team
-          opts[:team] = team[:blob]
-        else
-          yes = false
-          opts[:reason] = "no pudo generar su equipo aleatorio"
-        end
-      end
-      unless link.answer!(yes, opts)
-        # El reto caduco o lo retiraron mientras se generaba el equipo.
+      unless link.answer!(yes)
+        # El reto caduco o lo retiraron mientras se preguntaba.
         if link.result && !link.result.equal?(@told)
           @told = link.result
           link.release!
@@ -1162,6 +1159,7 @@ module P2P
         return
       end
       if yes
+        generate_random_teams(link) if link.generating?
         wait_ready(link)
       else
         @told = link.result
@@ -1176,8 +1174,9 @@ module P2P
       if info && info[:random]
         return "#{name} te reta a un combate aleatorio: cada uno lleva " +
                "#{P2P::RandomTeam::SIZE} Pok\303\251mon al azar, todos a nivel " +
-               "#{P2P::BattleLink::RANDOM_LEVEL} y en su \303\272ltima evoluci\303\263n " +
-               "(sin objetos de la mochila, sin EXP; tu equipo no se toca). \302\277Aceptas?"
+               "#{P2P::BattleLink::RANDOM_LEVEL} y en su \303\272ltima evoluci\303\263n. " +
+               "Los equipos los deciden los dos juegos a la vez (sin objetos de la " +
+               "mochila, sin EXP; tu equipo no se toca). \302\277Aceptas?"
       end
       nivel = info ? info[:level].to_i : 0
       nivel_texto = nivel > 0 ? ", todos a nivel #{nivel}" : ""
@@ -1185,12 +1184,13 @@ module P2P
         "de la mochila, sin EXP#{nivel_texto}). \302\277Aceptas?"
     end
 
-    # Genera un equipo aleatorio (random_team.rb) con una ventana de
-    # progreso. ticker: proc que se llama en cada intento (el menu anima su
-    # fondo); Graphics.update se llama siempre, asi la sesion sigue latiendo
-    # mientras el generador del juego trabaja. Devuelve { :blob, :names... }
-    # o nil (y lo explica) si no se pudo.
-    def self.random_team(ticker = nil)
+    # Reto aleatorio aceptado: genera LOS DOS equipos con la semilla del
+    # combate (random_team.rb, build_pair), con una ventana de progreso, y se
+    # los da al controlador, que compara su hash con el del otro juego.
+    # Graphics.update en cada intento: la sesion sigue latiendo.
+    def self.generate_random_teams(link)
+      info = link.random_setup
+      return false unless info
       window = nil
       begin
         if defined?(Window_UnformattedTextPokemon) &&
@@ -1200,24 +1200,136 @@ module P2P
           window.z = 99999 if window.respond_to?(:z=)
         end
         tick = proc do |hechos, total|
-          text = "Generando tu equipo aleatorio... (#{hechos}/#{total})"
+          text = "Generando los equipos aleatorios... (#{hechos}/#{total})"
           window.text = text if window && window.text != text
           Graphics.update
           window.update if window
-          ticker.call if ticker
         end
-        team = P2P::RandomTeam.build(:tick => tick, :codec => P2P::BattleNet.codec)
-        log("equipo aleatorio: #{team[:names].join(', ')}")
-        team
+        pair = P2P::RandomTeam.build_pair(:seed => info[:seed],
+          :owners => [info[:host], info[:guest]], :tick => tick,
+          :codec => P2P::BattleNet.codec)
+        log("equipos aleatorios (semilla #{info[:seed]}): anfitrion " +
+            pair[:host_names].join(", ") + " | invitado " + pair[:guest_names].join(", "))
+        link.provide_random_teams!(pair[:host_blob], pair[:guest_blob])
       rescue Exception => error
-        log("no se pudo generar el equipo aleatorio: #{error.class}: #{error.message} | " +
+        log("no se pudieron generar los equipos aleatorios: #{error.class}: #{error.message} | " +
             (error.backtrace || []).first(4).join(" | "))
-        P2P::Loader.tell("No se pudo generar el equipo aleatorio (#{error.message}). " +
-                         "Detalles en P2P/p2p.log.")
-        nil
+        link.random_failed!("No se pudieron generar los equipos aleatorios " +
+                            "(#{error.message}). Detalles en P2P/p2p.log.")
+        false
       ensure
         window.dispose if window
       end
+    end
+
+    # Pantalla de equipos antes de un combate aleatorio: el tuyo con objeto
+    # y movimientos, y el del rival con su icono y nombre. C (o 30 s) para
+    # empezar. Sin las clases graficas del juego, un mensaje con los nombres.
+    PREVIEW_SECONDS = 30 unless const_defined?(:PREVIEW_SECONDS)
+
+    def self.team_preview(own, rival, rival_name)
+      if defined?(Bitmap) && defined?(Sprite) && defined?(Viewport) &&
+         respond_to?(:pbLoadPokemonIcon, true)
+        begin
+          return team_preview_screen(own, rival, rival_name)
+        rescue Exception => error
+          log("pantalla de equipos: #{error.class}: #{error.message} | " +
+              (error.backtrace || []).first(3).join(" | "))
+        end
+      end
+      P2P::Loader.tell(preview_text(own, rival, rival_name))
+    end
+
+    def self.preview_text(own, rival, rival_name)
+      "Tu equipo: #{own.map { |p| P2P::RandomTeam.name_of(p) }.join(', ')}.\n" +
+        "Equipo de #{rival_name}: #{rival.map { |p| P2P::RandomTeam.name_of(p) }.join(', ')}."
+    end
+
+    def self.move_name(id)
+      return "" if id.to_i <= 0
+      (defined?(PBMoves) && PBMoves.respond_to?(:getName)) ? PBMoves.getName(id).to_s : id.to_s
+    rescue Exception
+      id.to_s
+    end
+
+    def self.item_name(id)
+      return "sin objeto" if id.to_i <= 0
+      (defined?(PBItems) && PBItems.respond_to?(:getName)) ? PBItems.getName(id).to_s : id.to_s
+    rescue Exception
+      id.to_s
+    end
+
+    def self.team_preview_screen(own, rival, rival_name)
+      w = Graphics.width
+      h = Graphics.height
+      viewport = Viewport.new(0, 0, w, h)
+      viewport.z = 99999
+      sprite = Sprite.new(viewport)
+      bitmap = Bitmap.new(w, h)
+      sprite.bitmap = bitmap
+      icons = []
+      begin
+        bitmap.fill_rect(0, 0, w, h, Color.new(20, 24, 44))
+        pbSetSystemFont(bitmap) if respond_to?(:pbSetSystemFont, true)
+        shadow_text = proc do |x, y, tw, th, text, size, color|
+          bitmap.font.size = size
+          bitmap.font.color = Color.new(0, 0, 0, 160)
+          bitmap.draw_text(x + 1, y + 1, tw, th, text.to_s)
+          bitmap.font.color = color
+          bitmap.draw_text(x, y, tw, th, text.to_s)
+        end
+        white = Color.new(248, 248, 248)
+        soft = Color.new(190, 200, 224)
+        gold = Color.new(255, 214, 124)
+        shadow_text.call(12, 4, w - 24, 26, "Combate aleatorio contra #{rival_name}", 24, gold)
+        top = 34
+        row_h = [(h - top - 30) / 6, 40].max
+        left_w = (w * 62) / 100
+        bitmap.fill_rect(left_w + 2, top, 2, row_h * 6, Color.new(255, 255, 255, 60))
+        shadow_text.call(8, top - 4, left_w, 18, "Tu equipo", 16, soft)
+        shadow_text.call(left_w + 12, top - 4, w - left_w - 16, 18, "Equipo de #{rival_name}", 16, soft)
+        draw_icon = proc do |pkmn, x, y, size|
+          # En Z devuelve un BitmapWrapper (172 - PSystem_Utilities NUEVO.rb:1204);
+          # en otras versiones de Essentials, un AnimatedBitmap.
+          anim = pbLoadPokemonIcon(pkmn)
+          src = anim.respond_to?(:bitmap) ? anim.bitmap : anim
+          frame = src.height
+          bitmap.stretch_blt(Rect.new(x, y, size, size), src, Rect.new(0, 0, frame, frame))
+          icons << anim
+        end
+        own.each_with_index do |pkmn, i|
+          y = top + 12 + i * row_h
+          draw_icon.call(pkmn, 4, y, row_h - 4)
+          mega = P2P::RandomTeam.mega?(pkmn, P2P::RandomTeam.data_for({})) rescue false
+          title = "#{P2P::RandomTeam.name_of(pkmn)}  @ #{item_name(pkmn.item)}"
+          title << "  (mega)" if mega
+          shadow_text.call(row_h + 4, y, left_w - row_h - 8, 20, title, 18, white)
+          moves = (pkmn.moves || []).map { |m| m ? move_name(m.id) : "" }.reject { |t| t.empty? }
+          shadow_text.call(row_h + 4, y + 18, left_w - row_h - 8, 18, moves.join(" / "), 14, soft)
+        end
+        rival.each_with_index do |pkmn, i|
+          y = top + 12 + i * row_h
+          draw_icon.call(pkmn, left_w + 8, y, row_h - 4)
+          shadow_text.call(left_w + row_h + 8, y + 8, w - left_w - row_h - 12, 20,
+                           P2P::RandomTeam.name_of(pkmn), 18, white)
+        end
+        started = Time.now
+        loop do
+          left = PREVIEW_SECONDS - (Time.now - started).to_i
+          bitmap.fill_rect(0, h - 24, w, 24, Color.new(20, 24, 44))
+          shadow_text.call(12, h - 24, w - 24, 22,
+                           "C: empezar el combate (empieza solo en #{[left, 0].max} s)", 16, soft)
+          Graphics.update
+          Input.update
+          break if Input.trigger?(Input::C) || Input.trigger?(Input::B) || left <= 0
+        end
+      ensure
+        icons.each { |anim| anim.dispose rescue nil }
+        bitmap.dispose
+        sprite.dispose
+        viewport.dispose
+      end
+      true
     end
 
     # Espera con una ventana a que lleguen los equipos (B cancela).
@@ -1297,7 +1409,7 @@ module P2P
       battle = ::P2PLinkBattle.new(scene, host_party, guest_party, host_trainer, guest_trainer)
       battle.p2p_setup(link, :seed => setup[:seed], :local_index => setup[:local_index],
                        :names => { 0 => host_trainer.name, 1 => guest_trainer.name },
-                       :mirror => mirror)
+                       :mirror => mirror, :free_mega => setup[:random])
       battle.internalbattle = false
       battle.doublebattle = false
       battle.shiftStyle = false
@@ -1315,10 +1427,17 @@ module P2P
         bgm = pbGetTrainerBattleBGM(remote_trainer)
       rescue Exception
       end
+      if setup[:random]
+        own, rival = setup[:local_index] == 0 ? [host_party, guest_party] : [guest_party, host_party]
+        team_preview(own, rival, remote_trainer.name)
+      end
       link.begin!
       log("empieza contra #{remote_trainer.name} (semilla #{setup[:seed]}, indice local #{setup[:local_index]})")
       decision = 0
-      sandbox do
+      # Aleatorio: tampoco cuenta el interruptor "sin megas" de la partida.
+      extra_off = []
+      extra_off << ::NO_MEGA_EVOLUTION if setup[:random] && Object.const_defined?(:NO_MEGA_EVOLUTION)
+      sandbox(extra_off) do
         P2P::BattleRng.current = battle.p2p_rng
         PBTypes.setInverse(false) if defined?(PBTypes) && PBTypes.respond_to?(:setInverse)
         pbBattleAnimation(bgm, remote_trainer.trainertype, remote_trainer.name) {
@@ -1362,7 +1481,7 @@ module P2P
     # lo que el combate escriba (p. ej. 231 - Sistema de Puntos.rb:37-45
     # resta puntos al debilitarse) se descarta, y los interruptores que
     # cambian la logica se fuerzan igual en los dos juegos.
-    def self.sandbox
+    def self.sandbox(extra_off = [])
       saved_switches = $game_switches
       saved_variables = $game_variables
       begin
@@ -1370,6 +1489,7 @@ module P2P
         $game_variables = copy(saved_variables)
         if $game_switches
           ids = FORCED_OFF_SWITCHES.dup
+          ids.concat(extra_off)
           ids << ::Boss if Object.const_defined?(:Boss) && ::Boss.is_a?(Integer)
           ids.each do |id|
             begin

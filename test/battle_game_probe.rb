@@ -283,34 +283,26 @@ check($messages.size == 1 && $messages[0].include?("rechazado"), "aviso de recha
 
 # --- Modo aleatorio -----------------------------------------------------------
 # Las funciones del juego que usa random_team.rb, simuladas: la Fabrica de
-# Batalla (157:1425), su generador (158:318) y los datos de evolucion
-# (127:71). Especies multiplo de 3: aun evolucionan. El objeto 1 se repite
-# a proposito (clausula de objeto).
-class RandomProbePkmn < FakePkmn
-  attr_accessor :ev
-  def calcStats; end
-  def hasItem?; @item.to_i > 0; end
-end
+# Batalla (157:1425) y su generador (158:318), con el doble de datos de
+# test/fake_random.rb. El generador falso usa el rand global, como el del juego.
+require File.join(ROOT, "test", "fake_random")
+$random_data = FakeRandom::Data.new
+P2P::RandomTeam.default_data = $random_data
 $factory_args = nil
-$generated = 0
 $switch409_while_generating = []
+$fake_gen = FakeRandom.generator($random_data)
 def pbBattleFactoryRules(double, openlevel)
   $factory_args = [double, openlevel]
   :reglas_fabrica
 end
 def pbRandomPokemonFromRule(rule, trainer)
   raise "regla inesperada #{rule.inspect}" unless rule == :reglas_fabrica
+  raise "sin entrenador: el dueno lo pone normalize" unless trainer.nil?
   $switch409_while_generating << $game_switches[409]
-  $generated += 1
-  especie = 100 + $generated
-  objeto = ($generated % 4 == 0) ? 1 : $generated
-  p = RandomProbePkmn.new("Azar#{especie}", especie, 60, 60 + $generated,
-                          fake_moves([1, 80, 100], [2, 70, 100]), :level => 100, :item => objeto)
-  p.ev = [510, 0, 0, 0, 0, 0]
-  p
+  $fake_gen.call
 end
 def pbGetEvolvedFormData(species)
-  species % 3 == 0 ? [[4, 30, species + 1]] : []
+  $random_data.fully_evolved?(species) ? [] : [[4, 30, species + 1]]
 end
 module RandomizedChallenge; SWITCH = 409; end
 $game_switches[409] = true
@@ -318,26 +310,15 @@ check(P2P::RandomTeam.available?, "con las funciones del juego el modo aleatorio
 
 link.release!
 $remote_link.release!
-$remote_link.random_team_provider = nil
 
-# Menu: si no se puede generar el equipo, no se reta.
-model = P2P::MenuModel.new(runtime, :random_team => proc { nil }, :choose => proc { |mensaje, opciones|
+# Menu: "Aleatorio" reta sin generar nada todavia (se genera al aceptar).
+model = P2P::MenuModel.new(runtime, :choose => proc { |mensaje, opciones|
   opciones.equal?(P2P::MenuModel::LEVEL_OPTIONS) ? opciones.index("Aleatorio") : 0
 })
 status = model.choose(P2P::MenuModel::COMMANDS.index("Combatir"))
-check(status.include?("No se pudo generar"), "sin equipo aleatorio no debe retar: #{status}")
-check(link.state != :challenging, "retó sin equipo aleatorio")
-
-# Menu: "Aleatorio" genera el equipo (aqui con el generador del juego
-# simulado, sin ventana) y reta con el; el estado ensena el equipo.
-model = P2P::MenuModel.new(runtime, :random_team => proc { P2P::BattleGame.random_team },
-  :choose => proc { |mensaje, opciones|
-    opciones.equal?(P2P::MenuModel::LEVEL_OPTIONS) ? opciones.index("Aleatorio") : 0
-  })
-status = model.choose(P2P::MenuModel::COMMANDS.index("Combatir"))
 check(status.include?("Reto aleatorio enviado a Azul"), "reto aleatorio desde el menu: #{status}")
-check(status.include?("Tu equipo: "), "el estado debe ensenar el equipo: #{status}")
-check(link.random?, "el reto del menu no es aleatorio")
+check(link.random? && link.state == :challenging, "el reto del menu no es aleatorio (#{link.state})")
+check($switch409_while_generating.empty?, "retar no debe generar equipos")
 5.times { remote.update; $remote_link.update; $pump.call }
 check($remote_link.incoming? && $remote_link.incoming_info[:random] == true,
       "el remoto no vio el reto aleatorio: #{$remote_link.incoming_info.inspect}")
@@ -348,21 +329,37 @@ link.cancel!("cancelado")
 link.release!
 $remote_link.release!
 
-# Reto aleatorio del remoto aceptado en el mapa: el equipo se genera al
-# aceptar con el generador del juego (simulado) y se juega el combate.
-$generated = 0
+# Reto aleatorio del remoto aceptado en el mapa: los DOS juegos generan los
+# DOS equipos con la semilla del combate y comparan hashes; no viaja ningun
+# equipo. Despues, pantalla de equipos y combate completo.
 $switch409_while_generating = []
 $switch409_in_battle = nil
-equipo_remoto = (0...6).map do |i|
-  RandomProbePkmn.new("Remoto#{i}", 500 + i, 60, 70 + i, fake_moves([1, 80, 100], [2, 70, 100]),
-                      :item => 600 + i)
-end
-blob_remoto = P2P::BattleTeam.encode(equipo_remoto, FakePokemonCodec)
-check($remote_link.challenge!(0, :random_team => blob_remoto), "el remoto no pudo retar en aleatorio")
-remote_battle = nil
+$messages.clear
+bulk_before = [local.stats[:bulk_sent].to_i, remote.stats[:bulk_sent].to_i]
+check($remote_link.challenge!(0, :random => true), "el remoto no pudo retar en aleatorio")
+remote_pair = nil
 remote_result = nil
 remote_thread = Thread.new do
   begin
+    loop do
+      remote.update
+      $remote_link.update
+      break if $remote_link.generating? || $remote_link.state == :over
+      Thread.pass
+    end
+    # Un generador cada vez: el rand del juego es global en el proceso.
+    loop do
+      remote.update
+      $remote_link.update
+      break if [:exchanging, :ready, :battling, :over].include?(link.state)
+      Thread.pass
+    end
+    if $remote_link.generating?
+      info = $remote_link.random_setup
+      remote_pair = P2P::RandomTeam.build_pair(:seed => info[:seed],
+        :owners => [info[:host], info[:guest]], :codec => FakePokemonCodec)
+      $remote_link.provide_random_teams!(remote_pair[:host_blob], remote_pair[:guest_blob])
+    end
     loop do
       remote.update
       $remote_link.update
@@ -377,13 +374,15 @@ remote_thread = Thread.new do
       P2P::BattleLink.scale_party(hp, setup[:level])
       P2P::BattleLink.scale_party(gp, setup[:level])
       pump = proc { remote.update; $remote_link.update; clock.advance(0.02); Thread.pass }
-      scene = FakeBattleScene.new(AutoScript.new([[:fight, 0]] * 120), pump)
+      scene = FakeBattleScene.new(AutoScript.new([[:fight, 0]] * 200), pump)
       remote_battle = FakeLinkBattle.new(scene, hp, gp, FakeTrainer.new("Rojo"), FakeTrainer.new("Azul"))
       scene.battle = remote_battle
       remote_battle.p2p_setup($remote_link, :seed => setup[:seed], :local_index => 1,
                               :names => { 0 => "Rojo", 1 => "Azul" }, :clock => clock)
       $remote_link.begin!
       remote_result = remote_battle.pbStartBattle(true)
+    else
+      remote_result = "el remoto no quedo listo: #{$remote_link.state} #{$remote_link.result.inspect}"
     end
   rescue Exception => e
     remote_result = "#{e.class}: #{e.message} #{(e.backtrace || []).first(3).join(' | ')}"
@@ -406,17 +405,25 @@ end
 check($factory_args == [false, true], "reglas de la Fabrica de nivel abierto: #{$factory_args.inspect}")
 mio = battle.party1
 check(mio.size == 6, "el equipo aleatorio debe tener 6: #{mio.size}")
-check(mio.all? { |p| p.species % 3 != 0 }, "solo ultimas evoluciones: #{mio.map { |p| p.species }.inspect}")
+check(mio.map { |p| p.species } == remote_pair[:host].map { |p| p.species },
+      "los dos juegos no generaron el mismo equipo")
+check(battle.party2.map { |p| p.species } == remote_pair[:guest].map { |p| p.species },
+      "el equipo del rival no es el que genero su juego")
+check(mio.all? { |p| $random_data.fully_evolved?(p.species) }, "solo ultimas evoluciones")
 check(mio.map { |p| p.species }.uniq.size == 6, "especies repetidas")
-check(mio.map { |p| p.item }.uniq.size == 6, "objetos repetidos (clausula de objeto)")
 check(mio.all? { |p| p.level == 50 }, "nivel 50: #{mio.map { |p| p.level }.inspect}")
-check(battle.party2.map { |p| p.species } == (500...506).to_a, "el rival no lleva su equipo aleatorio")
-check($switch409_while_generating.size >= 6 && $switch409_while_generating.all? { |v| v == false },
+check(mio.select { |p| $random_data.legendary?(p.species) }.size <= 1, "mas de un legendario")
+check(battle.instance_variable_get(:@p2p_free_mega) == true, "en aleatorio se megaevoluciona sin Mega Aro")
+check([local.stats[:bulk_sent].to_i, remote.stats[:bulk_sent].to_i] == bulk_before,
+      "en aleatorio no debe viajar ningun equipo")
+check(!$switch409_while_generating.empty? && $switch409_while_generating.all? { |v| v == false },
       "el 409 debe ir apagado al generar: #{$switch409_while_generating.inspect}")
 check($switch409_in_battle == false, "el 409 debe ir apagado en el combate")
 check($game_switches[409] == true, "el 409 no se restauro")
+check($messages.any? { |m| m.include?("Tu equipo:") && m.include?("Equipo de Azul") },
+      "falta la pantalla de equipos (sin graficos, un mensaje): #{$messages.inspect}")
 after = $Trainer.party.map { |p| [p.hp, p.status, p.moves.map { |m| m.pp }] }
 check(before == after, "el equipo del jugador cambio en aleatorio")
-check(logs.any? { |l| l.include?("equipo aleatorio generado") }, "el log debe contar el equipo generado")
+check(logs.any? { |l| l.include?("equipos aleatorios generados") }, "el log debe contar los equipos")
 
 puts "PROBE OK"

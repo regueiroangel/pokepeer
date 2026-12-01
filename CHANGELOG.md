@@ -2,6 +2,24 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.4.0-beta.3] - 2026-12-01
+
+Combate aleatorio mejorado. Los dos jugadores deben instalar la misma versión (el reto aleatorio cambia de protocolo).
+
+### Añadido
+- **Los equipos aleatorios los deciden los dos juegos a la vez:** al aceptar, cada juego genera los dos equipos con la semilla del combate y se comparan los hashes. Nadie elige su equipo ni repite tirada, y ya no viaja ningún equipo.
+- **Movimientos con sentido:** al menos 2 ataques y uno de su tipo, sin movimientos inútiles (Salpicadura, Gruñido, Placaje…) ni dos ataques del mismo tipo y categoría. Si el set del generador no vale, se rehace con los movimientos que puede aprender.
+- **Objetos coherentes:** objetos Elección solo con 4 ataques (Cinta o Gafas según la categoría), esferas solo con Agallas y compañía, rocas de clima con su clima, etc.
+- **Equilibrio:** como mucho 1 legendario por equipo, los dos equipos emparejados hueco a hueco por estadísticas base, y habilidad al azar entre las suyas (oculta incluida) sin Ausente ni Inicio Lento si tiene otra.
+- **Megas y formas:** las especies con megapiedra la llevan a menudo (como mucho 1 mega por equipo) y en el combate aleatorio se puede megaevolucionar sin Mega Aro; formas regionales y alternativas al azar.
+- **Pantalla de equipos** antes de empezar: el tuyo con objeto y movimientos, y el del rival con su icono.
+
+### Corregido
+- Formas que dependen del mapa, la hora o el jugador (Giratina, Shaymin, Hoopa, Wormadam, Vivillon, Delibird) se fijan en los equipos aleatorios para que los dos juegos vean lo mismo.
+
+### Pruebas
+- 358 tests en verde (también con Ruby 1.8.7 los del modo aleatorio y el probe). Dentro del juego real: misma semilla, mismos equipos con otra partida y en dos ejecuciones; 4 parejas válidas; pantalla de equipos comprobada con captura.
+
 ## [0.4.0-beta.2] - 2026-12-01
 
 Nuevo modo de combate **Aleatorio**. Los dos jugadores deben instalar la misma versión.

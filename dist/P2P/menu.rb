@@ -182,8 +182,6 @@ module P2P
     #   :on_message proc { |estado| }  (notificacion, opcional)
     #   :choose    proc { |mensaje, opciones| indice } (opcional)
     #   :trade     proc { texto } que hace el intercambio (trade_ui.rb)
-    #   :random_team proc { {:blob, :names} o nil } que genera un equipo
-    #              aleatorio (BattleGame.random_team en el juego)
     #   :log       proc { |linea| } para P2P\p2p.log (opcional)
     def initialize(runtime, opts = {})
       @runtime = runtime
@@ -194,7 +192,6 @@ module P2P
       @log = opts[:log] || proc { |message| }
       @choose = opts[:choose]
       @trade = opts[:trade]
-      @random_team = opts[:random_team]
       @status = ""
     end
 
@@ -318,35 +315,16 @@ module P2P
       end
     end
 
-    # Reto aleatorio: primero se genera el equipo al azar (puede tardar unos
-    # segundos; el proveedor ensena el progreso) y despues se reta con el.
+    # Reto aleatorio: los equipos no se generan aqui; al aceptar, los dos
+    # juegos generan los dos equipos con la semilla del combate.
     def battle_challenge_random(link)
-      team = nil
-      begin
-        team = random_team
-      rescue Exception => error
-        @log.call("equipo aleatorio: #{error.class}: #{error.message}")
-        team = nil
-      end
-      if team.nil? || team[:blob].to_s.empty?
-        @status = "No se pudo generar el equipo aleatorio. No se envio ningun reto."
-        return
-      end
-      if link.challenge!(P2P::BattleLink::RANDOM_LEVEL, :random_team => team[:blob])
-        names = (team[:names] || []).join(", ")
+      if link.challenge!(P2P::BattleLink::RANDOM_LEVEL, :random => true)
         @status = "Reto aleatorio enviado a #{link.peer_name} (nivel " +
-                  "#{P2P::BattleLink::RANDOM_LEVEL}). Esperando respuesta..." +
-                  (names.empty? ? "" : "\nTu equipo: #{names}")
+                  "#{P2P::BattleLink::RANDOM_LEVEL}). Esperando respuesta...\n" +
+                  "Si acepta, se generan los dos equipos y el combate empieza solo."
       else
         @status = link.result ? link.result[:text].to_s : "no se pudo retar"
       end
-    end
-
-    def random_team
-      return @random_team.call if @random_team
-      return P2P::BattleGame.random_team if defined?(P2P::BattleGame) &&
-                                             P2P::BattleGame.respond_to?(:random_team)
-      nil
     end
 
     # "Como estan", "todos al mismo nivel" (50/100) o :random (modo
@@ -536,12 +514,8 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       end
       # Intercambiar (trade_ui.rb): el flujo usa las pantallas del juego.
       trade = proc { p2p_trade }
-      random_team = proc do
-        defined?(P2P::BattleGame) ? P2P::BattleGame.random_team(ticker) : nil
-      end
       @model = P2P::MenuModel.new(@runtime, :prompt => prompt, :show => show,
                                   :log => log, :choose => choose, :trade => trade,
-                                  :random_team => random_team,
                                   :clipboard => (defined?(P2P::Clipboard) ? P2P::Clipboard : nil))
       # Pantalla nueva con fondo pixel animado (ui.rb). Si no se puede montar
       # (falta el arte, otra version del motor...) se explica en el log y se
@@ -621,7 +595,7 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       end
       # Reto recibido o combate listo: se sigue en el mapa (battle_engine.rb).
       link = @model.respond_to?(:battle_link) ? @model.battle_link : nil
-      if link && (link.ready? || link.incoming?)
+      if link && (link.ready? || link.incoming? || link.generating?)
         p2p_menu_log("combate #{link.state}: se cierra el menu y sigue en el mapa")
         return_to_previous
         return

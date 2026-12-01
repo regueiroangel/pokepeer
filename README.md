@@ -40,7 +40,7 @@ a peer), sin depender de ningún servidor de juego.
 | | |
 |---|---|
 | **Intercambiar** | Cada uno elige un Pokémon con la pantalla del equipo del juego, revisa el del otro y aceptáis. Se guarda la partida (con copia previa) y sale la animación de intercambio, con evolución por intercambio incluida. Si la conexión se corta a mitad, el intercambio se completa o se anula solo. |
-| **Combatir** | Combate individual con la pantalla de combate del juego y nivel a elegir (como están, 50 o 100) o modo **Aleatorio**: 6 Pokémon al azar para cada uno, a nivel 50. **Tu partida no cambia:** sin EXP, dinero ni objetos gastados. Megaevolución, rendirse con «Huir» y pausa si se corta la conexión. |
+| **Combatir** | Combate individual con la pantalla de combate del juego y nivel a elegir (como están, 50 o 100) o modo **Aleatorio**: 6 Pokémon al azar para cada uno, a nivel 50, en su última evolución y con movimientos y objetos coherentes; los dos equipos los deciden los dos juegos a la vez y se enseñan antes de empezar. **Tu partida no cambia:** sin EXP, dinero ni objetos gastados. Megaevolución, rendirse con «Huir» y pausa si se corta la conexión. |
 | **Conectar** | Por **códigos** de ida y vuelta por WhatsApp/Discord (conexión directa y cifrada), o por **LAN / IP:puerto** y Tailscale. |
 
 La pantalla Online tiene fondo pixel animado, tarjetas de opciones con el estilo
@@ -121,7 +121,7 @@ Detalle técnico: [`enlace-directo`](docs/enlace-directo.md), [`intercambio`](do
 | Intercambio de Pokémon | Hecho; probado con dos copias del juego |
 | Combate individual (con espejo de escena para el invitado) | Hecho; probado con dos copias del juego |
 | Pantalla Online con fondo animado | Hecho |
-| Combate Aleatorio (6 Pokémon al azar a nivel 50) | Hecho; el equipo se generó en el juego real, el combate completo solo con clases falsas |
+| Combate Aleatorio (6 Pokémon al azar a nivel 50) | Hecho; la generación y la pantalla de equipos se probaron en el juego real, el combate completo entre dos juegos solo con clases falsas |
 | Objetos en batalla, combates dobles, anti-trampas | Pendiente |
 
 **Limitaciones**

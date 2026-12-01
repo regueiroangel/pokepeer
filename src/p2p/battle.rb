@@ -313,9 +313,11 @@ module P2P
     RULES = "heal=1;items=0;mega=1" unless const_defined?(:RULES)
     REQUIRED_RULES = { "heal" => "1", "items" => "0", "mega" => "1" } unless const_defined?(:REQUIRED_RULES)
     # Modo aleatorio (docs/combate.md, «Modo aleatorio»): "team=random" en
-    # las reglas. Cada uno genera un equipo al azar (random_team.rb) y lo
-    # manda en lugar del suyo. Siempre a nivel 50: el reto lleva level=50 y
-    # la simulacion ajusta las copias como en «Todos a nivel 50».
+    # las reglas. Al aceptar, los dos juegos pasan a :generating y cada uno
+    # genera LOS DOS equipos con la semilla del combate (random_team.rb,
+    # build_pair); no viaja ningun equipo, solo el hash de cada uno en
+    # BATTLE_SEED. Siempre a nivel 50: el reto lleva level=50 y la simulacion
+    # ajusta las copias como en «Todos a nivel 50».
     TEAM_RANDOM = "random" unless const_defined?(:TEAM_RANDOM)
     RANDOM_LEVEL = 50 unless const_defined?(:RANDOM_LEVEL)
 
@@ -411,9 +413,6 @@ module P2P
                 :desync, :incoming_info, :local_hashes, :remote_hashes, :codec
     # proc { } -> blob del equipo local (por defecto el de $Trainer).
     attr_accessor :team_provider
-    # proc { } -> blob de un equipo aleatorio, para un reto aleatorio que se
-    # acepta sin traer ya el equipo (answer! sin :team). Opcional.
-    attr_accessor :random_team_provider
 
     def initialize(session, opts = {})
       @session = session
@@ -421,7 +420,6 @@ module P2P
       @clock = opts[:clock] || proc { Time.now.to_f }
       @nonce_source = opts[:nonce] || proc { P2P::BattleLink.random_nonce }
       @team_provider = opts[:team_provider]
-      @random_team_provider = opts[:random_team_provider]
       # Codec de los Pokemon (P2P::PokemonCodec de la base; un doble en tests).
       @codec = opts[:codec]
       reset(:idle)
@@ -473,6 +471,21 @@ module P2P
       name.empty? ? "el otro jugador" : name
     end
 
+    # Dueno del equipo de un lado (:host / :guest) tal como lo ven los dos
+    # juegos: nombre e ID de entrenador que cada uno mando en el saludo.
+    def owner_info(side)
+      info = nil
+      if side == role
+        info = @session.respond_to?(:identity) ? @session.identity : nil
+      else
+        info = @session.respond_to?(:peer) ? @session.peer : nil
+      end
+      info ||= {}
+      name = info["name"].to_s
+      name = side == :host ? "Anfitrion" : "Invitado" if name.empty?
+      { :name => name, :id => info["trainer_id"].to_i & 0xFFFFFFFF }
+    end
+
     # :ok, :paused (reconectando) o :lost
     def connection
       return :lost unless @session
@@ -502,27 +515,67 @@ module P2P
       @random ? true : false
     end
 
+    # Reto aleatorio aceptado: hay que generar los dos equipos
+    # (BattleGame.generate_random_teams) y darlos con provide_random_teams!.
+    def generating?
+      @state == :generating
+    end
+
+    # Lo que necesita el generador, igual en los dos juegos: la semilla de
+    # los equipos (sale de la del combate, que sale de los dos nonces) y el
+    # dueno de cada equipo (nombre e ID del saludo de cada jugador).
+    def random_setup
+      return nil unless @state == :generating
+      @seed ||= compute_seed
+      { :seed => BattleLink.team_seed(@seed),
+        :host => owner_info(:host), :guest => owner_info(:guest),
+        :battle_id => @battle_id }
+    end
+
+    # Semilla de los equipos aleatorios: otra rama de la del combate, para
+    # que generar no comparta secuencia con el PRNG de la batalla.
+    def self.team_seed(seed)
+      value = BattleDigest.fnv("equipos:#{seed}").to_i(16)
+      value == 0 ? 1 : value
+    end
+
+    # Los dos equipos generados aqui. Se comparan con los del otro juego por
+    # el hash de BATTLE_SEED: si no salieron iguales, no se combate.
+    def provide_random_teams!(host_blob, guest_blob)
+      return false unless @state == :generating
+      @team_local = Protocol.binary(role == :host ? host_blob : guest_blob)
+      @team_remote = Protocol.binary(role == :host ? guest_blob : host_blob)
+      @team_sent = true
+      @state = :exchanging
+      @deadline = now + EXCHANGE_TIMEOUT
+      log("equipos aleatorios generados (#{@team_local.size} B / #{@team_remote.size} B); comparando")
+      check_exchange
+      true
+    end
+
+    def random_failed!(text)
+      return false unless @state == :generating
+      send_end(ERROR, 0, "", "no pudo generar los equipos aleatorios")
+      finish_over(ERROR, text, false)
+      true
+    end
+
     # --- Reto ----------------------------------------------------------------
 
-    # level: 0 (como estan), 50 o 100. opts[:random_team]: blob de un equipo
-    # aleatorio ya generado (random_team.rb); con el, el reto es del modo
-    # aleatorio (team=random, siempre a nivel 50) y se manda ese equipo.
+    # level: 0 (como estan), 50 o 100. opts[:random] = true: reto del modo
+    # aleatorio (team=random, siempre a nivel 50); los equipos se generan al
+    # aceptar, en los dos juegos a la vez.
     def challenge!(level = nil, opts = {})
       if connection != :ok
         return fail_now("no hay conexion con el otro jugador")
       end
       return fail_now("ya hay un combate en marcha") if busy?
-      random_blob = opts[:random_team]
-      random = !random_blob.nil?
-      if random && random_blob.to_s.empty?
-        return fail_now("el equipo aleatorio esta vacio")
-      end
+      random = opts[:random] ? true : false
       level = random ? RANDOM_LEVEL : level.to_i
       level = 0 unless LEVEL_VALUES.include?(level)
       reset(:challenging)
       @level = level
       @random = random
-      @team_override = random ? Protocol.binary(random_blob) : nil
       @battle_id = (@nonce_source.call.to_i & 0x3FFFFFFF) | 1
       @nonce_mine = @nonce_source.call.to_i
       @challenger = :local
@@ -537,8 +590,8 @@ module P2P
     end
 
     # Respuesta local a un reto recibido. opts:
-    #   :team    blob del equipo aleatorio ya generado (reto aleatorio)
     #   :reason  motivo del rechazo que vera el otro (por defecto "rechazado")
+    # Aceptar un reto aleatorio no manda equipo: pasa a :generating.
     def answer!(accept, opts = {})
       return false unless @state == :incoming
       if !accept
@@ -550,7 +603,14 @@ module P2P
                             "No se acepto el combate: #{reason}.", false)
         return true
       end
-      @team_override = Protocol.binary(opts[:team]) if @random && opts[:team]
+      if @random
+        @nonce_mine = @nonce_source.call.to_i
+        transmit(Protocol::BATTLE_ACCEPT, "ok" => 1, "nonce" => @nonce_mine, "reason" => "")
+        log("reto #{@battle_id} aceptado; generando los equipos aleatorios")
+        @state = :generating
+        @deadline = now + EXCHANGE_TIMEOUT
+        return true
+      end
       blob = local_team
       unless blob
         transmit(Protocol::BATTLE_ACCEPT, "ok" => 0, "nonce" => 0,
@@ -568,7 +628,7 @@ module P2P
 
     # Cancela el reto o la preparacion (no un combate en marcha: forfeit!).
     def cancel!(text = "Combate cancelado.")
-      return false unless [:challenging, :incoming, :exchanging, :ready].include?(@state)
+      return false unless [:challenging, :incoming, :generating, :exchanging, :ready].include?(@state)
       send_end(CANCEL, 0, "", text)
       finish_over(CANCEL, text, false)
       true
@@ -734,6 +794,9 @@ module P2P
       when :incoming
         transmit(Protocol::BATTLE_ACCEPT, "ok" => 0, "nonce" => 0, "reason" => "sin respuesta")
         finish_over(CANCEL, "El reto de #{peer_name} caduco.", false)
+      when :generating
+        send_end(ERROR, 0, "", "no genero los equipos a tiempo")
+        finish_over(ERROR, "No se generaron los equipos aleatorios a tiempo.", false)
       when :exchanging
         send_end(ERROR, 0, "", "no llego el equipo a tiempo")
         finish_over(ERROR, "No se pudieron intercambiar los equipos a tiempo.", false)
@@ -745,6 +808,7 @@ module P2P
       case @state
       when :challenging then "Combate: esperando respuesta de #{peer_name}..."
       when :incoming then "Combate: #{peer_name} te reta"
+      when :generating then "Combate: generando los equipos aleatorios..."
       when :exchanging then "Combate: intercambiando equipos..."
       when :ready then "Combate: listo para empezar"
       when :battling then "Combate: en curso"
@@ -761,7 +825,7 @@ module P2P
       id = data[0, 4].unpack("N")[0]
       # En :challenging se guarda: el equipo puede llegar antes de que se
       # procese su BATTLE_ACCEPT (depende de como entregue la base).
-      if id != @battle_id || ![:challenging, :exchanging].include?(@state)
+      if id != @battle_id || @random || ![:challenging, :exchanging].include?(@state)
         log("equipo ignorado (id #{id}, estado #{@state})")
         return false
       end
@@ -853,6 +917,12 @@ module P2P
         return
       end
       @nonce_peer = values["nonce"].to_i
+      if @random
+        @state = :generating
+        @deadline = now + EXCHANGE_TIMEOUT
+        log("#{peer_name} acepto; generando los equipos aleatorios")
+        return
+      end
       blob = local_team
       unless blob
         send_end(ERROR, 0, "", "no pudo preparar su equipo")
@@ -864,8 +934,9 @@ module P2P
       send_team(blob)
     end
 
+    # Puede llegar mientras aun generamos los equipos aleatorios: se guarda.
     def on_seed(values)
-      return unless @state == :exchanging
+      return unless @state == :exchanging || @state == :generating
       @seed_remote = values
       check_exchange
     end
@@ -875,19 +946,14 @@ module P2P
       log("BATTLE_END recibido: #{REASONS[values['reason'].to_i] || values['reason']} " +
           "decision=#{values['decision']} hash=#{values['hash']} #{values['text']}")
       case @state
-      when :challenging, :incoming, :exchanging, :ready
+      when :challenging, :incoming, :generating, :exchanging, :ready
         finish_over(values["reason"].to_i, describe_remote_end(values), false)
       end
       # Durante :battling lo recoge el motor (remote_stop / end_check).
     end
 
-    # Equipo que se manda: el aleatorio ya generado (reto aleatorio), o el
-    # del proveedor que toque. Un reto aleatorio NUNCA manda el equipo de la
-    # partida: sin equipo aleatorio, falla.
     def local_team
-      provider = @random ? @random_team_provider : @team_provider
-      blob = @team_override || (provider ? provider.call : nil)
-      raise P2P::Error, "sin equipo aleatorio" if @random && (blob.nil? || blob.empty?)
+      blob = @team_provider ? @team_provider.call : nil
       raise P2P::Error, "sin equipo" if blob.nil? || blob.empty?
       @team_local = Protocol.binary(blob)
     rescue Exception => error
@@ -941,8 +1007,14 @@ module P2P
          @seed_remote["guest_team"].to_s != guest_hash
         log("semilla/equipos distintos: local #{@seed}/#{host_hash}/#{guest_hash}, " +
             "remoto #{@seed_remote['seed']}/#{@seed_remote['host_team']}/#{@seed_remote['guest_team']}")
-        send_end(ERROR, 0, "", "los equipos o la semilla no coinciden")
-        finish_over(ERROR, "Los equipos no llegaron igual a los dos juegos.", false)
+        if @random
+          send_end(ERROR, 0, "", "los equipos aleatorios no salieron iguales")
+          finish_over(ERROR, "Los equipos aleatorios no salieron iguales en los dos " +
+                             "juegos. Detalles en P2P/p2p.log.", false)
+        else
+          send_end(ERROR, 0, "", "los equipos o la semilla no coinciden")
+          finish_over(ERROR, "Los equipos no llegaron igual a los dos juegos.", false)
+        end
         return
       end
       @state = :ready
@@ -1011,7 +1083,6 @@ module P2P
       @seed = nil
       @level = 0
       @random = false
-      @team_override = nil
       @nonce_mine = nil
       @nonce_peer = nil
       @challenger = nil
@@ -1050,15 +1121,14 @@ module P2P
   module BattleNet
     class << self
       attr_reader :link
-      attr_accessor :team_provider, :random_team_provider, :log, :codec
+      attr_accessor :team_provider, :log, :codec
 
       def attach(runtime, session)
         log = runtime.respond_to?(:log) ? runtime.log : nil
         @log = log
         P2P::RandomTeam.log = log if defined?(P2P::RandomTeam)
         @link = P2P::BattleLink.new(session, :log => log, :codec => @codec,
-          :team_provider => proc { P2P::BattleNet.local_team_blob },
-          :random_team_provider => proc { P2P::BattleNet.random_team_blob })
+          :team_provider => proc { P2P::BattleNet.local_team_blob })
       end
 
       def update(runtime)
@@ -1075,15 +1145,6 @@ module P2P
         return @team_provider.call if @team_provider
         party = (defined?($Trainer) && $Trainer) ? $Trainer.party : nil
         P2P::BattleTeam.encode(party)
-      end
-
-      # Blob de un equipo aleatorio (random_team.rb). Lo normal es que el
-      # menu o el aviso del reto lo generen antes con su ventana de progreso
-      # y lo pasen a challenge!/answer!; esto es el respaldo.
-      def random_team_blob
-        return @random_team_provider.call if @random_team_provider
-        raise P2P::Error, "falta random_team.rb" unless defined?(P2P::RandomTeam)
-        P2P::RandomTeam.build(:codec => @codec)[:blob]
       end
 
       def reset!

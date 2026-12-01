@@ -234,7 +234,28 @@ class TestApiReal < TinyTest::Case
     ["248 - RandomMain.rb:1010", "alias randomized_init initialize"],
     ["248 - RandomMain.rb:1014", "species = random_species unless wild_paused? || random_species_paused?"],
     ["248 - RandomMain.rb:1052", "alias type1_random type1"],
-    ["248 - RandomMain.rb:1154", "alias random_getAbilityList getAbilityList"]
+    ["248 - RandomMain.rb:1154", "alias random_getAbilityList getAbilityList"],
+    # Movimientos, objetos, habilidad, equilibrio, megas y formas.
+    ["158 - PBattle_OrgBattleGenerator.rb:72", "def pbGetLegalMoves2(species,maxlevel)"],
+    ["158 - PBattle_OrgBattleGenerator.rb:153", "def baseStatTotal(move)"],
+    ["158 - PBattle_OrgBattleGenerator.rb:218", "class NonlegendaryRestriction"],
+    ["072 - PBEggGroups.rb:16", "Undiscovered = 15"],
+    ["065 - PBMove.rb:41", "def initialize(moveid)"],
+    ["123 - PokeBattle_Pokemon.rb:267", "def setAbility(value)"],
+    ["123 - PokeBattle_Pokemon.rb:277", "def getAbilityList"],
+    ["248 - RandomMain.rb:222", "POKEMON_MEGA_STONES = {"],
+    ["248 - RandomMain.rb:362", "POKEMON_WITH_FORMS = {"],
+    ["124 - Pokemon_MultipleForms.rb:132", "def initialize(*args)"],
+    ["124 - Pokemon_MultipleForms.rb:324", "MultipleForms.register(:WORMADAM,{"],
+    ["124 - Pokemon_MultipleForms.rb:325", "\"getFormOnCreation\"=>proc{|pokemon|"],
+    ["124 - Pokemon_MultipleForms.rb:713", "\"getForm\"=>proc{|pokemon|"],
+    ["124 - Pokemon_MultipleForms.rb:750", "\"getForm\"=>proc{|pokemon|"],
+    ["124 - Pokemon_MultipleForms.rb:1711", "\"getFormOnCreation\"=>proc{|pokemon|"],
+    ["124 - Pokemon_MultipleForms.rb:1712", "next $Trainer.secretID%18"],
+    ["124 - Pokemon_MultipleForms.rb:1820", "\"getForm\"=>proc{|pokemon|"],
+    ["001 - Settings.rb:309", "NO_MEGA_EVOLUTION = 34"],
+    ["085 - PokeBattle_Battle.rb:2050", "return false if $game_switches[NO_MEGA_EVOLUTION]"],
+    ["172 - PSystem_Utilities NUEVO.rb:1204", "def pbLoadPokemonIcon(pokemon)"]
   ]
 
   def test_aleatorio_apis_reales
