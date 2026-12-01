@@ -293,7 +293,8 @@ class << Graphics
   alias_method :p2p_autotest_gu, :update
   def update(*args)
     if !$p2p_autotest_hooked && defined?(Scene_Intro) && defined?(Scene_Map) &&
-       Object.private_method_defined?(:mainFunctionDebug) &&
+       (Object.private_method_defined?(:mainFunctionDebug) ||
+        Object.method_defined?(:mainFunctionDebug)) &&
        defined?(P2P::Trade::GameUi)
       $p2p_autotest_hooked = true
       P2PAutoTest.install
