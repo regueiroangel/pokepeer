@@ -4,7 +4,7 @@
 module P2P
   # Pegar con Ctrl+V en la caja de texto del juego.
   #
-  # Kernel.pbMessageFreeText (054 - TextEntry.rb:816) abre
+  # pbMessageFreeText (054 - TextEntry.rb:816 en Z / 094 - Messages.rb:904 en Anil) abre
   # Window_TextEntry_Keyboard, cuyo update (054 - TextEntry.rb:754-785) solo
   # atiende flechas, retroceso, Intro/Esc y el texto de Input.gets. En
   # mkxp-z 1.3.0 Input.gets es el buffer de eventos SDL_TEXTINPUT
@@ -322,16 +322,16 @@ module P2P
   end
 end
 
-# Escena minima: cinco comandos y una ventana de estado. Se abre hablando con
-# la recepcionista del Centro Pokemon y eligiendo "Online" (npc.rb); el loader
-# la crea en Scene_Map#update. F7 solo con $DEBUG. F8 está ocupado por el turbo.
-# APIs verificadas en Pokemon Z v2.18:
-#   Window_CommandPokemon  -> 051 - SpriteWindow.rb:3232
-#   Window_UnformattedTextPokemon -> 051 - SpriteWindow.rb:3435
-#   Kernel.pbMessageFreeText -> 054 - TextEntry.rb:816
-#   Graphics.width/height  -> mkxp-z RGSS (usado en 051 - SpriteWindow.rb:3327)
-#   Input::F7 -> 169 - PSystem_Controls.rb:31
-#   Scene_Map#main/update -> 057 - Scene_Map.rb:62/100
+# Escena minima: cinco comandos y una ventana de estado. En Pokemon Z se abre
+# hablando con la recepcionista del Centro (npc.rb); en Pokemon Anil se abre
+# con F7. El loader la crea en Scene_Map#update. F8 está ocupado por el turbo.
+# APIs verificadas en Pokemon Z v2.18 y en Pokemon Anil v4.1.1:
+#   Window_CommandPokemon  -> Z 051 - SpriteWindow.rb:3232 / Anil 318 - UI_PokeMart.rb:482
+#   Window_UnformattedTextPokemon -> Z 051 / Anil 299 - UI_PauseMenu.rb:12
+#   pbMessageFreeText -> Z Kernel (054 - TextEntry.rb:816) / Anil Object (094 - Messages.rb:904)
+#   Graphics.width/height  -> mkxp-z RGSS
+#   Input::F7 -> Z 169 - PSystem_Controls.rb:31 / mkxp-z 2.4.2
+#   Scene_Map#main/update -> Z 057 - Scene_Map.rb:62/100 / Anil 038 - Scene_Map.rb
 if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
    defined?(Scene_Map) && defined?(Input)
   class P2POnlineMenu
@@ -346,14 +346,13 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       prompt = proc do |message, prefill|
         p2p_free_text(message, prefill)
       end
-      # 053 - Messages.rb:996 Kernel.pbMessage(message, ...)
+      # pbMessage(message, ...): en Z es de Kernel y en Anil de Object.
       show = proc do |message|
-        Kernel.pbMessage(message) if Kernel.respond_to?(:pbMessage)
+        p2p_send_game(:pbMessage, message)
       end
       # Misma funcion con opciones: devuelve el indice; cancelar = ultima.
       choose = proc do |message, options|
-        Kernel.respond_to?(:pbMessage) ?
-          Kernel.pbMessage(message, options, options.length) : 0
+        p2p_send_game(:pbMessage, message, options, options.length) || 0
       end
       log = proc { |message| p2p_menu_log(message) }
       if defined?(P2P::Clipboard) && P2P::Clipboard.respond_to?(:log=)
@@ -406,8 +405,8 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
         # Antes volvia al mapa sin decir nada: parecia que "Online" no hacia
         # nada. Ahora se explica en pantalla.
         begin
-          Kernel.pbMessage("El menu Online se cerro por un error " +
-                           "(#{error.class}: #{error.message}). Detalles en P2P/p2p.log.") if Kernel.respond_to?(:pbMessage)
+          p2p_send_game(:pbMessage, "El menu Online se cerro por un error " +
+                        "(#{error.class}: #{error.message}). Detalles en P2P/p2p.log.")
         rescue Exception
         end
         return_to_previous if $scene.equal?(self)
@@ -479,6 +478,17 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
 
     private
 
+    # Pokemon Z (Essentials v16) define pbMessage/pbMessageFreeText en Kernel;
+    # Pokemon Anil (Essentials v21) los define como metodos privados de Object
+    # (def de primer nivel). Llamar siempre a Kernel.pbMessage* falla en Anil.
+    def p2p_send_game(nombre, *args, &block)
+      if Kernel.respond_to?(nombre)
+        return Kernel.send(nombre, *args, &block)
+      end
+      return send(nombre, *args, &block) if respond_to?(nombre, true)
+      return nil
+    end
+
     # Caja de texto del juego. Firma real:
     # pbMessageFreeText(message,currenttext,passwordbox,maxlength,width=240)
     # (054 - TextEntry.rb:816). Ademas:
@@ -505,8 +515,8 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
         p2p_menu_log("Input.text_input no disponible: #{error.class}: #{error.message}")
       end
       begin
-        Kernel.pbMessageFreeText(message.to_s, prefill.to_s, false, 48,
-                                 Graphics.width - 64)
+        p2p_send_game(:pbMessageFreeText, message.to_s, prefill.to_s, false, 48,
+                      Graphics.width - 64)
       ensure
         begin
           Input.text_input = previous if changed && !previous.nil?

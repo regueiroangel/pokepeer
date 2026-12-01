@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Añadir **intercambios** y **batallas link** a Pokémon Z sin servidor central de juego, manteniendo el motor de batalla existente y minimizando parches sobre el código original.
+Añadir **intercambios** y **batallas link** a Pokémon Z y a Pokémon Añil sin servidor central de juego, manteniendo el motor de batalla existente y minimizando parches sobre el código original. Las fases 2 y 3 se diseñaron sobre Pokémon Z (Essentials v16); en Añil (v21) habrá que usar las APIs equivalentes (`GameData`, `$player`, `trainer_type`).
 
 ## Principios
 
@@ -27,7 +27,7 @@ Añadir **intercambios** y **batallas link** a Pokémon Z sin servidor central d
 
 ### 2. Sesión — `src/p2p/session.rb` (hecha, pendiente de prueba en Windows)
 
-- Handshake: protocolo, versión del juego (**v2.18**), hash de datos, nombre, trainer ID, `trainertype`, género.
+- Handshake: protocolo, versión del juego (**v2.18** en Z / **4.1.1** en Añil, leída de `Settings::GAME_VERSION`), hash de datos, nombre, trainer ID, tipo de entrenador y género. `$Trainer`/`trainertype` en Z; `$player`/`trainer_type` en Añil.
 - `HELLO` -> `WELCOME`/`REJECT` con motivo claro; validación también en `WELCOME`.
 - Heartbeat cada 2 s (`PING`/`PONG`); desconexión a los 4,5 s, sin hilos. En el enlace directo, si el enlace está reconectando la sesión queda en pausa (sin latido ni timeout).
 - Protocolo 2: `HELLO`/`WELCOME` llevan la versión del mod (`P2P::MOD_VERSION`, en `protocol.rb`); con otro protocolo se rechaza mostrando las dos versiones.

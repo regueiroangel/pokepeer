@@ -77,7 +77,7 @@ module P2P
 
     def data_hash
       return @data_hash if @data_hash
-      source = P2P::Protocol::GAME_VERSION.to_s
+      source = P2P::Game.version.to_s
       begin
         source += File.size(@scripts_path).to_s if File.exist?(@scripts_path)
       rescue Exception
@@ -88,17 +88,17 @@ module P2P
     def identity
       trainer = nil
       begin
-        trainer = $Trainer if defined?($Trainer)
+        trainer = P2P::Game.trainer if defined?(P2P::Game)
       rescue Exception
       end
       P2P::Protocol.normalize_identity(
         "protocol" => P2P::Protocol::VERSION,
-        "game" => P2P::Protocol::GAME_VERSION,
+        "game" => P2P::Game.version,
         "hash" => data_hash,
         "name" => trainer ? trainer.name.to_s : "Jugador",
         "trainer_id" => trainer ? trainer.id.to_i : 0,
-        "trainertype" => trainer ? trainer.trainertype.to_i : 0,
-        "gender" => trainer ? trainer.gender.to_i : 0,
+        "trainertype" => P2P::Game.trainer_type_id(trainer),
+        "gender" => P2P::Game.gender(trainer),
         "mod" => P2P::MOD_VERSION
       )
     end

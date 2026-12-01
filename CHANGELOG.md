@@ -4,6 +4,10 @@ Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado e
 
 ## [Sin publicar]
 
+### Añadido
+- **Pokémon Añil v4.1.1 (Essentials v21.1, mkxp-z 2.4.2) como segundo juego soportado**, sin cambiar el núcleo de red. `P2P::Game` (`src/p2p/game.rb`) detecta el juego en tiempo de ejecución: lee `Settings::GAME_VERSION` para el handshake y adapta `$player`/`trainer_type` (v21) frente a `$Trainer`/`trainertype` (v16). En Añil el menú Online se abre con **F7** (no hay recepcionista); en Z sigue abriéndose desde la recepcionista y F7 queda para `$DEBUG`. El menú usa un helper para `pbMessage`/`pbMessageFreeText`, que en v21 son métodos privados de `Object` y no de `Kernel`. Ver [`docs/analysis-pokemon-anil.md`](docs/analysis-pokemon-anil.md).
+- **Z y Añil no se pueden conectar entre sí**: el handshake rechaza la versión de juego distinta con el motivo correspondiente.
+
 ### Corregido
 - **Ctrl+V no pegaba el código del amigo.** La caja de texto del juego (`Kernel.pbMessageFreeText` → `Window_TextEntry_Keyboard`, `054 - TextEntry.rb:754-785`) solo lee `Input.gets`, que en mkxp-z 1.3.0 son eventos `SDL_TEXTINPUT`; Ctrl+V no genera ninguno. El único camino era el pre-relleno al abrir la caja, y solo si el portapapeles tenía **exactamente** el código. Ahora, mientras está abierta una caja de PokePeer, **Ctrl+V** y **Mayús+Insert** leen el portapapeles y ponen el código limpio. El resto de cajas del juego no cambian.
 - **El código dentro de un mensaje no se aceptaba.** Se busca el código aunque venga con el mensaje de WhatsApp/Discord alrededor, comillas, espacios duros, caracteres invisibles, `\r\n` o partido en dos líneas (`LinkCode.scan`). Vale tanto al pegar como al escribirlo.
@@ -16,7 +20,7 @@ Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado e
 - **Sala abierta sin salida:** con la sala esperando el código de vuelta, **Crear sala online** ahora pregunta: pegar el código de vuelta, crear una sala nueva, copiar otra vez tu código o cancelar.
 
 ### Pruebas
-- 169 tests en verde (eran 141): `test/test_pegar.rb` (caja que imita la del juego sin Ctrl+V, Win32API sin signo con `CF_UNICODETEXT`, mensajes con Unicode/espacios/saltos, propio código, tipo equivocado, `Input.text_input`), ciclo guardar → cargar con `Marshal` de la lista de la recepcionista, avisos en pantalla del loader y del menú, y la secuencia del log real: crear sala, unirse con el propio código desde el portapapeles, salir del menú y volver a elegir «Online».
+- 177 tests en verde (eran 169): `test/test_game.rb` cubre el perfil Z/Añil, `$player` con `trainer_type` simbólico y la identidad del handshake; `test_menu_api.rb` prueba también `pbMessageFreeText` definido en `Object` como en v21. `test/test_pegar.rb` (caja que imita la del juego sin Ctrl+V, Win32API sin signo con `CF_UNICODETEXT`, mensajes con Unicode/espacios/saltos, propio código, tipo equivocado, `Input.text_input`), ciclo guardar → cargar con `Marshal` de la lista de la recepcionista, avisos en pantalla del loader y del menú, y la secuencia del log real: crear sala, unirse con el propio código desde el portapapeles, salir del menú y volver a elegir «Online».
 
 ## [0.2.0-beta.3] - 2026-12-01
 

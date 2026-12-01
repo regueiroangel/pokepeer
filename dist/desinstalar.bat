@@ -1,10 +1,10 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 chcp 65001 >nul
-title PokePeer - Desinstalar de Pokemon Z v2.18
+title PokePeer - Desinstalar de Pokemon Z / Pokemon Anil
 
 echo ==========================================================
-echo   PokePeer - Desinstalador para Pokemon Z v2.18
+echo   PokePeer - Desinstalador para Pokemon Z v2.18 / Pokemon Anil v4.1.1
 echo ==========================================================
 echo.
 
@@ -85,7 +85,7 @@ exit /b 0
 echo ERROR: no se indico la carpeta del juego.
 goto :fail
 :invalid
-echo ERROR: esa carpeta no parece ser una instalacion de Pokemon Z v2.18.
+echo ERROR: esa carpeta no parece ser una instalacion de Pokemon Z o Pokemon Anil.
 echo Deben existir: Game.exe, mkxp.json y Data\Scripts.rxdata.
 echo Ruta indicada: %GAME%
 goto :fail

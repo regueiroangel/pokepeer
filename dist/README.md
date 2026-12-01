@@ -1,21 +1,21 @@
-# PokePeer - kit de instalacion para Pokemon Z v2.18
+# PokePeer - kit de instalacion para Pokemon Z v2.18 y Pokemon Anil v4.1.1
 
-PokePeer anade un menu Online a tu copia de **Pokemon Z v2.18**, al que se entra hablando con la recepcionista de cualquier Centro Pokemon. Dos jugadores pueden crear una sala y conectarse directamente entre si (peer a peer), sin servidor de juego y sin pagar nada.
+PokePeer anade un menu Online a tu copia de **Pokemon Z v2.18** o **Pokemon Anil v4.1.1**. En Z se entra hablando con la recepcionista de cualquier Centro Pokemon; en Anil se entra pulsando **F7** en el mapa. Dos jugadores pueden crear una sala y conectarse directamente entre si (peer a peer), sin servidor de juego y sin pagar nada. **Un jugador de Z y otro de Anil no pueden conectarse.**
 
 Este kit **no necesita Ruby** y **no repackea** `Data/Scripts.rxdata`. Solo copia una carpeta `P2P\` y anade una linea a `mkxp.json`.
 
 ## Requisitos
 
-- Una copia **legal** de **Pokemon Z v2.18** que ya arranque y funcione en tu PC.
+- Una copia **legal** de **Pokemon Z v2.18** o de **Pokemon Anil v4.1.1** que ya arranque y funcione en tu PC.
 - **Windows 10 u 11**.
-- Los dos jugadores deben tener la **misma version del juego (v2.18)** y la **misma instalacion** (mismo hash de datos). Si uno tiene datos distintos, la conexion se rechaza.
+- Los dos jugadores deben tener la **misma version del juego** (v2.18 o 4.1.1, segun cual) y la **misma instalacion** (mismo hash de datos). Si uno tiene datos distintos o juega al otro juego, la conexion se rechaza.
 - Por Internet: **codigo de sala** (nuevo, sin instalar nada) o **Tailscale** como alternativa. En LAN no hace falta nada mas.
 
 ## Instalar
 
 1. Descomprime este kit en cualquier carpeta (por ejemplo, en tu Escritorio). Veras `instalar.bat`, `desinstalar.bat`, este `README.md` y la carpeta `P2P\`.
 2. Haz **doble clic en `instalar.bat`**.
-3. Cuando lo pida, **arrastra la carpeta del juego** sobre la ventana y pulsa Enter. Tambien puedes escribir la ruta a mano (por ejemplo `C:\Juegos\Pokemon Z v2.18`) y pulsar Enter.
+3. Cuando lo pida, **arrastra la carpeta del juego** sobre la ventana y pulsa Enter. Tambien puedes escribir la ruta a mano (por ejemplo `C:\Juegos\Pokemon Z v2.18` o `C:\Juegos\Pokemon Anil`) y pulsar Enter.
 4. Espera a que aparezca **INSTALADO**. El instalador:
    - copia `P2P\*` junto a `Game.exe` (no borra nada tuyo),
    - guarda `mkxp.json.p2p.bak` como copia de seguridad (una sola vez),
@@ -26,17 +26,17 @@ Si te sale un aviso de SmartScreen o de tu antivirus, elige **Permitir / Ejecuta
 
 ## Abrir el menu Online
 
-Entra en cualquier **Centro Pokemon** y habla con la **recepcionista** de pelo castano rojizo (mostrador de la izquierda, junto a las flores; es la que ofrece "Recordar movimiento"). Entre sus opciones aparece **Online**: eligela y salen las opciones del menu (Crear sala online, Unirse online, Crear sala LAN, Unirse por IP:puerto, Salir). Al salir vuelves al Centro.
-
-- **Si no hay nadie en el Centro** (hay un tramo de la historia en el que desaparecen los NPC, tambien la recepcionista y el anciano del PC): lee el **Tablon de Misiones** (en la pared del fondo, a la izquierda de donde estaria la recepcionista). Despues del texto el juego pregunta si quieres abrir el menu Online. Si dices que no, ves los encargos como siempre. Funciona en todos los Centros menos uno (mapa 463).
+- **En Pokemon Z:** entra en cualquier **Centro Pokemon** y habla con la **recepcionista** de pelo castano rojizo (mostrador de la izquierda, junto a las flores; es la que ofrece "Recordar movimiento"). Entre sus opciones aparece **Online**: eligela y salen las opciones del menu (Crear sala online, Unirse online, Crear sala LAN, Unirse por IP:puerto, Salir). Al salir vuelves al Centro.
+  - **Si no hay nadie en el Centro** (hay un tramo de la historia en el que desaparecen los NPC, tambien la recepcionista y el anciano del PC): lee el **Tablon de Misiones** (en la pared del fondo, a la izquierda de donde estaria la recepcionista). Despues del texto el juego pregunta si quieres abrir el menu Online. Si dices que no, ves los encargos como siempre. Funciona en todos los Centros menos uno (mapa 463).
+  - **F7 ya no abre el menu en una partida normal.** Solo funciona con el juego en modo depuracion (`$DEBUG`), para pruebas; tambien Ctrl+O. **F8 es del turbo.**
+- **En Pokemon Anil:** no hay recepcionista. Carga la partida y pulsa **F7** en el mapa para abrir el menu Online. **F8 es del turbo.**
 - La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.2.0-beta.3`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
-- **F7 ya no abre el menu en una partida normal.** Solo funciona con el juego en modo depuracion (`$DEBUG`), para pruebas; tambien Ctrl+O. **F8 es del turbo.**
 
 ## Jugar por Internet con codigo (nuevo, sin instalar nada mas)
 
 Conexion directa entre los dos PCs, cifrada, sin abrir puertos, sin escribir IPs y sin ningun servidor nuestro. Los dos jugadores se pasan **un codigo de ida y uno de vuelta** por WhatsApp/Discord.
 
-1. Los dos: abrid `Game.exe`, cargad la partida, id a un **Centro Pokemon**, hablad con la recepcionista y elegid **Online**.
+1. Los dos: abrid `Game.exe`, cargad la partida y abrid el menu Online (en **Z**, desde la recepcionista de cualquier Centro Pokemon; en **Anil**, con **F7** en el mapa).
 2. **Anfitrion:** elige **Crear sala online**. Sale tu codigo (ya copiado al portapapeles), por ejemplo `K7QM-2DXA-9PRT-...`. Pegaselo a tu amigo por chat. El juego se queda pidiendo el **codigo de vuelta**: deja esa ventana abierta.
 3. **Invitado:** elige **Unirse online**. Copia el codigo del anfitrion en el chat (vale copiar el mensaje entero: el juego encuentra el codigo dentro) y, con la caja abierta, pulsa **Ctrl+V** (o Mayus+Insert) y Enter. Si lo copiaste antes de abrir la caja, aparece ya pegado. Sale **tu codigo de vuelta** (ya copiado): mandaselo al anfitrion.
 4. **Anfitrion:** copia el codigo de vuelta, vuelve al juego, pulsa **Ctrl+V** y Enter.
@@ -97,7 +97,7 @@ Si algo no conecta, revisa que el host tenga la sala creada y que ambos PCs siga
   - Si `P2P\p2p.log` no existe despues de abrir el juego, mkxp no ejecuto el preload. Usa la via alternativa de inyeccion en `Scripts.rxdata` que explica el README del repositorio (esa via si requiere Ruby).
 - **Se rechaza la conexion / dice version o hash distinto.**
   - `versiones distintas de PokePeer`: el mensaje dice la version del anfitrion y la del invitado. Instalad los dos el mismo kit.
-  - Los dos deben tener **Pokemon Z v2.18** y la **misma instalacion** (mismos datos). Copia la carpeta del juego completa en ambos PCs.
+  - Los dos deben tener el **mismo juego** (Z v2.18 o Anil v4.1.1) y la **misma instalacion** (mismos datos). Copia la carpeta del juego completa en ambos PCs.
 - **No conecta en LAN.**
   - Usa la IPv4 real (`ipconfig`), no `127.0.0.1` ni la IP de Tailscale.
   - Permite `Game.exe` en el Firewall de Windows en **redes privadas**.
@@ -138,6 +138,6 @@ El juego original se queda en tu PC. Este kit solo anade archivos junto a `Game.
 
 ## Aviso legal
 
-Proyecto de fans, sin animo de lucro y no oficial. Pokemon y sus nombres son propiedad de Nintendo, Game Freak y Creatures. Pokemon Z pertenece a Eric Lostie y sus colaboradores. No se redistribuyen assets ni codigo del juego. Usa solo tu propia copia legal del juego.
+Proyecto de fans, sin animo de lucro y no oficial. Pokemon y sus nombres son propiedad de Nintendo, Game Freak y Creatures. Pokemon Z pertenece a Eric Lostie y sus colaboradores; Pokemon Anil pertenece a sus propios autores. No se redistribuyen assets ni codigo del juego. Usa solo tu propia copia legal del juego.
 
 

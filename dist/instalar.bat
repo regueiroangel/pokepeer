@@ -1,10 +1,10 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 chcp 65001 >nul
-title PokePeer - Instalar en Pokemon Z v2.18
+title PokePeer - Instalar en Pokemon Z / Pokemon Anil
 
 echo ==========================================================
-echo   PokePeer - Instalador para Pokemon Z v2.18 (Windows)
+echo   PokePeer - Instalador para Pokemon Z v2.18 / Pokemon Anil v4.1.1 (Windows)
 echo   No necesita Ruby ni repackear Scripts.rxdata
 echo ==========================================================
 echo.
@@ -73,7 +73,8 @@ echo.
 echo Pasos siguientes:
 echo   1) Abre Game.exe desde la carpeta del juego.
 echo   2) Carga tu partida y quedate en el mapa.
-echo   3) Pulsa F7 para abrir el menu Online (F8 es el turbo).
+echo   3) Abre el menu Online: en Z, hablando con la recepcionista;
+echo      en Anil, pulsando F7 en el mapa (F8 es el turbo).
 echo   4) Por Internet: Crear sala online / Unirse online (codigos por chat).
 echo   5) En LAN o Tailscale: Crear sala LAN / Unirse por IP:puerto (45690).
 echo.
@@ -86,7 +87,7 @@ exit /b 0
 echo ERROR: no se indico la carpeta del juego.
 goto :fail
 :invalid
-echo ERROR: esa carpeta no parece ser una instalacion de Pokemon Z v2.18.
+echo ERROR: esa carpeta no parece ser una instalacion de Pokemon Z o Pokemon Anil.
 echo Deben existir: Game.exe, mkxp.json y Data\Scripts.rxdata.
 echo Ruta indicada: %GAME%
 goto :fail

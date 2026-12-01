@@ -5,18 +5,18 @@
 <h1 align="center">PokePeer</h1>
 
 <p align="center">
-  <b>Juega online con un amigo en <i>Pokémon Z</i> pasándoos solo dos códigos por chat.<br>Sin servidores, sin abrir puertos y sin escribir IPs.</b>
+  <b>Juega online con un amigo en <i>Pokémon Z</i> o <i>Pokémon Añil</i> pasándoos solo dos códigos por chat.<br>Sin servidores, sin abrir puertos y sin escribir IPs.</b>
 </p>
 
 <p align="center">
   <img alt="Estado: beta" src="https://img.shields.io/badge/estado-beta%20experimental-orange">
   <img alt="Plataforma: Windows" src="https://img.shields.io/badge/plataforma-Windows%2010%2F11-blue">
-  <img alt="Ruby 1.8.7" src="https://img.shields.io/badge/Ruby-1.8.7-red">
-  <img alt="Tests: 110" src="https://img.shields.io/badge/tests-110%20en%20verde-brightgreen">
+  <img alt="Ruby 1.8.7 / 3.x" src="https://img.shields.io/badge/Ruby-1.8.7%20%2F%203.x-red">
+  <img alt="Tests: 177" src="https://img.shields.io/badge/tests-177%20en%20verde-brightgreen">
 </p>
 
 > **Proyecto de fans, no oficial.** No incluye el juego: necesitas tu propia copia
-> de *Pokémon Z v2.18*. Lee el [aviso legal](#aviso-legal).
+> de *Pokémon Z v2.18* o *Pokémon Añil v4.1.1*. Lee el [aviso legal](#aviso-legal).
 >
 > **Beta:** el menú ya funciona en Windows y la conexión está probada en
 > simulación y con red real, pero **falta confirmarla entre dos PCs con Windows**,
@@ -25,24 +25,29 @@
 
 ## Qué es
 
-PokePeer es una capa online para el fan game **Pokémon Z v2.18** (RPG Maker XP,
-Pokémon Essentials v16, motor mkxp-z 1.3.0). Añade un menú dentro del juego con el
-que dos jugadores se conectan **directamente entre sus PCs** (peer a peer). La meta
-es que puedan **intercambiar Pokémon y luchar**, sin depender de ningún servidor
-de juego.
+PokePeer es una capa online para los fan games **Pokémon Z v2.18** (Essentials v16,
+mkxp-z 1.3.0) y **Pokémon Añil v4.1.1** (Essentials v21.1, mkxp-z 2.4.2). Añade un
+menú dentro del juego con el que dos jugadores se conectan **directamente entre sus
+PCs** (peer a peer). La meta es que puedan **intercambiar Pokémon y luchar**, sin
+depender de ningún servidor de juego.
+
+Los dos jugadores deben tener **el mismo juego**: una partida de Z no conecta con
+una de Añil (el handshake rechaza la versión distinta). Ver
+[`docs/analysis-pokemon-anil.md`](docs/analysis-pokemon-anil.md).
 
 Se instala con un kit de dos `.bat`: no hace falta Ruby, no se modifica
 `Scripts.rxdata` ni ningún asset del juego, y se puede desinstalar.
 
 ## Para jugadores
 
-Necesitas: Windows 10/11, tu copia de **Pokémon Z v2.18** funcionando y la **misma
-versión e instalación** que tu amigo (si los datos difieren, la conexión se rechaza).
+Necesitas: Windows 10/11, tu copia de **Pokémon Z v2.18** o **Pokémon Añil v4.1.1**
+funcionando y la **misma versión e instalación** que tu amigo (si los datos difieren,
+la conexión se rechaza).
 
 1. **Descarga el kit** (`.zip`) desde [Releases](../../releases) y descomprímelo en cualquier carpeta.
 2. **Instala:** doble clic en `instalar.bat` y arrastra la carpeta del juego sobre la ventana. Verás `INSTALADO`. (Hace una copia de seguridad de `mkxp.json`.)
-3. **Abre `Game.exe`**, carga tu partida y entra en cualquier **Centro Pokémon**.
-4. Habla con la **recepcionista** de pelo castaño rojizo (la del mostrador de la izquierda, junto a las flores; la que ofrece «Recordar movimiento»). Entre sus opciones aparece **Online**: elígela y se abre el menú **Online**. Si no hay nadie en el Centro (un tramo de la historia vacía los Centros), lee el **Tablón de Misiones**: después del texto pregunta si quieres abrir el menú Online.
+3. **Abre `Game.exe`** y carga tu partida.
+4. **En Pokémon Z:** entra en cualquier **Centro Pokémon** y habla con la **recepcionista** de pelo castaño rojizo (la del mostrador de la izquierda, junto a las flores; la que ofrece «Recordar movimiento»). Entre sus opciones aparece **Online**: elígela y se abre el menú **Online**. Si no hay nadie en el Centro (un tramo de la historia vacía los Centros), lee el **Tablón de Misiones**: después del texto pregunta si quieres abrir el menú Online. **En Pokémon Añil:** no hay recepcionista; pulsa **F7** en el mapa.
 5. **Anfitrión:** elige **Crear sala online**. Tu código se copia solo: pégaselo a tu amigo por WhatsApp, Discord, etc.
 6. **Invitado:** copia ese código y elige **Unirse online**; aparece ya pegado, pulsa Enter. Te sale **tu código de vuelta**: mándaselo al anfitrión, que lo pega y pulsa Enter.
 
@@ -98,17 +103,18 @@ Detalle técnico y pruebas: [`docs/enlace-directo.md`](docs/enlace-directo.md).
 - **Falta probar dos PCs en Windows reales.** El menú abre en Windows (confirmado), pero la conexión entre dos PCs distintos no se ha confirmado todavía.
 - **Reconexión limitada:** solo en el enlace por código y si al menos uno conserva su dirección; por LAN/IP un corte de más de 4,5 s cierra la sesión.
 - **Criptografía propia sin auditar,** y sin secreto hacia adelante. Más en [`SECURITY.md`](SECURITY.md).
-- Solo Windows y solo **Pokémon Z v2.18**. Android no está soportado.
+- Solo Windows, y solo **Pokémon Z v2.18** o **Pokémon Añil v4.1.1** (no conectan entre sí). Android no está soportado.
 
 ## Estado y hoja de ruta
 
-**Beta / experimental.** Las [releases](../../releases) están marcadas como prueba (prerelease). La última es **v0.2.0-beta.2**.
+**Beta / experimental.** Las [releases](../../releases) están marcadas como prueba (prerelease). La última es **v0.2.0-beta.3**; el soporte de Añil está en la rama `feat/pokemon-anil`, sin publicar.
 
 | Fase | Contenido | Estado |
 |---|---|---|
 | 1 | Sesión: handshake, latido, desconexión, menú Online, log | Hecha |
 | 1.5 | Kit sin Ruby (`instalar.bat`) y sala LAN / Tailscale | Hecha |
 | Enlace directo | Códigos + STUN + hole punching + cifrado | Implementado; falta confirmar entre dos PCs en Windows |
+| Pokémon Añil | Perfil v21.1 + menú con F7 (sin recepcionista) | Código y tests hechos; falta probar en Windows |
 | 2 | Intercambio de Pokémon | Pendiente |
 | 3 | Combate link (singles) | Pendiente |
 | 4 | Pulido: objetos, dobles, reconexión | Pendiente |
@@ -120,6 +126,7 @@ Plan completo en [`docs/roadmap.md`](docs/roadmap.md). Cambios por versión en [
 ```
 src/            # código del mod (fuente de verdad)
   p2p_preload.rb, p2p_loader.rb   # entrada por preloadScript y loader
+  p2p/game.rb       # perfil del juego: Z v2.18 / Añil v4.1.1, entrenador y tecla
   p2p/core.rb       # sockets TCP no bloqueantes y framing
   p2p/protocol.rb   # mensajes con lista blanca (sin Marshal)
   p2p/transport.rb  # interfaz de transporte
@@ -128,9 +135,9 @@ src/            # código del mod (fuente de verdad)
   p2p/crypto.rb     # ChaCha20-Poly1305 en Ruby puro
   p2p/runtime.rb    # crear sala / unirse / bucle / log
   p2p/menu.rb       # menú Online (RGSS)
-  p2p/npc.rb        # opción «Online» en la recepcionista de los Centros Pokémon
+  p2p/npc.rb        # opción «Online» en la recepcionista (solo Pokémon Z)
 dist/           # kit para jugadores (P2P/ es copia exacta de src/ + .bat)
-test/           # suite sin gems (119 tests)
+test/           # suite sin gems (177 tests)
 tools/          # utilidades (extraer/inyectar scripts, pruebas de red)
 docs/           # documentación técnica (ver docs/README.md)
 ```
@@ -148,7 +155,7 @@ instalador real) y `ruby tools/link_real_check.rb` (STUN y UDP reales).
 
 **Restricciones del runtime** (el código corre dentro de `Game.exe`):
 
-- Ruby **1.8.7** de 32 bits: sin `require_relative`, sin argumentos con nombre, sin gems.
+- Ruby **1.8.7** de 32 bits en Z y **3.x** en Añil: sin `require_relative`, sin argumentos con nombre, sin gems.
 - Sin hilos para la lógica del juego: nada bloquea; todo se bombea una vez por frame desde un gancho en `Graphics.update` (así la sesión sigue viva también en menús, diálogos y combates).
 - `Win32API` (MiniFFI en mkxp-z) devuelve enteros **sin signo**: hay que convertir los resultados de Winsock.
 - Si cambias `src/`, copia los `.rb` a `dist/P2P/`: un test comprueba que son idénticos byte a byte.
@@ -159,11 +166,11 @@ Más: [`CONTRIBUTING.md`](CONTRIBUTING.md), [`docs/architecture.md`](docs/archit
 
 PokePeer es un **proyecto de fans, sin ánimo de lucro y no oficial**. **No está afiliado
 ni respaldado por** Nintendo, Game Freak, Creatures Inc., The Pokémon Company ni por
-los autores de *Pokémon Z*.
+los autores de *Pokémon Z* ni de *Pokémon Añil*.
 
 - **Pokémon** y sus nombres, personajes y marcas pertenecen a sus propietarios.
-- **Pokémon Z** pertenece a sus autores (EricLostie y colaboradores; ver los créditos del juego).
-- Este repositorio **no contiene el juego, ni assets, ni scripts originales del juego**: solo código propio. **Necesitas tu propia copia legal** de Pokémon Z v2.18.
+- **Pokémon Z** pertenece a sus autores (EricLostie y colaboradores; ver los créditos del juego). **Pokémon Añil** pertenece a los suyos (ver los créditos del juego).
+- Este repositorio **no contiene el juego, ni assets, ni scripts originales del juego**: solo código propio. **Necesitas tu propia copia legal** de Pokémon Z v2.18 o de Pokémon Añil v4.1.1.
 - No se redistribuye el juego. Úsalo bajo tu responsabilidad y respeta las normas de sus autores.
 
 Más detalle en [`NOTICE.md`](NOTICE.md).

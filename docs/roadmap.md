@@ -1,6 +1,6 @@
 # Roadmap
 
-> Versión objetivo corregida el 30/11/2026: **Pokémon Z v2.18** (el repo decía v2.19 por error).
+> Versiones objetivo: **Pokémon Z v2.18** (Essentials v16) y, desde el 01/12/2026, **Pokémon Añil v4.1.1** (Essentials v21.1). Detalle en [`analysis-pokemon-anil.md`](analysis-pokemon-anil.md).
 
 ## Fase 0 — Base (hecha)
 
@@ -24,6 +24,15 @@
 - [x] Codec binario con lista blanca y sin `Marshal` (TRADE_*/BATTLE_* solo constantes).
 - [x] Suite `test/` sin gems: handshake, PING/PONG, caída < 5 s, rechazo por versión, core con winsock falso.
 - [ ] Repetir la prueba con dos instancias reales en Windows (ver `docs/interno/ESTADO.md`).
+
+## Fase 1.7 — Pokémon Añil v4.1.1 (código hecho; Windows pendiente)
+
+- [x] Analizar el juego (mkxp-z 2.4.2, Essentials v21.1, `$player`, F7 libre).
+- [x] Perfil de juego en tiempo de ejecución (`src/p2p/game.rb`): versión del handshake y entrenador v16/v21.
+- [x] Menú Online con F7 sin `$DEBUG` en Añil; recepcionista solo en Z.
+- [x] Compatibilidad de `pbMessage`/`pbMessageFreeText` (Kernel en v16, `Object` en v21).
+- [x] Kit y documentación actualizados; 177 tests en verde.
+- [ ] Probar el kit y dos instancias reales en Windows con Añil v4.1.1.
 
 **Fuera de Fase 1:** no se empieza la batalla ni el trade.
 

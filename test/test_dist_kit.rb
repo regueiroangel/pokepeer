@@ -6,6 +6,7 @@ class TestDistKit < TinyTest::Case
 
   # Los .rb del kit deben ser copias exactas de los fuentes del repo.
   MAPA = {
+    "P2P/game.rb"       => "src/p2p/game.rb",
     "P2P/core.rb"       => "src/p2p/core.rb",
     "P2P/crypto.rb"     => "src/p2p/crypto.rb",
     "P2P/link.rb"       => "src/p2p/link.rb",

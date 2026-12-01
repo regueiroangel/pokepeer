@@ -9,7 +9,7 @@ module P2P
   module Loader
     # Logica pura: no depende de clases RGSS, se puede cargar en preload.
     # npc.rb solo define P2P::Npc; el parche de Interpreter se aplica en install.
-    PURE_FILES = ["core.rb", "crypto.rb", "link.rb", "protocol.rb",
+    PURE_FILES = ["game.rb", "core.rb", "crypto.rb", "link.rb", "protocol.rb",
                   "transport.rb", "session.rb", "runtime.rb", "npc.rb"]
     # UI: menu.rb define MenuModel siempre y solo crea la escena si el juego
     # ya cargo las clases de ventana; por eso es seguro cargarlo en preload.
@@ -109,10 +109,12 @@ module P2P
       return nil
     end
 
-    # F7/Ctrl+O ya no es el acceso normal (ahora es la recepcionista del
-    # Centro Pokemon, npc.rb): solo funciona con $DEBUG activo, para pruebas.
+    # En Pokemon Z el acceso normal es la recepcionista (npc.rb) y F7/Ctrl+O
+    # solo funciona con $DEBUG activo, para pruebas. En Pokemon Anil no hay
+    # recepcionista: F7 abre el menu Online siempre (game.rb).
     # mkxp-z pone $DEBUG al lanzar el juego en modo prueba/depuracion.
     def self.debug_key_enabled?
+      return true if defined?(P2P::Game) && P2P::Game.menu_key_always?
       return !!(defined?($DEBUG) && $DEBUG)
     end
 
@@ -258,8 +260,10 @@ module P2P
           # la escena P2POnlineMenu.
           load File.join(dir, "menu.rb")
         end
-        if defined?(P2P::Npc)
+        if defined?(P2P::Npc) && (!defined?(P2P::Game) || P2P::Game.receptionist?)
           P2P::Npc.install
+        elsif defined?(P2P::Game) && P2P::Game.menu_key_always?
+          boot_log("sin recepcionista (#{P2P::Game.name}): menu Online solo con F7")
         else
           boot_log("P2P::Npc no cargado; sin acceso por la recepcionista")
         end
@@ -273,8 +277,9 @@ module P2P
               alias_method :p2p_update_without_online, :update
             end
 
-            # Abre el menu pedido por la recepcionista (o F7 con $DEBUG).
-            # La sesion se bombea desde Graphics.update (frame).
+            # Abre el menu pedido por la recepcionista (Z) o con F7
+            # (Anil siempre, Z solo con $DEBUG). La sesion se bombea desde
+            # Graphics.update (frame).
             define_method(:update) do
               p2p_update_without_online
               begin
@@ -290,7 +295,7 @@ module P2P
             end
           end
           boot_log("Scene_Map#update parcheado (menu Online desde la " +
-                   "recepcionista; F7/Ctrl+O solo con $DEBUG)")
+                   "recepcionista en Pokemon Z; F7/Ctrl+O en Pokemon Anil)")
         else
           boot_log("Scene_Map no disponible; update no parcheado")
         end
