@@ -36,6 +36,47 @@ Añadir **intercambios** y **batallas link** a Pokémon Z sin servidor central d
 - `src/p2p_preload.rb` es la entrada principal desde `mkxp.json`. Engancha `Graphics.update` y espera, sin hilos, a que existan `Scene_Map`, `Input` y las clases de ventana para instalar. No restaura `Graphics.update` porque el juego lo reenvuelve en `062 - Transitions.rb:11` y `229 - TurboNuevo.rb:40/54` (turbo).
 - Código de sala opcional: **no implementado** en Fase 1.
 
+### 2b. Base común de las funciones: Pokémon por la red y blobs
+
+La usan el intercambio (tipos 20-29) y el combate (30-39). Rangos: **intercambio 20-29, combate 30-39, base 40-49**.
+
+**Tipos de cada función** (`src/p2p/protocol.rb`): cada función registra los suyos en su propio archivo, sin tocar `protocol.rb`:
+
+```ruby
+P2P::Protocol.register(P2P::Protocol::TRADE_ACCEPT, "TRADE_ACCEPT", [["trade", :s], ["hash", :i]])
+P2P::Protocol.register(P2P::Protocol::TRADE_OFFER, "TRADE_OFFER")   # sin esquema = blob
+```
+
+- Solo se pueden registrar tipos de 10 a 39 que no sean de la sesión; volver a registrar uno lo sustituye.
+- `Protocol.pack_fields(schema, values)` / `unpack_fields(schema, bytes)`: el mismo formato `[2 bytes longitud][bytes]` de los mensajes, para meter varios campos dentro de un blob.
+
+**Sesión** (`src/p2p/session.rb`):
+
+| Método | Qué hace |
+|---|---|
+| `send_message(tipo, hash)` | Mensaje pequeño de un tipo registrado **con** esquema. `false` si no está conectada. |
+| `send_bulk(tipo, datos)` | Blob de un tipo registrado **sin** esquema, de 0 a 64 KiB (`BULK_MAX`), partido en trozos `BULK_DATA` (40) de 900 B (`BULK_CHUNK`; cada frame < 1.100 B, `Link::MAX_FRAME`). Devuelve el id o `false`. |
+| `take(tipos)` | Saca del buzón, en orden de llegada, lo de esos tipos (Array o Range): `[tipo, Hash]` o `[tipo, String]` (blob ya entero). Lo demás se queda para su función. |
+| `inbox_size`, `partial_bulks` | Para tests y el log. |
+
+Reglas: mensajes de funciones antes del saludo, trozos que no cuadran (empiezan a mitad, cambian de tamaño, superan lo anunciado o el tope, tipo no registrado), más de 4 blobs a medias (`BULK_OPEN_MAX`) o más de 256 mensajes sin recoger (`INBOX_MAX`) **cortan la sesión**. Si la sesión se cae o se cierra, lo que estaba a medias se descarta (nunca se entrega un blob incompleto); `BULK_ABORT` (41) descarta uno concreto. El enlace directo ya es fiable y ordenado, y reenvía lo pendiente tras una reconexión sin perder ni duplicar (`test/test_link_bulk.rb`).
+
+**Pokémon** (`src/p2p/pokemon_codec.rb`):
+
+| Método | Qué hace |
+|---|---|
+| `PokemonCodec.encode(pkmn)` | `PokeBattle_Pokemon` → `String` binario (`"PZK"` + versión + campos). |
+| `PokemonCodec.decode(blob)` | Blob → `PokeBattle_Pokemon` nuevo, validado contra los datos de este juego. |
+| `PokemonCodec.check(pkmn)` | `encode` + `decode` + comparación campo a campo; devuelve el blob o lanza. |
+| `PokemonCodec.snapshot(pkmn)` | Hash comparable de los campos de la lista blanca. |
+| `PokemonCodec.identity(pkmn)` | Identidad estable (`personalID`, `trainerID`, OT): no cambia al evolucionar ni al cambiar de mote. |
+
+- Todo fallo es `P2P::Error` con el campo y el motivo. **Sin `Marshal`**.
+- Lista blanca con id fijo por campo, tipo y rango (`FIELDS`): especie, forma (también las megas de Z), `formTime`, `personalID`, OT/ID/sexo del OT, idioma, experiencia, IVs, EVs (≤ 510), PS y estado, Pokérus, objeto (y los de combate `itemRecycle`/`itemInitial`/`belch`), carta (`PokemonMail`), fusión (un Pokémon dentro, un nivel), mote, felicidad, pasos de huevo, 0-4 movimientos con PP y Más PP, primeros movimientos, Poké Ball, marcas, datos de obtención, flags de habilidad/género/naturaleza/shiny, cintas, Repartir Exp., estadísticas de concurso, fechas y los campos de los Pokémon oscuros. Fuentes: `123 - PokeBattle_Pokemon.rb:6-56`, `124 - Pokemon_MultipleForms.rb:2-24`, `126 - Pokemon_ShadowPokemon.rb:351-357`, `203 - RepExp.rb:18`, `065 - PBMove.rb:65-89`, `120 - PItem_Mail.rb:2-13`.
+- No viajan: las estadísticas (`calcStats` las recalcula al decodificar, `123:851-881`) y `@chatter` (la grabación de voz de Chatot, `128 - Pokemon_Chatter.rb:2`; se avisa en el log). Cualquier otra variable de instancia hace que `encode` falle: mejor no mandar que mandar a medias.
+- `decode` crea el Pokémon con `allocate` (sin tirar dados ni leer archivos), comprueba que la especie, los movimientos y los objetos existen en **este** juego (constantes de `PBSpecies`/`PBMoves` como `getConstantName`, `178 - Compiler.rb:727`; objetos en `$ItemData`, `116 - PItem_Items.rb:19`), el nivel 1-100 por la tabla de experiencia, los PP por debajo de su máximo, los PS por debajo de los totales y que los textos son UTF-8 sin caracteres de control. Los textos salen en UTF-8 para que no choquen con los del juego en Ruby 3.
+- Clases falsas del juego para tests: `test/fake_game.rb` (`fake_full_pokemon` tiene todos los campos).
+
 ### 3. Juego — pendiente
 
 - `presence.rb`: mapa, posición, dirección, charset.
@@ -61,6 +102,8 @@ Añadir **intercambios** y **batallas link** a Pokémon Z sin servidor central d
 | 33 | BATTLE_CHOICE | C↔S | turno, battler, acción, índice, objetivo |
 | 34 | BATTLE_HASH | C↔S | turno, hash |
 | 35 | BATTLE_END | C↔S | resultado |
+| 40 | BULK_DATA | C↔S | id, tipo, total, posición, trozo (base común) |
+| 41 | BULK_ABORT | C↔S | id, motivo (base común) |
 | 90 | PING | C↔S | timestamp |
 | 91 | PONG | C↔S | timestamp |
 

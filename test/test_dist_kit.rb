@@ -15,6 +15,7 @@ class TestDistKit < TinyTest::Case
     "P2P/runtime.rb"    => "src/p2p/runtime.rb",
     "P2P/menu.rb"       => "src/p2p/menu.rb",
     "P2P/npc.rb"        => "src/p2p/npc.rb",
+    "P2P/pokemon_codec.rb" => "src/p2p/pokemon_codec.rb",
     "P2P/p2p_loader.rb" => "src/p2p_loader.rb",
     "P2P/p2p_preload.rb" => "src/p2p_preload.rb"
   }
