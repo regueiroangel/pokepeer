@@ -2,6 +2,26 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.4.0-beta.1] - 2026-12-01
+
+Primera beta con la **pantalla Online nueva**: el menú deja de ser una lista de texto y pasa a ser una pantalla propia, integrada con el estilo del juego.
+
+### Añadido
+- **Pantalla Online con fondo pixel animado** (`src/p2p/ui.rb`): noche sobre una ciudad con montañas y nubes en parallax, estrellas que parpadean, estrella fugaz y una torre de comunicaciones que emite ondas. El arte es propio y lo genera `tools/gen_ui_art.rb` (determinista); va en `P2P\gfx\` (15 PNG, ~12 KB).
+- **Tarjetas de opciones** (Combatir, Intercambiar, Salir) con icono, subtítulo y el **selector naranja del menú de pausa del juego**, que se desliza y respira; el icono elegido da un saltito y se balancea como en el menú de pausa. Salir usa el icono del propio juego. Colores, fuente, texto con sombra y sonidos son los del juego.
+- **Tarjeta Enlace:** tu entrenador y el de tu amigo frente a frente (su sprite sale de su tipo de entrenador, que ya viajaba en el saludo), puntos animados entre los dos según el estado, latencia con barras de cobertura y vía de conexión. Sin amigo conectado sale una silueta con «?».
+- **Cabecera** con el logo, la versión y una pastilla de estado con LED (sin conexión, sala abierta, conectando, conectado, reconectando, desconectado).
+- **Diálogos propios** sobre el fondo animado: el selector de conexión / sala abierta / nivel muestra la ayuda de cada opción, y el código de sala se enseña grande en dos líneas con la marca «Copiado». La caja para escribir/pegar códigos sigue siendo la del juego (Ctrl+V funciona igual).
+- Entrada y salida animadas, ratón del juego si está activo, y tildes correctas en pantalla.
+- **Respaldo:** si la pantalla nueva no se puede montar (falta `P2P\gfx`, error inesperado), se explica en `P2P\p2p.log` y el menú sale con las ventanas de siempre.
+
+### Corregido
+- **Volver atrás al elegir el nivel mandaba el reto a nivel 100:** cancelar devuelve la última opción, que era «Todos a nivel 100». Ahora la última es **No retar** y no se envía nada.
+
+### Pruebas
+- 321 tests en verde con Ruby 1.8.7 (eran 307): lógica de la pantalla (partir texto con tildes, código de sala, estado del enlace, latencia), una prueba de humo de toda la pantalla y la escena con clases gráficas falsas (entrada, cursor, diálogos, que no quede nada sin liberar), el arte de `P2P\gfx` comprobado byte a byte contra el generador y «No retar» en el probe del combate.
+- Probado en el juego real con dos copias conectadas por LAN (`tools/ingame_ui_shots.rb`, solo pruebas).
+
 ## [0.3.0-beta.4] - 2026-12-01
 
 Correcciones de la interfaz del combate online tras la primera partida con espejo del invitado.

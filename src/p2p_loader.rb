@@ -15,7 +15,9 @@ module P2P
                   "battle.rb", "battle_engine.rb"]
     # UI: menu.rb define MenuModel siempre y solo crea la escena si el juego
     # ya cargo las clases de ventana; por eso es seguro cargarlo en preload.
-    UI_FILES = ["menu.rb"]
+    # ui.rb (pantalla con fondo pixel, P2P/gfx) solo necesita Sprite/Bitmap,
+    # que mkxp-z ya tiene en el preload; va antes que menu.rb.
+    UI_FILES = ["ui.rb", "menu.rb"]
     # Conservar la constante publica anterior por compatibilidad.
     FILES = PURE_FILES + UI_FILES
 
@@ -255,6 +257,10 @@ module P2P
       @installed = true
       @deferred = false
       begin
+        if !defined?(P2P::UI::MenuView) && defined?(Sprite) && defined?(Bitmap)
+          # Por si en el preload aun no habia clases graficas.
+          load File.join(dir, "ui.rb")
+        end
         if game_ready? && !defined?(P2POnlineMenu)
           # Con las clases de ventana ya cargadas, el guard de menu.rb crea
           # la escena P2POnlineMenu.

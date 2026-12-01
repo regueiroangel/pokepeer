@@ -239,6 +239,14 @@ check(local.inbox_size == 0, "quedaron mensajes del combate en el buzon")
 class NoSessionRuntime; def session; nil; end; end
 model = P2P::MenuModel.new(NoSessionRuntime.new)
 check(model.choose(P2P::MenuModel::COMMANDS.index("Combatir")).include?("conectate"), "Combatir sin conexion: #{model.status}")
+# Volver atras al elegir el nivel no reta: cancelar devuelve la ultima opcion,
+# que es "No retar" (antes era "Todos a nivel 100" y mandaba el reto).
+model = P2P::MenuModel.new(runtime, :choose => proc { |mensaje, opciones|
+  opciones.equal?(P2P::MenuModel::LEVEL_OPTIONS) ? opciones.size - 1 : 0
+})
+status = model.choose(P2P::MenuModel::COMMANDS.index("Combatir"))
+check(status.include?("No se envio"), "cancelar el nivel no debe retar: #{status}")
+check(link.state != :challenging, "cancelar el nivel dejo un reto enviado")
 # La eleccion de niveles se hace por nombre (nunca por posicion).
 nivel_elegido = [P2P::MenuModel::LEVEL_OPTIONS.index("Todos a nivel 50")]
 model = P2P::MenuModel.new(runtime, :choose => proc { |mensaje, opciones|

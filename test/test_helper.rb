@@ -178,7 +178,7 @@ def p2p_ruby_exe
 end
 
 ["core.rb", "crypto.rb", "link.rb", "protocol.rb", "transport.rb", "session.rb",
- "runtime.rb", "menu.rb", "npc.rb", "pokemon_codec.rb",
+ "runtime.rb", "ui.rb", "menu.rb", "npc.rb", "pokemon_codec.rb",
  "trade.rb", "trade_ui.rb", "battle.rb", "battle_engine.rb"].each do |file|
   path = File.join($P2P_ROOT, "src/p2p", file)
   require path if File.exist?(path)
