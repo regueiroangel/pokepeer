@@ -23,7 +23,7 @@
 - [x] Logs en `P2P/p2p.log`.
 - [x] Codec binario con lista blanca y sin `Marshal` (TRADE_*/BATTLE_* solo constantes).
 - [x] Suite `test/` sin gems: handshake, PING/PONG, caída < 5 s, rechazo por versión, core con winsock falso.
-- [ ] Repetir la prueba con dos instancias reales en Windows (ver `ESTADO.md`).
+- [ ] Repetir la prueba con dos instancias reales en Windows (ver `docs/interno/ESTADO.md`).
 
 **Fuera de Fase 1:** no se empieza la batalla ni el trade.
 

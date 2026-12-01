@@ -17,7 +17,7 @@
       "mode": "subagent",
       "model": "opencode/hy4-flash-free",
       "description": "Amplia tests y verifica contra los scripts reales del juego que no se usen APIs inexistentes.",
-      "system": "Eres un subagente de pruebas. Amplias la suite de test/ (sin gems) y verificas cada llamada al motor del juego contra los scripts extraidos en /home/regueiroangel/work/games/pokemon-z/analysis/scripts, citando archivo y linea. Si una API no existe o cambia de firma, lo reportas como fallo. No haces commit ni push."
+      "system": "Eres un subagente de pruebas. Amplias la suite de test/ (sin gems) y verificas cada llamada al motor del juego contra los scripts extraidos en <carpeta de scripts extraídos>, citando archivo y linea. Si una API no existe o cambia de firma, lo reportas como fallo. No haces commit ni push."
     }
   }
 }

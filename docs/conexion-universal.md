@@ -2,7 +2,7 @@
 
 **Fecha:** 30-nov-2026
 **Objetivo:** que dos jugadores se conecten escribiendo un código corto, sin abrir puertos, sin instalar VPN y sin saber qué es una IP.
-**Para quién:** brief de trabajo para el agente que lo implemente (Claude) mañana.
+**Nota:** documento de diseño histórico; la decisión final fue no tener servidor (ver `enlace-directo.md`).
 
 ---
 
@@ -95,7 +95,7 @@ Después del emparejamiento, el servidor deja de mirar: reenvía los bytes tal c
 
 En orden de coste y control:
 
-1. **betahomelab con IP pública** (si el router no está en CGNAT): abrir un puerto TCP en el router y correr el relay en systemd. Coste 0, latencia mínima. Requiere el OK de Ángel para tocar el router.
+1. **Servidor casero con IP pública** (si el router no está en CGNAT): abrir un puerto TCP en el router y correr el relay en systemd. Coste 0, latencia mínima. Requiere el OK de Ángel para tocar el router.
 2. **VM gratuita Oracle Always Free** (ARM, 1 GB): relay + systemd. Coste 0, no expone la casa, pero hay que crear cuenta y mantener la máquina.
 3. **playit.gg** en el servidor de casa: gratis, agente propio, dirección pública `algo.playit.gg`. Plan C si no hay IP pública ni se quiere VM.
 

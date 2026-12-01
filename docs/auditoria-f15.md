@@ -4,15 +4,15 @@
 **Alcance:** `src/`, `dist/`, tests. No se ha tocado nada del juego (`Scripts.rxdata`, assets, DLL, PBS, partidas).
 
 Los números de línea de la columna «Dónde» son del código **original** (`git show e7b10a7:<archivo>`).
-Los scripts del juego se citan como `NNN - Nombre.rb:línea` (extraídos en `~/work/games/pokemon-z/analysis/scripts`).
+Los scripts del juego se citan como `NNN - Nombre.rb:línea` (extraídos en `<carpeta de scripts extraídos>`).
 mkxp-z se cita contra el tag **v1.3.0** de `github.com/mkxp-z/mkxp-z`.
 
 ## Herramientas reales usadas (no simulaciones)
 
 | Herramienta | Para qué |
 |---|---|
-| **Ruby 1.8.7-p358** (paquete Debian `ruby1.8_1.8.7.358-7.1+deb7u3`, extraído en el scratchpad) | Ejecutar fuentes y tests con el intérprete de la versión del juego |
-| Ruby 3.3.14 portable (el de `ESTADO.md`) | Suite principal |
+| **Ruby 1.8.7-p358** (paquete Debian `ruby1.8_1.8.7.358-7.1+deb7u3`, extraído en una carpeta temporal) | Ejecutar fuentes y tests con el intérprete de la versión del juego |
+| Ruby 3.3 portable | Suite principal |
 | **PowerShell 7.4.6** para Linux | Ejecutar el bloque PowerShell real de los `.bat` |
 | Código fuente de mkxp-z v1.3.0 (`binding/binding-mri.cpp`, `src/graphics.cpp`, `src/config.mm`) | Comprobar el comportamiento del motor |
 

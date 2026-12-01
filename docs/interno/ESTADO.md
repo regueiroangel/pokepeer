@@ -13,7 +13,7 @@
 - **Bug encontrado y corregido en el instalador**: el bloque PowerShell buscaba la marca `P2PPSBEGIN` con `IndexOf` y la encontraba dentro de su propio comando, así que no insertaba nada en `mkxp.json`. Con eso, F7 no hacía nada y no se creaba `P2P/p2p.log`.
 - Añadidos F7/Ctrl+O, refresco del menú y ajustes de sesión.
 - **Sigue sin verificar en Windows**: que el preload se ejecute y que el menú abra. Primer dato a mirar: si existe `P2P/p2p.log` tras arrancar.
-- Diseño de conexión sin IP en `docs/conexion-universal.md`; encargo para Claude Code en `docs/brief-claude.md`.
+- Diseño de conexión sin IP en `docs/conexion-universal.md`; encargo para Claude Code en `docs/interno/brief-claude.md`.
 
 ---
 
@@ -179,9 +179,7 @@ Si algo falla, el primer sitio a mirar es `P2P\p2p.log`.
 - Linux. El juego **no se puede ejecutar aquí**: necesita Windows + mkxp-z 1.3.0 (Ruby 1.8.7 + `ws2_32`).
 - Ruby portable usado para los tests (sin instalar nada):
 
-      export LD_LIBRARY_PATH=$HOME/work/tools/ruby/usr/lib/x86_64-linux-gnu
-      export RUBYLIB=$HOME/work/tools/ruby/usr/lib/ruby/3.3.0:$HOME/work/tools/ruby/usr/lib/x86_64-linux-gnu/ruby/3.3.0
-      $HOME/work/tools/ruby/usr/bin/ruby3.3 test/run_all.rb
+      ruby test/run_all.rb
 
 - Los fuentes están escritos para **Ruby 1.8.7**: sin `require_relative`, sin keyword args, sin gems, sin hilos y sin `json`/`Marshal` en el protocolo. En tests se sustituye `Win32API` por un winsock falso, por lo que **core.rb se ejecuta de verdad** (framing, socket, select, send/recv) aunque no exista Windows.
 
@@ -284,7 +282,7 @@ En concreto queda demostrado:
 ## Comprobación de APIs reales de Pokémon Z v2.18
 
 Verificado contra los 255 scripts extraídos en
-`/home/regueiroangel/work/games/pokemon-z/analysis/scripts` (mismos números de línea que `docs/analysis-pokemon-z.md`). Ninguna llamada de Fase 1 usa una API inexistente:
+`<carpeta de scripts extraídos>` (mismos números de línea que `docs/analysis-pokemon-z.md`). Ninguna llamada de Fase 1 usa una API inexistente:
 
 | API tocada | Evidencia real en el juego | Uso en PokePeer |
 |---|---|---|
