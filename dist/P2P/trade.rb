@@ -162,9 +162,12 @@ module P2P
         write(entry)
       end
 
+      # Si el juego se cerro entre borrar el diario viejo y renombrar el
+      # nuevo (write), solo queda el .tmp, que ya estaba completo: vale.
       def find(trade)
         return nil unless trade.to_s =~ TRADE_ID
         file = path(trade)
+        file += ".tmp" if !File.exist?(file) && File.exist?(file + ".tmp")
         return nil unless File.exist?(file)
         read(file)
       end
@@ -172,7 +175,11 @@ module P2P
       # Diarios pendientes legibles (los rotos se registran y se ignoran).
       def pending
         return [] unless File.directory?(@dir)
-        Dir[File.join(@dir, "pendiente-*.txt")].sort.map { |file| read(file) }.compact
+        files = Dir[File.join(@dir, "pendiente-*.txt")]
+        Dir[File.join(@dir, "pendiente-*.txt.tmp")].each do |tmp|
+          files << tmp unless File.exist?(tmp.sub(/\.tmp\z/, ""))
+        end
+        files.sort.map { |file| read(file) }.compact
       end
 
       # Cierra el diario: fuera el pendiente y una linea en el historial.
@@ -213,6 +220,7 @@ module P2P
         ensure_dir
         file = path(trade)
         File.delete(file) if File.exist?(file)
+        File.delete(file + ".tmp") if File.exist?(file + ".tmp")
         line = "#{Time.now.strftime('%Y-%m-%d %H:%M:%S')} #{trade} #{state} #{note.to_s.gsub(/\s+/, '_')}"
         File.open(history_path, "ab") { |out| out.write(line + "\n") }
         trim_history

@@ -539,6 +539,28 @@ class TestTrade < TinyTest::Case
     assert_equal(T::S_UNKNOWN, j.state_of("1111111111111111-2222222222222222"))
   end
 
+  # Cierre del juego entre File.delete y File.rename: solo queda el .tmp.
+  def test_diario_sobrevive_a_un_cierre_a_mitad_de_escribir
+    j = T::Journal.new(@dirs[0])
+    trade = "0123456789abcdef-fedcba9876543210"
+    entry = { "version" => 1, "trade" => trade, "role" => "host", "state" => T::S_DECIDED,
+              "peer_id" => 5, "peer_name" => "Luis", "me_id" => 6, "me_name" => "Ana",
+              "save_slot" => 0, "slot" => 0, "given_id" => "a", "given" => "x",
+              "received_id" => "b", "received" => "y", "time" => 1 }
+    j.write(entry)
+    File.rename(j.path(trade), j.path(trade) + ".tmp")
+    assert_equal(T::S_DECIDED, j.find(trade)["state"])
+    assert_equal([trade], j.pending.map { |e| e["trade"] })
+    j.update(trade, T::S_SAVED)
+    assert_equal(T::S_SAVED, j.find(trade)["state"])
+    assert_equal(1, j.pending.size, "no debe contar dos veces el mismo")
+    File.open(j.path(trade) + ".tmp", "wb") { |f| f.write("basura") }
+    assert_equal(T::S_SAVED, j.find(trade)["state"], "manda el definitivo")
+    j.finish(trade, "ok")
+    assert_equal([], j.pending)
+    assert(!File.exist?(j.path(trade) + ".tmp"))
+  end
+
   def test_describe_para_la_pantalla_de_revision
     pkmn = fake_full_pokemon
     text = T.describe(pkmn)
