@@ -222,13 +222,21 @@ class TestMenuApi < TinyTest::Case
     assert_equal(false, @runtime.calls.include?(:leave))
   end
 
-  def test_loader_usa_f7_y_fuentes_no_usan_apis_inexistentes
+  # F7 queda solo para depuracion: el acceso normal es la recepcionista del
+  # Centro Pokemon (npc.rb). El parche de Scene_Map#update solo mira la tecla
+  # con $DEBUG y nunca usa F8 (turbo).
+  def test_loader_f7_solo_con_debug_y_fuentes_no_usan_apis_inexistentes
     menu = File.read(File.join($P2P_ROOT, "src/p2p/menu.rb"))
     loader = File.read(File.join($P2P_ROOT, "src/p2p_loader.rb"))
     assert(menu.include?("Window_CommandPokemon.new"))
     assert_equal(nil, menu[/Window_Command\.new|Window_Base/])
     assert(menu.include?("Kernel.pbMessageFreeText"))
     assert(loader.include?("Input::F7"))
+    assert(loader.include?("$DEBUG"))
+    assert(loader.include?("P2P::Loader.debug_key_enabled? && P2P::Loader.menu_triggered?"),
+           "F7 debe depender de $DEBUG")
+    assert(loader.include?("P2P::Npc.install"), "el loader no instala la recepcionista")
+    assert(loader.include?('"npc.rb"'), "el loader no carga npc.rb")
     assert_equal(nil, loader[/Input::F8/])
     assert(Kernel.respond_to?(:pbMessageFreeText))
     arity = Kernel.method(:pbMessageFreeText).arity

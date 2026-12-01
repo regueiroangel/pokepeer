@@ -31,7 +31,7 @@ Añadir **intercambios** y **batallas link** a Pokémon Z sin servidor central d
 - `HELLO` -> `WELCOME`/`REJECT` con motivo claro; validación también en `WELCOME`.
 - Heartbeat cada 1 s (`PING`/`PONG`); desconexión a los 4 s, sin hilos.
 - `src/p2p/transport.rb` abstrae la conexión (`send_frame`, `poll`, `closed?`) y proporciona un transporte falso para tests.
-- `src/p2p/runtime.rb` + `src/p2p/menu.rb` + `src/p2p_loader.rb`: crear sala / unirse / salir, F7 en el mapa (F8 es del turbo) y log en `P2P/p2p.log`.
+- `src/p2p/runtime.rb` + `src/p2p/menu.rb` + `src/p2p_loader.rb`: crear sala / unirse / salir y log en `P2P/p2p.log`. El menú se abre desde la recepcionista de los Centros Pokémon (`src/p2p/npc.rb`, engancha `Interpreter#command_101`); F7/Ctrl+O solo con `$DEBUG` (F8 es del turbo).
 - `src/p2p_preload.rb` es la entrada principal desde `mkxp.json`. Engancha `Graphics.update` y espera, sin hilos, a que existan `Scene_Map`, `Input` y las clases de ventana para instalar. No restaura `Graphics.update` porque el juego lo reenvuelve en `062 - Transitions.rb:11` y `229 - TurboNuevo.rb:40/54` (turbo).
 - Código de sala opcional: **no implementado** en Fase 1.
 

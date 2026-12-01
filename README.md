@@ -41,8 +41,8 @@ versión e instalación** que tu amigo (si los datos difieren, la conexión se r
 
 1. **Descarga el kit** (`.zip`) desde [Releases](../../releases) y descomprímelo en cualquier carpeta.
 2. **Instala:** doble clic en `instalar.bat` y arrastra la carpeta del juego sobre la ventana. Verás `INSTALADO`. (Hace una copia de seguridad de `mkxp.json`.)
-3. **Abre `Game.exe`**, carga tu partida y quédate en el mapa (sin diálogos abiertos).
-4. Pulsa **F7** (o Ctrl+O) para abrir el menú **Online**.
+3. **Abre `Game.exe`**, carga tu partida y entra en cualquier **Centro Pokémon**.
+4. Habla con la **recepcionista** de pelo castaño rojizo (la del mostrador de la izquierda, junto a las flores; la que ofrece «Recordar movimiento»). Entre sus opciones aparece **Online**: elígela y se abre el menú **Online**.
 5. **Anfitrión:** elige **Crear sala online**. Tu código se copia solo: pégaselo a tu amigo por WhatsApp, Discord, etc.
 6. **Invitado:** copia ese código y elige **Unirse online**; aparece ya pegado, pulsa Enter. Te sale **tu código de vuelta**: mándaselo al anfitrión, que lo pega y pulsa Enter.
 
@@ -102,7 +102,7 @@ Detalle técnico y pruebas: [`docs/enlace-directo.md`](docs/enlace-directo.md).
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 1 | Sesión: handshake, latido, desconexión, menú F7, log | Hecha |
+| 1 | Sesión: handshake, latido, desconexión, menú Online, log | Hecha |
 | 1.5 | Kit sin Ruby (`instalar.bat`) y sala LAN / Tailscale | Hecha |
 | Enlace directo | Códigos + STUN + hole punching + cifrado | Implementado; falta confirmar entre dos PCs en Windows |
 | 2 | Intercambio de Pokémon | Pendiente |
@@ -124,8 +124,9 @@ src/            # código del mod (fuente de verdad)
   p2p/crypto.rb     # ChaCha20-Poly1305 en Ruby puro
   p2p/runtime.rb    # crear sala / unirse / bucle / log
   p2p/menu.rb       # menú Online (RGSS)
+  p2p/npc.rb        # opción «Online» en la recepcionista de los Centros Pokémon
 dist/           # kit para jugadores (P2P/ es copia exacta de src/ + .bat)
-test/           # suite sin gems (110 tests)
+test/           # suite sin gems (119 tests)
 tools/          # utilidades (extraer/inyectar scripts, pruebas de red)
 docs/           # documentación técnica (ver docs/README.md)
 ```

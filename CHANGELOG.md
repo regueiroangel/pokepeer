@@ -2,6 +2,17 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar]
+
+### Cambiado
+- **El menú Online se abre hablando con la recepcionista de los Centros Pokémon** (sprite `campesinaw`, la de «Recordar movimiento / Niveles de los líderes / Exportar equipo», en los 23 Centros de v2.18). Entre sus opciones aparece **Online**, que abre el menú de siempre; al salir se vuelve al Centro. Sus otras opciones funcionan igual.
+- La opción se añade en memoria enganchando `Interpreter#command_101`: no se modifica ningún mapa, `Scripts.rxdata` ni asset. El menú se abre en el siguiente frame del mapa, con el evento ya terminado y las mismas guardas que antes.
+- **F7 / Ctrl+O ya no abren el menú en una partida normal**; solo con `$DEBUG` (modo prueba), para depurar.
+- `P2P\p2p.log` registra el enganche, cuándo se ofrece y se elige «Online» y si el menú se abre o se descarta (y por qué).
+
+### Pruebas
+- 119 tests en verde (nuevo `test_npc.rb`; `test_preload.rb` cubre el recorrido completo NPC → menú y F7 solo con `$DEBUG`).
+
 ## [0.2.0-beta.2] - 2026-12-01
 
 Corrige la primera prueba en Windows de beta.1.

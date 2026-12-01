@@ -117,8 +117,9 @@ module P2P
   end
 end
 
-# Escena minima: tres comandos y una ventana de estado. Se abre con F7 desde
-# Scene_Map#update (parche en p2p_loader.rb). F8 está ocupado por el turbo.
+# Escena minima: cinco comandos y una ventana de estado. Se abre hablando con
+# la recepcionista del Centro Pokemon y eligiendo "Online" (npc.rb); el loader
+# la crea en Scene_Map#update. F7 solo con $DEBUG. F8 está ocupado por el turbo.
 # APIs verificadas en Pokemon Z v2.18:
 #   Window_CommandPokemon  -> 051 - SpriteWindow.rb:3232
 #   Window_UnformattedTextPokemon -> 051 - SpriteWindow.rb:3435

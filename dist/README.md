@@ -1,6 +1,6 @@
 # PokePeer - kit de instalacion para Pokemon Z v2.18
 
-PokePeer anade un menu Online a tu copia de **Pokemon Z v2.18**. Dos jugadores pueden crear una sala y conectarse directamente entre si (peer a peer), sin servidor de juego y sin pagar nada.
+PokePeer anade un menu Online a tu copia de **Pokemon Z v2.18**, al que se entra hablando con la recepcionista de cualquier Centro Pokemon. Dos jugadores pueden crear una sala y conectarse directamente entre si (peer a peer), sin servidor de juego y sin pagar nada.
 
 Este kit **no necesita Ruby** y **no repackea** `Data/Scripts.rxdata`. Solo copia una carpeta `P2P\` y anade una linea a `mkxp.json`.
 
@@ -24,11 +24,18 @@ Este kit **no necesita Ruby** y **no repackea** `Data/Scripts.rxdata`. Solo copi
 
 Si te sale un aviso de SmartScreen o de tu antivirus, elige **Permitir / Ejecutar de todos modos** solo si descargaste el kit de una fuente de confianza.
 
+## Abrir el menu Online
+
+Entra en cualquier **Centro Pokemon** y habla con la **recepcionista** de pelo castano rojizo (mostrador de la izquierda, junto a las flores; es la que ofrece "Recordar movimiento"). Entre sus opciones aparece **Online**: eligela y salen las opciones del menu (Crear sala online, Unirse online, Crear sala LAN, Unirse por IP:puerto, Salir). Al salir vuelves al Centro.
+
+- La recepcionista no esta en el tramo de la historia en el que desaparecen los NPC; en ese tramo no se puede abrir el menu.
+- **F7 ya no abre el menu en una partida normal.** Solo funciona con el juego en modo depuracion (`$DEBUG`), para pruebas; tambien Ctrl+O. **F8 es del turbo.**
+
 ## Jugar por Internet con codigo (nuevo, sin instalar nada mas)
 
 Conexion directa entre los dos PCs, cifrada, sin abrir puertos, sin escribir IPs y sin ningun servidor nuestro. Los dos jugadores se pasan **un codigo de ida y uno de vuelta** por WhatsApp/Discord.
 
-1. Los dos: abrid `Game.exe`, cargad la partida, quedaos **en el mapa** (sin dialogos abiertos) y pulsad **F7**. **F8 es del turbo**.
+1. Los dos: abrid `Game.exe`, cargad la partida, id a un **Centro Pokemon**, hablad con la recepcionista y elegid **Online**.
 2. **Anfitrion:** elige **Crear sala online**. Sale tu codigo (ya copiado al portapapeles), por ejemplo `K7QM-2DXA-9PRT-...`. Pegaselo a tu amigo por chat. El juego se queda pidiendo el **codigo de vuelta**: deja esa ventana abierta.
 3. **Invitado:** copia el codigo del anfitrion y elige **Unirse online**. El codigo aparece ya pegado: pulsa Enter. Sale **tu codigo de vuelta** (ya copiado): mandaselo al anfitrion.
 4. **Anfitrion:** copia el codigo de vuelta, vuelve al juego y pulsa Enter (aparece ya pegado).
@@ -44,12 +51,12 @@ Si Windows pregunta si permites a `Game.exe` comunicarse en redes, pulsa **Permi
 
 ## Jugar por IP (LAN o Tailscale)
 
-1. Abre `Game.exe`, carga tu partida, quedate en el mapa y pulsa **F7**.
+1. Abre `Game.exe`, carga tu partida, habla con la recepcionista de un Centro Pokemon y elige **Online**.
 2. En el PC que hace de servidor elige **Crear sala LAN**. Escucha en el puerto **45690**.
 3. En el otro PC elige **Unirse por IP:puerto** y escribe la direccion con ese puerto, por ejemplo `192.168.1.10:45690`.
 4. Cuando conecten, el menu muestra `estado: connected` y el nombre del otro entrenador. Todo queda registrado en `P2P\p2p.log`.
 
-Para salir limpiamente, pulsa F7 y elige **Salir** en ambos juegos.
+Para salir limpiamente, vuelve a hablar con la recepcionista, elige **Online** y despues **Salir** en ambos juegos.
 
 ## Jugar en LAN (misma red)
 
@@ -73,8 +80,8 @@ Si algo no conecta, revisa que el host tenga la sala creada y que ambos PCs siga
 
 ## Problemas frecuentes
 
-- **F7 no abre el menu.**
-  - Abre `P2P\p2p.log` dentro de la carpeta del juego: ahi estan los errores.
+- **La recepcionista no muestra la opcion Online.**
+  - Abre `P2P\p2p.log` dentro de la carpeta del juego: debe aparecer `Interpreter#command_101 parcheado` y, al hablar con ella, `recepcionista: opcion Online ofrecida`. Si eliges Online y no se abre, la linea `menu Online descartado` dice por que.
   - Comprueba que `mkxp.json` contiene la linea `"preloadScript": ["P2P/p2p_preload.rb"]` (o que esa entrada esta dentro de la clave `preloadScript`).
   - Comprueba que `P2P\p2p_preload.rb` y los demas `.rb` estan junto a `Game.exe`.
   - Si `P2P\p2p.log` no existe despues de abrir el juego, mkxp no ejecuto el preload. Usa la via alternativa de inyeccion en `Scripts.rxdata` que explica el README del repositorio (esa via si requiere Ruby).
@@ -105,7 +112,8 @@ Puedes ejecutar ambos `.bat` las veces que quieras: no duplican la entrada ni so
 ## Que incluye el kit
 
 - `instalar.bat` y `desinstalar.bat`.
-- `P2P\core.rb`, `P2P\protocol.rb`, `P2P\transport.rb`, `P2P\session.rb`, `P2P\runtime.rb`, `P2P\menu.rb`, `P2P\p2p_loader.rb` y `P2P\p2p_preload.rb`: solo codigo Ruby de PokePeer.
+- `P2P\core.rb`, `P2P\crypto.rb`, `P2P\link.rb`, `P2P\protocol.rb`, `P2P\transport.rb`, `P2P\session.rb`, `P2P\runtime.rb`, `P2P\menu.rb`, `P2P\npc.rb`, `P2P\p2p_loader.rb` y `P2P\p2p_preload.rb`: solo codigo Ruby de PokePeer.
+- La opcion Online de la recepcionista se anade en memoria mientras juegas: no se modifica ningun mapa ni `Scripts.rxdata`.
 - No se toca el `preload.rb` propio del juego: sigue como estaba.
 
 ## Lo que NO incluye el kit
