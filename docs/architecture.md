@@ -80,7 +80,7 @@ Reglas: mensajes de funciones antes del saludo, trozos que no cuadran (empiezan 
 ### 3. Juego — pendiente
 
 - `presence.rb`: mapa, posición, dirección, charset.
-- `trade.rb`: oferta, confirmación, aplicación, guardado.
+- `trade.rb` + `trade_ui.rb`: oferta, confirmación en dos fases, aplicación, guardado (hecho, ver `docs/intercambio.md`).
 - `battle.rb`: creación de batalla, semilla, elecciones, hash de estado.
 
 ## Protocolo (propuesta)
@@ -92,10 +92,11 @@ Reglas: mensajes de funciones antes del saludo, trozos que no cuadran (empiezan 
 | 3 | REJECT | S→C | motivo |
 | 10 | POS | C↔S | map_id, x, y, dir, charset |
 | 11 | CHAT | C↔S | texto |
-| 20 | TRADE_OFFER | C↔S | Pokémon serializado + resumen |
-| 21 | TRADE_ACCEPT | C↔S | ok |
-| 22 | TRADE_CANCEL | C↔S | motivo |
-| 23 | TRADE_COMMIT | C↔S | ok |
+| 20 | TRADE_OFFER | C↔S | blob: nonce + Pokémon codificado |
+| 21 | TRADE_ACCEPT | C↔S | trade, hash de las dos ofertas |
+| 22 | TRADE_CANCEL | C↔S | nonce, motivo |
+| 23 | TRADE_COMMIT | C↔S | trade, paso (1 preparado, 2 adelante, 3 hecho) |
+| 24 | TRADE_RECOVER | C↔S | trade, estado, pregunta/respuesta |
 | 30 | BATTLE_CHALLENGE | C↔S | reglas, party, trainer |
 | 31 | BATTLE_ACCEPT | C↔S | party, trainer |
 | 32 | BATTLE_SEED | S→C | semilla |
@@ -111,21 +112,7 @@ El payload de los tipos implementados usa un codec binario con lista blanca (`sr
 
 ## Intercambios
 
-Flujo:
-
-1. Ambos jugadores abren el menú de trade.
-2. Cada uno elige un Pokémon.
-3. Se envía `Marshal.dump(pokemon)` + metadatos.
-4. Cada cliente muestra el Pokémon recibido y pide confirmación.
-5. Confirmación bidireccional.
-6. Se aplica `pbStartTrade`.
-7. Se guarda la partida.
-
-Puntos a corregir en el código original:
-
-- `pbStartTrade` llama a `setForeignID`, que inventa un ID aleatorio. Hay que fijar el ID/OT reales del jugador remoto.
-- `pbStartTrade` pasa `trainerGender` como `trainertype` al constructor. Para online conviene pasar un `trainertype` válido.
-- Evitar duplicación: confirmación en dos fases y log de trade.
+Hecho en la Fase 2: **`docs/intercambio.md`** (flujo, reglas, protocolo 20-24, confirmación en dos fases con el anfitrión como coordinador, diario en `P2P\intercambios` y reconciliación al reconectar). No se usa `Marshal` ni `pbStartTrade`: el Pokémon viaja con `PokemonCodec` y conserva su OT/ID reales; la animación es `PokemonTradeScene` del juego.
 
 ## Batallas link (MVP)
 
@@ -174,7 +161,7 @@ Costes:
 
 ## Seguridad
 
-- `Marshal.load` de datos remotos es peligroso: el protocolo de sesión ya usa un serializador con lista blanca y nunca llama a `Marshal.load`. El trade (Fase 2) deberá hacer lo mismo.
+- `Marshal.load` de datos remotos es peligroso: el protocolo de sesión ya usa un serializador con lista blanca y nunca llama a `Marshal.load`. El intercambio (Fase 2) tampoco: usa `PokemonCodec` con lista blanca.
 - Validar species, nivel, movimientos, habilidad, objeto, IVs/EVs.
 - El host puede validar la party del invitado, pero no hay anti-cheat fuerte en P2P.
 - Código de sesión para evitar conexiones accidentales.

@@ -36,14 +36,20 @@
 - [x] Pruebas de preload con clases falsas, regresión del turbo y APIs reales con archivo:línea.
 - [ ] Ejecutar el kit y jugar dos instancias reales en Windows.
 
-## Fase 2 — Intercambios
+## Fase 2 — Intercambios (código hecho; falta la prueba entre dos PCs)
 
-- [ ] Menú de trade y selección de Pokémon.
-- [ ] Serialización y validación.
-- [ ] Confirmación en dos fases.
-- [ ] `pbStartTrade` con ID/OT correctos.
-- [ ] Guardado y backup.
-- [ ] Prueba con dos instancias.
+Detalle en `docs/intercambio.md`.
+
+- [x] Base común con el combate: `PokemonCodec` (lista blanca, sin `Marshal`) y blobs por trozos en la sesión (`send_bulk`/`take`, tipos 40-41).
+- [x] «Intercambiar» en el menú Online y selección con la pantalla del equipo del juego.
+- [x] Serialización y validación (especie, movimientos, objetos, nivel, PP, PS, EVs, textos) contra los datos del juego.
+- [x] Confirmación en dos fases (el anfitrión decide tras el PREPARADO del invitado), diario en `P2P\intercambios` y reconciliación automática al reconectar.
+- [x] Animación `PokemonTradeScene` sin `pbStartTrade`: OT/ID reales, `obtainMode` 2, Pokédex y evolución por intercambio.
+- [x] Guardado con copia previa en `P2P\copias`.
+- [x] Tests: códec, trozos (también sobre el enlace con pérdida y desorden), máquina de estados, cancelaciones y caídas en cada fase, flujo completo y APIs reales.
+- [ ] Prueba con dos instancias en el mismo PC (ver `docs/intercambio.md`, «Pruebas»).
+- [ ] Prueba entre dos PCs por Internet.
+- [ ] Huevos y Pokémon oscuros (ahora se rechazan).
 
 ## Fase 3 — Batalla link MVP
 
