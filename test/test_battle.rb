@@ -1124,6 +1124,24 @@ class TestSceneMirror < TinyTest::Case
     assert_equal(1, target, "la respuesta del objetivo se traduce de vuelta")
   end
 
+  def test_el_invitado_saca_su_pokemon_de_espaldas_y_el_del_anfitrion_de_frente
+    scene = RecordingScene.new
+    proxy = P2P::SceneMirror::Proxy.new(scene, true)
+    # El motor ve al invitado como "rival" (indice 1) y le manda
+    # pbTrainerSendOut; al anfitrion (indice 0) le manda pbSendOut. En la
+    # pantalla del invitado tiene que ser al reves.
+    proxy.pbTrainerSendOut(1, "poke-del-invitado")
+    proxy.pbSendOut(0, "poke-del-anfitrion")
+    propio = scene.calls[0]
+    assert_equal(:pbSendOut, propio[0], "abajo debe dibujarse con sprite de espaldas")
+    assert_equal(0, propio[1], "el invitado se ve en el sprite de abajo")
+    assert_equal("poke-del-invitado", propio[2])
+    rival = scene.calls[1]
+    assert_equal(:pbTrainerSendOut, rival[0], "arriba debe dibujarse con sprite de frente")
+    assert_equal(1, rival[1], "el anfitrion se ve en el sprite de arriba")
+    assert_equal("poke-del-anfitrion", rival[2])
+  end
+
   def test_el_proxy_envuelve_los_combatientes_que_viajan_como_objeto
     battle, _ = batalla_espejada
     scene = RecordingScene.new
@@ -1131,6 +1149,10 @@ class TestSceneMirror < TinyTest::Case
     proxy.pbDamageAnimation(battle.battlers[1], 0)
     proxy.pbChangePokemon(battle.battlers[1], "poke")
     proxy.pbAnimation(1, battle.battlers[1], battle.battlers[0], 1)
+    # 081:867/882 y 083:1610 llaman a pbHPChanged con el combatiente real; sin
+    # envolverlo la barra del rival se anima en la caja del invitado.
+    proxy.pbHPChanged(battle.battlers[0], 10)
+    proxy.pbFainted(battle.battlers[0])
     dano = scene.calls[0]
     assert_equal(0, dano[1].index, "el sprite se busca por el indice de pantalla")
     assert(dano[1].battler.equal?(battle.battlers[1]), "los datos son del combatiente real")
@@ -1139,6 +1161,18 @@ class TestSceneMirror < TinyTest::Case
     anim = scene.calls[2]
     assert_equal(0, anim[2].index, "animacion: el que ataca se ve abajo")
     assert_equal(1, anim[3].index, "animacion: el objetivo se ve arriba")
+    hp = scene.calls[3]
+    assert_equal(1, hp[1].index, "la barra del anfitrion se anima arriba, no en la caja propia")
+    assert(hp[1].battler.equal?(battle.battlers[0]))
+    desmayo = scene.calls[4]
+    assert_equal(1, desmayo[1].index, "el sprite que se cae es el del anfitrion")
+    assert(desmayo[1].battler.equal?(battle.battlers[0]))
+    # Red de seguridad: un metodo nuevo que reciba un combatiente tambien se
+    # espeja aunque no este todavia en la tabla explicita.
+    proxy.pbShowDamageNumber(battle.battlers[0], 10)
+    generico = scene.calls[5]
+    assert_equal(1, generico[1].index)
+    assert(generico[1].battler.equal?(battle.battlers[0]))
   end
 
   def test_el_proxy_de_pantalla_invierte_para_pbstartbattle
@@ -1164,6 +1198,13 @@ class TestSceneMirror < TinyTest::Case
     assert(!proxy.mirror?)
     proxy.pbStartBattle("combate")
     assert_equal("combate", scene.calls.last[1], "sin espejo la escena recibe el combate real")
+    # El anfitrion no invierte los metodos de envio: suyo abajo, rival arriba.
+    proxy.pbSendOut(0, "propio")
+    proxy.pbTrainerSendOut(1, "rival")
+    assert_equal(:pbSendOut, scene.calls[-2][0])
+    assert_equal(0, scene.calls[-2][1])
+    assert_equal(:pbTrainerSendOut, scene.calls[-1][0])
+    assert_equal(1, scene.calls[-1][1])
   end
 
   def test_el_envoltorio_de_battler_delega_todo
@@ -1216,6 +1257,30 @@ class TestSceneMirror < TinyTest::Case
     assert_equal(1, battle.p2p_local, "el invitado sigue siendo el indice 1")
     assert_equal(1, battle.p2p_local?(1) ? 1 : 0)
     assert_equal(0, battle.p2p_local?(0) ? 1 : 0)
+  end
+end
+
+class TestBattleBackdrop < TinyTest::Case
+  def test_el_nombre_valido_no_se_cambia
+    existe = proc { |n| n == "Pueblo" }
+    assert_equal("Pueblo", P2P::BattleGame.backdrop_for("Pueblo", 0, existe))
+  end
+
+  def test_field_sin_archivo_cae_a_un_fondo_del_juego_segun_el_entorno
+    existe = proc { |n| ["Pradera", "Cueva", "Agua"].include?(n) }
+    assert_equal("Pradera", P2P::BattleGame.backdrop_for("Field", 1, existe),
+                 "hierba: primer fondo valido de la lista del entorno")
+    assert_equal("Cueva", P2P::BattleGame.backdrop_for("Cave", 6, existe))
+    assert_equal("Agua", P2P::BattleGame.backdrop_for("Water", 3, existe))
+    assert_equal("Pradera", P2P::BattleGame.backdrop_for("IndoorA", 0, existe),
+                 "interior sin fondo propio: cualquiera de la lista general")
+    interiors = proc { |n| ["Interior", "Pradera"].include?(n) }
+    assert_equal("Interior", P2P::BattleGame.backdrop_for("IndoorA", 0, interiors),
+                 "un interior prefiere Interior antes que un prado")
+  end
+
+  def test_sin_ningun_fondo_devuelve_nil
+    assert_nil(P2P::BattleGame.backdrop_for("Field", 1, proc { |_n| false }))
   end
 end
 

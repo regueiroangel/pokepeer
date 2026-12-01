@@ -21,6 +21,7 @@ Un combate link usa los Battlebacks del juego como un combate NPC, también tras
 
 - `BattleGame.run` calcula el entorno de ESTE mapa con `pbGetEnvironment` (`099 - PField_Field.rb:786`, lo mismo que hace `pbPrepareBattle`) y lo guarda en la escena (`scene.p2p_environment`).
 - El `pbBackdrop` de la escena (`088 - PokeBattle_Scene.rb:1621`) lee `@battle.environment`; el parche le pone el entorno local solo mientras dibuja el fondo y lo devuelve después.
+- Si el mapa no tiene metadato `BattleBack` o el entorno da un nombre sin PNG (`Field`, `IndoorA`, `Cave`…), el parche elige un fondo que sí existe en `Graphics/Battlebacks` según el entorno (`P2P::BattleGame.backdrop_for`: Pradera, Interior, Cueva, Agua…). Pone ese nombre en `$PokemonGlobal.nextBattleBack` solo mientras dibuja y lo restaura al terminar; así el plane del fondo tiene bitmap aunque el nombre original no tuviera archivo.
 
 La **simulación** sigue con `PBEnvironment::None` en los dos juegos: Camuflaje y Poder Oculto dependen del entorno (`084:2646`) y los dos PCs pueden estar en mapas distintos. El fondo es cosa de cada pantalla, como la música.
 
@@ -36,7 +37,8 @@ Los dos juegos simulan **exactamente la misma batalla**: el anfitrión de la ses
 
 **El invitado ve el combate desde su lado (Fase 4):** abajo va él y su equipo, arriba el anfitrión, con sus textos en su sitio. Se hace solo en la escena, sin tocar la simulación ni el hash (`P2P::SceneMirror`, en `battle_engine.rb`):
 
-- El `@scene` del invitado va dentro de un `Proxy` que traduce los índices de combatiente que el motor manda (0↔1 y 2↔3: `pbCommandMenu`, `pbFightMenu`, `pbSendOut`, `pbRecall`, `pbDamageAnimation`…), envuelve los combatientes que viajan como objetos y le da a `pbStartBattle` una `View` del combate en vez del combate real.
+- El `@scene` del invitado va dentro de un `Proxy` que traduce los índices de combatiente que el motor manda (0↔1 y 2↔3: `pbCommandMenu`, `pbFightMenu`, `pbSendOut`, `pbRecall`, `pbDamageAnimation`…), envuelve los combatientes que viajan como objetos —incluidos `pbHPChanged` y `pbFainted` (`081:867/882/895`, `083:1610`), que si no animaban la barra y el desmayo del lado contrario en la caja propia— y le da a `pbStartBattle` una `View` del combate en vez del combate real.
+- Además intercambia `pbSendOut` ↔ `pbTrainerSendOut` (`088:2150/2195`): el motor llama a `pbTrainerSendOut` para el índice 1 y a `pbSendOut` para el 0, pero en pantalla el invitado está abajo. Sin este cambio el invitado veía su Pokémon de frente y el del anfitrión de espaldas. Con él, abajo se usa siempre el envío del jugador (sprite de espaldas) y arriba el del rival (sprite de frente).
 - La `View` presenta el combate de abajo hacia arriba: `battlers`, `party1`/`party2`, `party1order`, `player`/`opponent` y las llamadas al combate con índice (`pbCanMegaEvolve?`, `pbSwitch`, `pbParty`…). Lo que solo depende de la paridad (`pbIsOpposing?`, `pbIsDoubleBattler?`) se delega tal cual: 0↔1 y 2↔3 conservan la paridad y responde lo mismo que en la pantalla del anfitrión.
 - Los textos se dicen desde la pantalla: `pbThis` (`081:584`) instalado con alias por `P2P::BattlerPerspective` dice «rival» del anfitrión y nombra pelado al propio invitado. `pbThis` solo compone mensajes; no decide nada.
 - La pantalla de equipo del invitado muestra su equipo con su orden (`party2order` a través de la `View`), así que ya no hace falta el apaño del `party1order` de la Fase 3.

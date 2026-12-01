@@ -759,6 +759,16 @@ module P2P
     class Proxy
       # Metodos cuyo argumento en estas posiciones es un indice de
       # combatiente (085/088: pbCommandMenu(i), pbSendOut(index, pkmn)...).
+      # 088:2150/2195: pbTrainerSendOut dibuja el sprite de FRENTE (el del
+      # rival, arriba) y pbSendOut el de ESPALDAS (el propio, abajo). El motor
+      # elige uno por la paridad canonica; al espejar, el lado propio del
+      # invitado es el indice 1, asi que hay que cambiar tambien el METODO,
+      # no solo el indice, o sale al reves.
+      SEND_METHOD = {
+        :pbTrainerSendOut => :pbSendOut,
+        :pbSendOut => :pbTrainerSendOut
+      } unless const_defined?(:SEND_METHOD)
+
       INDEX_ARGS = {
         :pbCommandMenu => [0],
         :pbFightMenu => [0],
@@ -776,6 +786,13 @@ module P2P
       BATTLER_ARGS = {
         :pbDamageAnimation => [0],
         :pbChangePokemon => [0],
+        :pbChangeSpecies => [0],
+        # 081:867/882 y 083:1610/084:2427-2428 pasan el combatiente REAL a
+        # pbHPChanged. Sin traducirlo, el invitado anima la barra del rival en
+        # su propia caja (y el numero de dano sale sobre el sprite equivocado).
+        :pbHPChanged => [0],
+        # 081:895: same con la animacion de debilitarse (088:2893).
+        :pbFainted => [0],
         :pbAnimation => [1, 2],
         :pbCommonAnimation => [1, 2],
         :pbEXPBar => [1],
@@ -815,7 +832,7 @@ module P2P
       def method_missing(method, *args, &block)
         indexes = INDEX_ARGS[method]
         battlers = BATTLER_ARGS[method]
-        if @mirror && (indexes || battlers)
+        if @mirror
           args = args.dup
           (indexes || []).each do |position|
             args[position] = SceneMirror.map_index(args[position]) if args[position]
@@ -826,6 +843,18 @@ module P2P
               args[position] = Battler.new(value, SceneMirror.map_index(value.index))
             end
           end
+          # Red de seguridad: cualquier llamada nueva que pase un combatiente
+          # como objeto (no incluida en la tabla) tambien se espeja. Un
+          # Pokemon NO responde a :index, asi que no se toca.
+          args.each_with_index do |value, position|
+            next if value.nil? || value.is_a?(Battler)
+            next unless value.respond_to?(:index) && value.respond_to?(:pokemon)
+            screen = SceneMirror.map_index(value.index)
+            args[position] = Battler.new(value, screen) unless screen == value.index
+          end
+          # Y el lado propio debe salir de espaldas aunque canonicalmente
+          # sea el indice 1: se intercambia el metodo de envio.
+          method = SEND_METHOD[method] || method
         end
         @scene.send(method, *args, &block)
       end
@@ -879,6 +908,50 @@ module P2P
       end
     end
 
+    # Muchos mapas de este juego no tienen "BattleBack" en los metadatos y sus
+    # nombres de entorno (Field, IndoorA, Cave…) no son archivos de
+    # Graphics/Battlebacks: ahi pbBackdrop crea el plane sin bitmap y no se ve
+    # ningun fondo. Estos son nombres que SI estan en el juego, por entorno
+    # (PBEnvironment de 074 - PBEnvironment.rb). `backdrop_for` es logica pura:
+    # `existe` es un proc que decide si un nombre tiene fondo dibujable.
+    BACKDROP_FALLBACKS = {
+      1  => ["Pradera", "Pradera3", "Bosque", "Flores1"],   # Grass
+      2  => ["Pradera", "Pradera3", "Bosque", "Pantano"],   # TallGrass
+      3  => ["Agua", "Sub", "Playa2"],                      # MovingWater
+      4  => ["Agua", "Sub", "Playa"],                       # StillWater
+      5  => ["Sub", "Agua", "Madriguera"],                  # Underwater
+      6  => ["Cueva", "CuevaAzul", "CuevaRoja", "CuevaAmarilla"], # Cave
+      7  => ["Monte", "MonteRojo", "Madriguera"],           # Rock
+      8  => ["Desierto", "Playa", "Pradera"],               # Sand
+      9  => ["Bosque", "BosqueLila", "Pradera"],            # Forest
+      10 => ["Snow", "Helado", "Pradera"],                  # Snow
+      11 => ["MonteRojo", "Monte", "Vanitas"],              # Volcano
+      12 => ["Mansion", "Mente", "InteriorOscuro"],         # Graveyard
+      13 => ["Cielo", "Atardecer", "Pradera"],              # Sky
+      14 => ["Prisma1", "Mente", "Interior"]                # Space
+    } unless const_defined?(:BACKDROP_FALLBACKS)
+    BACKDROP_ANY = ["Pradera", "Interior", "Pueblo", "Bosque", "Cueva", "Monte"] +
+                   ["Agua", "Nocturno", "Atardecer"] unless const_defined?(:BACKDROP_ANY)
+
+    # Devuelve el nombre que se puede dibujar: el que viene de la escena si
+    # existe, o el primero de la lista de ese entorno que existe. No toca la
+    # simulacion: solo cambia el fondo de esta pantalla.
+    def self.backdrop_for(name, environment, existe)
+      return name if name && name.to_s != "" && existe.call(name.to_s)
+      # "IndoorA" y None son interiores: antes que un prado, un interior.
+      entorno = (environment || 0).to_i
+      if entorno == 0 || name.to_s =~ /Indoor/
+        candidatos = ["Interior", "InteriorMarron", "InteriorOscuro"] +
+                     (BACKDROP_FALLBACKS[0] || []) + BACKDROP_ANY
+      else
+        candidatos = BACKDROP_FALLBACKS[entorno] || BACKDROP_ANY
+      end
+      candidatos.each do |candidato|
+        return candidato if existe.call(candidato)
+      end
+      nil
+    end
+
     def self.installed?
       !!@installed
     end
@@ -924,6 +997,48 @@ module P2P
           attr_accessor :p2p_environment
         end
       end
+      unless klass.method_defined?(:p2p_resolve_backdrop)
+        klass.class_eval do
+          # pbResolveBitmap resuelve .png/.gif dentro de los archivos del
+          # juego (051 - SpriteWindow.rb:1397).
+          def p2p_resolve_backdrop(name)
+            return false if name.nil? || name.to_s == ""
+            begin
+              return true if pbResolveBitmap("Graphics/Battlebacks/battlebg" + name.to_s)
+            rescue Exception
+            end
+            return false
+          end
+
+          # El nombre que pbBackdrop (088:1620) va a usar con el entorno que
+          # acabamos de poner. Solo sirve para saber si el archivo existe.
+          def p2p_current_backdrop_name
+            environ = (@battle && @battle.respond_to?(:environment)) ? @battle.environment : nil
+            name = "Field"
+            begin
+              if environ == PBEnvironment::Cave
+                name = "Cave"
+              elsif environ == PBEnvironment::MovingWater || environ == PBEnvironment::StillWater
+                name = "Water"
+              elsif environ == PBEnvironment::Underwater
+                name = "Underwater"
+              elsif environ == PBEnvironment::Rock
+                name = "Mountain"
+              elsif !$game_map || !pbGetMetadata($game_map.map_id, MetadataOutdoor)
+                name = "IndoorA"
+              end
+              if $game_map && defined?(MetadataBattleBack)
+                back = pbGetMetadata($game_map.map_id, MetadataBattleBack)
+                name = back if back && back != ""
+              end
+            rescue Exception
+            end
+            name = $PokemonGlobal.nextBattleBack if $PokemonGlobal &&
+               $PokemonGlobal.nextBattleBack && $PokemonGlobal.nextBattleBack != ""
+            name
+          end
+        end
+      end
       unless klass.method_defined?(:p2p_pbBackdrop_original)
         if klass.method_defined?(:pbBackdrop)
           klass.class_eval do
@@ -931,14 +1046,42 @@ module P2P
             def pbBackdrop
               local = @p2p_environment
               saved = nil
-              if local && @battle && @battle.respond_to?(:environment)
-                saved = @battle.environment
-                @battle.environment = local
-              end
+              saved_next = nil
+              changed_next = false
               begin
+                if local && @battle && @battle.respond_to?(:environment)
+                  saved = @battle.environment
+                  @battle.environment = local
+                end
+                # Si el mapa no tiene BattleBack y el entorno da un nombre
+                # generico (Field/IndoorA/Cave...), el juego crea el plane
+                # sin bitmap. Se cambia SOLO el fondo por un nombre que si
+                # exista en Graphics/Battlebacks, y se devuelve al salir.
+                if defined?($PokemonGlobal) && $PokemonGlobal &&
+                   $PokemonGlobal.respond_to?(:nextBattleBack)
+                  begin
+                    actual = p2p_current_backdrop_name
+                    if !p2p_resolve_backdrop(actual)
+                      elegido = P2P::BattleGame.backdrop_for(actual, local,
+                         proc { |n| p2p_resolve_backdrop(n) })
+                      if elegido
+                        saved_next = $PokemonGlobal.nextBattleBack
+                        $PokemonGlobal.nextBattleBack = elegido
+                        changed_next = true
+                      end
+                    end
+                  rescue Exception
+                  end
+                end
                 return p2p_pbBackdrop_original
               ensure
-                @battle.environment = saved if saved && @battle.respond_to?(:environment=)
+                if saved && @battle && @battle.respond_to?(:environment=)
+                  @battle.environment = saved
+                end
+                if changed_next && $PokemonGlobal &&
+                   $PokemonGlobal.respond_to?(:nextBattleBack=)
+                  $PokemonGlobal.nextBattleBack = saved_next
+                end
               end
             end
           end
@@ -1080,6 +1223,8 @@ module P2P
       if scene.respond_to?(:p2p_environment=)
         scene.p2p_environment = environment if environment
       end
+      log("escena #{mirror ? 'espejada (invitado abajo)' : 'canonica (anfitrion abajo)'}; " +
+          "entorno local para el fondo #{environment.inspect}")
       battle = ::P2PLinkBattle.new(scene, host_party, guest_party, host_trainer, guest_trainer)
       battle.p2p_setup(link, :seed => setup[:seed], :local_index => setup[:local_index],
                        :names => { 0 => host_trainer.name, 1 => guest_trainer.name },

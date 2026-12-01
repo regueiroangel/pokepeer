@@ -2,6 +2,18 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.3.0-beta.4] - 2026-12-01
+
+Correcciones de la interfaz del combate online tras la primera partida con espejo del invitado.
+
+### Corregido
+- **Sprites del invitado al revés:** al espejar la escena solo se cambiaban los índices (0↔1), pero `pbTrainerSendOut` dibuja siempre el sprite de **frente** (rival, arriba) y `pbSendOut` el de **espaldas** (propio, abajo) (`088:2150/2195`). El invitado veía al anfitrión de espaldas y su Pokémon de frente. Ahora el `Proxy` intercambia también el método de envío: el combatiente del invitado se dibuja abajo con `pbSendOut` y el del anfitrión arriba con `pbTrainerSendOut`. La simulación sigue igual.
+- **Barras de vida y números de daño en su sitio:** el invitado veía animarse su propia barra cuando atacaba el anfitrión. El motor pasa el combatiente real a `pbHPChanged` (`081:867/882`, `083:1610`, `084:2427-2428`) y a `pbFainted` (`081:895`), y esas dos llamadas no estaban en la tabla de traducción del `Proxy` del espejo. Ahora llegan envueltas con el índice de pantalla, igual que `pbDamageAnimation` o `pbChangePokemon`: la barra, el número de daño y la animación de debilitarse se dibujan sobre el sprite correcto.
+- **Fondo de batalla en mapas sin `BattleBack`:** muchos mapas no tienen metadato de fondo y su entorno da nombres genéricos (`Field`, `IndoorA`, `Cave`…) para los que no hay PNG en `Graphics/Battlebacks`. El parche de `pbBackdrop` elige ahora un fondo real del juego según el entorno (Pradera, Interior, Cueva, Agua…), solo para esa pantalla; la simulación sigue con `PBEnvironment::None` en los dos jugadores.
+
+### Pruebas
+- 306 tests en verde. Nuevas comprobaciones de que `pbHPChanged`/`pbFainted` llegan espejados a la escena y de la selección de fondo por entorno.
+
 ## [0.3.0-beta.3] - 2026-12-01
 
 Correcciones de la primera partida real de combate link (beta 0.3.0-beta.2). Detalle en [`docs/combate.md`](docs/combate.md).
