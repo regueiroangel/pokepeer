@@ -3,27 +3,33 @@
 # cuando el juego ya cargo Window_Command / Scene_Map.
 module P2P
   class MenuModel
-    COMMANDS = ["Crear sala", "Unirse por IP:puerto", "Salir"] unless const_defined?(:COMMANDS)
+    COMMANDS = ["Crear sala online", "Unirse online", "Crear sala LAN",
+                "Unirse por IP:puerto", "Salir"] unless const_defined?(:COMMANDS)
 
     attr_reader :status
 
+    # opts:
+    #   :prompt    proc { |mensaje, texto_inicial| texto }  (entrada de texto)
+    #   :show      proc { |mensaje| }  (dialogo que el jugador debe leer)
+    #   :clipboard objeto con read / write (P2P::Clipboard en el juego)
+    #   :on_message proc { |estado| }  (notificacion, opcional)
     def initialize(runtime, opts = {})
       @runtime = runtime
       @prompt = opts[:prompt] || proc { "" }
+      @show = opts[:show] || proc { |message| }
+      @clipboard = opts[:clipboard]
       @on_message = opts[:on_message] || proc { |message| }
       @status = ""
     end
 
     def choose(index)
       case index.to_i
-      when 0
-        if @runtime.host
-          @status = @runtime.status
-        else
-          @status = @runtime.last_error.to_s
-        end
-      when 1
-        address = @prompt.call.to_s.strip
+      when 0 then online_host
+      when 1 then online_join
+      when 2
+        @status = @runtime.host ? @runtime.status : @runtime.last_error.to_s
+      when 3
+        address = @prompt.call("IP:puerto (ej. 192.168.1.10:45690)", "").to_s.strip
         if address.empty?
           @status = "direccion vacia"
         elsif @runtime.join(address)
@@ -31,7 +37,7 @@ module P2P
         else
           @status = @runtime.last_error.to_s
         end
-      when 2
+      when 4
         @runtime.leave
         @status = "saliendo..."
         @on_message.call(@status)
@@ -41,6 +47,72 @@ module P2P
       end
       @on_message.call(@status)
       @status
+    end
+
+    private
+
+    # Anfitrion: crea la sala, ensena y copia el codigo y pide el de vuelta.
+    # Si ya hay una sala esperando, solo pide el codigo de vuelta.
+    def online_host
+      if !(@runtime.respond_to?(:link_waiting_code?) && @runtime.link_waiting_code?)
+        code = @runtime.link_host
+        unless code
+          @status = @runtime.last_error.to_s
+          return
+        end
+        copied = clipboard_write(code)
+        @show.call("Tu codigo de sala" + (copied ? " (ya esta copiado)" : "") +
+                   ":\n#{code}\nMandaselo a tu amigo por chat. " +
+                   "Despues pega aqui el codigo que te devuelva.")
+      end
+      code = @runtime.link ? @runtime.link.code : ""
+      text = @prompt.call("Codigo de vuelta de tu amigo",
+                          clipboard_code(P2P::LinkCode::GUEST)).to_s.strip
+      if text.empty?
+        @status = "Sala abierta. Tu codigo:\n#{code}\n" +
+                  "Con el codigo de vuelta, elige otra vez Crear sala online."
+      elsif @runtime.link_accept(text)
+        @status = @runtime.status
+      else
+        @status = @runtime.last_error.to_s
+      end
+    end
+
+    # Invitado: pega el codigo del anfitrion y recibe el codigo de vuelta.
+    def online_join
+      text = @prompt.call("Codigo de sala de tu amigo",
+                          clipboard_code(P2P::LinkCode::HOST)).to_s.strip
+      if text.empty?
+        @status = "codigo vacio"
+        return
+      end
+      code = @runtime.link_join(text)
+      unless code
+        @status = @runtime.last_error.to_s
+        return
+      end
+      copied = clipboard_write(code)
+      @show.call("Tu codigo de vuelta" + (copied ? " (ya esta copiado)" : "") +
+                 ":\n#{code}\nMandaselo a tu amigo. En cuanto lo pegue, " +
+                 "el juego se conecta solo.")
+      @status = @runtime.status
+    end
+
+    def clipboard_write(text)
+      return false unless @clipboard
+      !!@clipboard.write(text)
+    rescue Exception
+      false
+    end
+
+    # Texto del portapapeles si es un codigo del tipo esperado.
+    def clipboard_code(kind)
+      return "" unless @clipboard
+      text = @clipboard.read.to_s.strip
+      info = P2P::LinkCode.decode(text)
+      (info && info[:kind] == kind) ? text : ""
+    rescue Exception
+      ""
     end
   end
 end
@@ -63,13 +135,19 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       @previous = previous
       @previous = $scene if @previous.nil? && defined?($scene)
       @runtime = P2P::Runtime.instance
-      prompt = proc do
+      prompt = proc do |message, prefill|
         # Firma real: pbMessageFreeText(message,currenttext,passwordbox,maxlength,width=240)
-        Kernel.pbMessageFreeText("IP:puerto (ej. 192.168.1.10:45690)", "", false, 64)
+        Kernel.pbMessageFreeText(message.to_s, prefill.to_s, false, 48,
+                                 Graphics.width - 64)
       end
-      @model = P2P::MenuModel.new(@runtime, :prompt => prompt)
-      @command = Window_CommandPokemon.new(P2P::MenuModel::COMMANDS, 200)
-      @command.x = Graphics.width - 200
+      # 053 - Messages.rb:996 Kernel.pbMessage(message, ...)
+      show = proc do |message|
+        Kernel.pbMessage(message) if Kernel.respond_to?(:pbMessage)
+      end
+      @model = P2P::MenuModel.new(@runtime, :prompt => prompt, :show => show,
+                                  :clipboard => (defined?(P2P::Clipboard) ? P2P::Clipboard : nil))
+      @command = Window_CommandPokemon.new(P2P::MenuModel::COMMANDS, 220)
+      @command.x = Graphics.width - 220
       @command.y = 64
       @status = Window_UnformattedTextPokemon.new("")
       @status.x = 0

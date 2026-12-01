@@ -8,8 +8,8 @@
 module P2P
   module Loader
     # Logica pura: no depende de clases RGSS, se puede cargar en preload.
-    PURE_FILES = ["core.rb", "protocol.rb", "transport.rb", "session.rb",
-                  "runtime.rb"]
+    PURE_FILES = ["core.rb", "crypto.rb", "link.rb", "protocol.rb",
+                  "transport.rb", "session.rb", "runtime.rb"]
     # UI: menu.rb define MenuModel siempre y solo crea la escena si el juego
     # ya cargo las clases de ventana; por eso es seguro cargarlo en preload.
     UI_FILES = ["menu.rb"]

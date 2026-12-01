@@ -175,9 +175,9 @@ class TestMenuApi < TinyTest::Case
     command = scene.instance_variable_get(:@command)
     status = scene.instance_variable_get(:@status)
     assert_equal(Window_CommandPokemon, command.class)
-    assert_equal(["Crear sala", "Unirse por IP:puerto", "Salir"], command.commands)
-    assert_equal(200, command.width)
-    assert_equal(640 - 200, command.x)
+    assert_equal(["Crear sala online", "Unirse online", "Crear sala LAN", "Unirse por IP:puerto", "Salir"], command.commands)
+    assert_equal(220, command.width)
+    assert_equal(640 - 220, command.x)
     assert_equal(Window_UnformattedTextPokemon, status.class)
     assert_include(status.text, "Online - PokePeer")
     assert_equal(360 - 96, status.y)
@@ -186,24 +186,24 @@ class TestMenuApi < TinyTest::Case
   def test_prompt_usa_la_firma_de_kernel_pbmessagefreetext
     scene = P2POnlineMenu.new(@previous)
     command = scene.instance_variable_get(:@command)
-    command.index = 1
+    command.index = 3
     Input.triggers = [Input::C]
     scene.update
     assert_equal([[:join, "127.0.0.1:45690"]], @runtime.calls.select { |c| c.is_a?(Array) })
     args = Kernel.free_text_args
     assert(args.is_a?(Array))
-    assert_equal(5, args.length) # 4 obligatorios + width por defecto
+    assert_equal(5, args.length) # 4 obligatorios + width
     assert_equal("", args[1])
     assert_equal(false, args[2])
-    assert_equal(64, args[3])
-    assert_equal(240, args[4])
+    assert_equal(48, args[3])
+    assert_equal(640 - 64, args[4])
   end
 
   def test_main_vuelve_a_la_instancia_anterior_al_salir
     scene = P2POnlineMenu.new(@previous)
     $scene = scene
     command = scene.instance_variable_get(:@command)
-    command.index = 2 # Salir
+    command.index = 4 # Salir
     Input.triggers = [Input::C]
     scene.main
     assert($scene.equal?(@previous))

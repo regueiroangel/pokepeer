@@ -94,18 +94,18 @@ class TestRuntimeMenu < TinyTest::Case
   def test_menu_comandos_y_salida
     stub = StubRuntime.new
     menu = P2P::MenuModel.new(stub, :prompt => proc { "192.168.1.5:45690" })
-    assert_equal(["Crear sala", "Unirse por IP:puerto", "Salir"], P2P::MenuModel::COMMANDS)
-    menu.choose(0)
-    menu.choose(1)
+    assert_equal(["Crear sala online", "Unirse online", "Crear sala LAN", "Unirse por IP:puerto", "Salir"], P2P::MenuModel::COMMANDS)
+    menu.choose(2)
+    menu.choose(3)
     assert_equal([[:host], [:join, "192.168.1.5:45690"]], stub.calls)
-    assert_equal(:exit, menu.choose(2))
+    assert_equal(:exit, menu.choose(4))
     assert_equal([[:host], [:join, "192.168.1.5:45690"], [:leave]], stub.calls)
   end
 
   def test_menu_no_se_unela_con_direccion_vacia
     stub = StubRuntime.new
     menu = P2P::MenuModel.new(stub, :prompt => proc { "" })
-    assert_equal("direccion vacia", menu.choose(1))
+    assert_equal("direccion vacia", menu.choose(3))
     assert_equal([], stub.calls)
   end
 

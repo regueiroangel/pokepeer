@@ -9,7 +9,7 @@ Este kit **no necesita Ruby** y **no repackea** `Data/Scripts.rxdata`. Solo copi
 - Una copia **legal** de **Pokemon Z v2.18** que ya arranque y funcione en tu PC.
 - **Windows 10 u 11**.
 - Los dos jugadores deben tener la **misma version del juego (v2.18)** y la **misma instalacion** (mismo hash de datos). Si uno tiene datos distintos, la conexion se rechaza.
-- Para jugar por Internet conviene **Tailscale** (gratuito). En LAN no hace falta nada mas.
+- Por Internet: **codigo de sala** (nuevo, sin instalar nada) o **Tailscale** como alternativa. En LAN no hace falta nada mas.
 
 ## Instalar
 
@@ -24,14 +24,30 @@ Este kit **no necesita Ruby** y **no repackea** `Data/Scripts.rxdata`. Solo copi
 
 Si te sale un aviso de SmartScreen o de tu antivirus, elige **Permitir / Ejecutar de todos modos** solo si descargaste el kit de una fuente de confianza.
 
-## Jugar
+## Jugar por Internet con codigo (nuevo, sin instalar nada mas)
 
-1. Abre `Game.exe` y **carga tu partida**.
-2. Estate **en el mapa** (el menu no se abre desde la batalla ni desde la pantalla de titulo).
-3. Pulsa **F7** para abrir el menu Online. **F8 es del turbo**, no lo uses para esto.
-4. En el PC que hace de servidor elige **Crear sala**. En esta fase el host escucha siempre en el puerto **45690**.
-5. En el otro PC elige **Unirse por IP:puerto** y escribe la direccion con ese puerto, por ejemplo `192.168.1.10:45690`.
-6. Cuando conecten, el menu muestra `estado: connected` y el nombre del otro entrenador. Todo queda registrado en `P2P\p2p.log`.
+Conexion directa entre los dos PCs, cifrada, sin abrir puertos, sin escribir IPs y sin ningun servidor nuestro. Los dos jugadores se pasan **un codigo de ida y uno de vuelta** por WhatsApp/Discord.
+
+1. Los dos: abrid `Game.exe`, cargad la partida, quedaos **en el mapa** (sin dialogos abiertos) y pulsad **F7**. **F8 es del turbo**.
+2. **Anfitrion:** elige **Crear sala online**. Sale tu codigo (ya copiado al portapapeles), por ejemplo `K7QM-2DXA-9PRT-...`. Pegaselo a tu amigo por chat. El juego se queda pidiendo el **codigo de vuelta**: deja esa ventana abierta.
+3. **Invitado:** copia el codigo del anfitrion y elige **Unirse online**. El codigo aparece ya pegado: pulsa Enter. Sale **tu codigo de vuelta** (ya copiado): mandaselo al anfitrion.
+4. **Anfitrion:** copia el codigo de vuelta, vuelve al juego y pulsa Enter (aparece ya pegado).
+5. En unos segundos el menu muestra `estado: connected` y el nombre del otro entrenador.
+
+Si el anfitrion cierra la ventana del codigo de vuelta sin pegarlo, la sala sigue abierta: elige otra vez **Crear sala online** y te lo vuelve a pedir.
+
+Si Windows pregunta si permites a `Game.exe` comunicarse en redes, pulsa **Permitir** (red privada).
+
+**Cuando no conecta:** depende del tipo de red de los dos (algunas redes moviles 4G/5G y algunos routers no lo permiten). El menu dira `no se pudo conectar en 30s (NAT o firewall)`. En `P2P\p2p.log` hay una linea `NAT: ...` de cada jugador: mandadla junto con el resto del log. Alternativa: LAN o Tailscale (abajo).
+
+**Prueba en un solo PC:** copia el juego en dos carpetas, instala el kit en las dos y abre los dos `Game.exe`. Haz el paso 2 en uno y el 3 en el otro: conectan por la IP local.
+
+## Jugar por IP (LAN o Tailscale)
+
+1. Abre `Game.exe`, carga tu partida, quedate en el mapa y pulsa **F7**.
+2. En el PC que hace de servidor elige **Crear sala LAN**. Escucha en el puerto **45690**.
+3. En el otro PC elige **Unirse por IP:puerto** y escribe la direccion con ese puerto, por ejemplo `192.168.1.10:45690`.
+4. Cuando conecten, el menu muestra `estado: connected` y el nombre del otro entrenador. Todo queda registrado en `P2P\p2p.log`.
 
 Para salir limpiamente, pulsa F7 y elige **Salir** en ambos juegos.
 

@@ -6,6 +6,16 @@
 
 ---
 
+# Enlace directo por código — primera parte (01/12/2026, rama `feat/enlace-directo`)
+
+Sin infraestructura propia: STUN público, dos códigos por chat, hole punching UDP y ChaCha20-Poly1305 en Ruby puro. Menú F7: **Crear sala online** / **Unirse online** (además de LAN e IP). Detalles, seguridad y qué falta en [`docs/enlace-directo.md`](docs/enlace-directo.md).
+
+- `ruby test/run_all.rb` → **108 tests, 0 fallos** (también con Ruby 1.8.7 real).
+- `tools/link_real_check.rb`: STUN real, conexión cifrada y sesión con latido usando sockets reales → `RESULTADO: OK`.
+- Pendiente: ejecutarlo en Windows dentro del juego, y sobre todo entre dos redes distintas.
+
+---
+
 # Auditoría F1.5 (01/12/2026, rama `audit/f15-conexion`)
 
 Detalle completo en [`docs/auditoria-f15.md`](docs/auditoria-f15.md) y decisión de conexión en [`docs/conexion-sin-friccion.md`](docs/conexion-sin-friccion.md).

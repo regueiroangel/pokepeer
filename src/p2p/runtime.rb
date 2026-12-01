@@ -37,7 +37,7 @@ module P2P
   class Runtime
     DEFAULT_PORT = 45690
 
-    attr_reader :session, :server, :mode, :port, :last_error, :log
+    attr_reader :session, :server, :mode, :port, :last_error, :log, :link
     # Callback que se llama mientras connect espera (el loader pone
     # Graphics.update para que la ventana no se congele hasta 5 s).
     attr_accessor :pump
@@ -55,6 +55,9 @@ module P2P
       @scripts_path = opts[:scripts_path] || "Data/Scripts.rxdata"
       @session = nil
       @server = nil
+      @link = nil
+      @link_opts = opts[:link_opts] || {}
+      @link_wait = opts[:link_wait] || 8.0
       @mode = :offline
       @last_error = nil
       @data_hash = nil
@@ -100,6 +103,7 @@ module P2P
     def host(port = nil)
       port = @port if port.nil? || port.to_i == 0
       @session.close if @session
+      close_link
       @server.close if @server
       @server = P2P::Server.new(port.to_i, "0.0.0.0")
       @port = @server.port
@@ -121,6 +125,7 @@ module P2P
       # Unirse cierra la sesion o la sala anteriores (no quedan sockets vivos).
       @session.close if @session
       @session = nil
+      close_link
       @server.close if @server
       @server = nil
       @mode = :offline
@@ -135,6 +140,55 @@ module P2P
       @last_error = "no se pudo unir: #{error.message}"
       log(@last_error)
       false
+    end
+
+    # --- Enlace directo por codigo (link.rb) ---------------------------------
+
+    # "Crear sala online": abre el enlace, pregunta al STUN y devuelve el
+    # codigo para pasar por chat, o false (motivo en last_error).
+    def link_host
+      reset_all
+      begin
+        @link = P2P::Link.new(:host, link_options).start
+      rescue Exception => error
+        return link_error("no se pudo abrir el enlace: #{error.message}")
+      end
+      @mode = :link_host
+      wait_link { @link.code || @link.closed? }
+      return link_error(@link.last_error || "sin respuesta de STUN") unless @link.code
+      log("sala online creada (#{@link.nat_info})")
+      @link.code
+    end
+
+    def link_waiting_code?
+      !!(@link && @mode == :link_host && @link.waiting_code?)
+    end
+
+    # Anfitrion: pega el codigo de vuelta y empieza el hole punching.
+    def link_accept(text)
+      return link_error("no hay ninguna sala online abierta") unless link_waiting_code?
+      return link_error(@link.last_error) unless @link.accept_peer_code(text)
+      @last_error = nil
+      true
+    end
+
+    # "Unirse online": codigo del anfitrion -> devuelve el codigo de vuelta.
+    def link_join(text)
+      info = P2P::LinkCode.decode(text)
+      if info.nil? || info[:kind] != P2P::LinkCode::HOST
+        return link_error("codigo de sala no valido (copialo entero)")
+      end
+      reset_all
+      begin
+        @link = P2P::Link.new(:guest, link_options.merge(:peer_code => info)).start
+      rescue Exception => error
+        return link_error("no se pudo abrir el enlace: #{error.message}")
+      end
+      @mode = :link_guest
+      wait_link { @link.code || @link.closed? }
+      return link_error(@link.last_error || "sin respuesta de STUN") unless @link.code
+      log("codigo de vuelta listo (#{@link.nat_info})")
+      @link.code
     end
 
     TERMINAL_STATES = [:disconnected, :rejected, :closed]
@@ -162,6 +216,14 @@ module P2P
             log("conexion entrante aceptada")
           end
         end
+        if @link
+          @link.update
+          if @link.connected? && !@session
+            start_session(@link, @link.role)
+          elsif @link.closed? && !@session && @link.last_error
+            @last_error = @link.last_error
+          end
+        end
         @session.update if @session && @session.state != :closed
       rescue Exception => error
         @last_error = "error en update: #{error.class}: #{error.message}"
@@ -174,6 +236,7 @@ module P2P
     def leave
       @session.close if @session
       @session = nil
+      close_link
       @server.close if @server
       @server = nil
       @mode = :offline
@@ -188,6 +251,10 @@ module P2P
         text += " | peer: #{@session.peer['name']} (ID #{@session.peer['trainer_id']})" if @session.peer
         text += " | latencia: #{@session.latency} ms" if @session.latency
         text += " | error: #{@session.last_error}" if @session.last_error
+        text
+      elsif @link
+        text = @link.status_text
+        text += "\n" + @link.nat_info.to_s if @link.nat_info && !@link.connected?
         text
       elsif @mode == :host && @server
         text = "esperando jugador en el puerto #{@port}"
@@ -215,8 +282,46 @@ module P2P
 
     private
 
+    def link_options
+      { :log => @log }.merge(@link_opts)
+    end
+
+    def link_error(message)
+      @last_error = message
+      log(message)
+      false
+    end
+
+    def close_link
+      @link.close if @link
+      @link = nil
+    end
+
+    def reset_all
+      @session.close if @session
+      @session = nil
+      close_link
+      @server.close if @server
+      @server = nil
+      @mode = :offline
+      @last_error = nil
+    end
+
+    # Espera con bombeo (Graphics.update en el juego) hasta que cond sea cierta.
+    def wait_link
+      limit = Time.now.to_f + @link_wait
+      loop do
+        @pump.call if @pump
+        update
+        break if yield
+        break if Time.now.to_f > limit
+      end
+    end
+
+    # Acepta una P2P::Connection (TCP) o un transporte ya hecho (Link).
     def start_session(connection, role)
-      adapter = P2P::Transport::ConnectionAdapter.new(connection)
+      adapter = connection.respond_to?(:poll_frames) ?
+        P2P::Transport::ConnectionAdapter.new(connection) : connection
       @session = P2P::Session.new(adapter, identity,
         :role => role, :logger => @log)
       @session.start

@@ -43,7 +43,8 @@ class TestAuditoria < TinyTest::Case
     ruby18 = ENV["P2P_RUBY18"]
     return if ruby18.nil? || ruby18.empty?
     tests = ["test_core.rb", "test_protocol.rb", "test_transport.rb",
-             "test_session.rb", "test_runtime_menu.rb", "test_menu_api.rb"]
+             "test_session.rb", "test_runtime_menu.rb", "test_menu_api.rb",
+             "test_link.rb"]
     codigo = "require 'test_helper'; " +
              tests.map { |t| "load '#{File.join(ROOT, 'test', t)}'" }.join("; ") +
              "; TinyTest.run"

@@ -74,8 +74,8 @@ echo Pasos siguientes:
 echo   1) Abre Game.exe desde la carpeta del juego.
 echo   2) Carga tu partida y quedate en el mapa.
 echo   3) Pulsa F7 para abrir el menu Online (F8 es el turbo).
-echo   4) Un PC: Crear sala. El otro: Unirse por IP:puerto.
-echo   5) El puerto por defecto es 45690.
+echo   4) Por Internet: Crear sala online / Unirse online (codigos por chat).
+echo   5) En LAN o Tailscale: Crear sala LAN / Unirse por IP:puerto (45690).
 echo.
 echo Si algo falla, revisa P2P\p2p.log y dist\README.md.
 echo Para deshacer los cambios, ejecuta desinstalar.bat.

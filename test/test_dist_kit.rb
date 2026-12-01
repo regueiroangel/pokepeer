@@ -7,6 +7,8 @@ class TestDistKit < TinyTest::Case
   # Los .rb del kit deben ser copias exactas de los fuentes del repo.
   MAPA = {
     "P2P/core.rb"       => "src/p2p/core.rb",
+    "P2P/crypto.rb"     => "src/p2p/crypto.rb",
+    "P2P/link.rb"       => "src/p2p/link.rb",
     "P2P/protocol.rb"   => "src/p2p/protocol.rb",
     "P2P/transport.rb"  => "src/p2p/transport.rb",
     "P2P/session.rb"    => "src/p2p/session.rb",
@@ -27,7 +29,7 @@ class TestDistKit < TinyTest::Case
     end
     rb = Dir[File.join(DIST, "P2P", "*.rb")].map { |ruta| File.basename(ruta) }.sort
     assert_equal(MAPA.keys.map { |ruta| File.basename(ruta) }.sort, rb,
-      "dist/P2P debe contener exactamente los 8 .rb del kit")
+      "dist/P2P debe contener exactamente los .rb del kit")
   end
 
   def test_kit_no_contiene_archivos_del_juego

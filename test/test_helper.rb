@@ -156,7 +156,8 @@ def p2p_load(relative)
   require File.join($P2P_ROOT, relative)
 end
 
-["core.rb", "protocol.rb", "transport.rb", "session.rb", "runtime.rb", "menu.rb"].each do |file|
+["core.rb", "crypto.rb", "link.rb", "protocol.rb", "transport.rb", "session.rb",
+ "runtime.rb", "menu.rb"].each do |file|
   path = File.join($P2P_ROOT, "src/p2p", file)
   require path if File.exist?(path)
 end
