@@ -79,6 +79,8 @@ echo.
 echo mkxp.json ha vuelto a su estado anterior.
 echo Si quieres volver a instalar, ejecuta instalar.bat de nuevo.
 echo.
+echo Pulsa una tecla para cerrar esta ventana.
+if not defined P2P_NOPAUSE pause >nul
 exit /b 0
 
 :nofolder
@@ -113,6 +115,8 @@ goto :fail
 if defined TMPJSON if exist "%TMPJSON%" del /Q "%TMPJSON%" >nul 2>&1
 echo.
 echo DESINSTALACION CANCELADA. Revisa el mensaje de error anterior.
+echo Pulsa una tecla para cerrar esta ventana.
+if not defined P2P_NOPAUSE pause >nul
 exit /b 1
 
 rem P2PPSBEGIN - bloque PowerShell embebido (no se ejecuta como batch)
