@@ -30,7 +30,11 @@ module P2P
     # Un Pokemon normal ocupa unos 500 B; con carta y fusion, menos de 2 KB.
     MAX_BLOB = 8 * 1024
     MAX_U32 = 0xFFFFFFFF
-    MAX_TIME = 2 ** 40
+    # Fechas (segundos desde 1970) hasta 2106. Sin potencias: en el Ruby del
+    # juego (mkxp-z, 32 bits) "2 ** 40" dio 0 y el codec rechazaba la
+    # @timeReceived de TODOS los Pokemon reales (visto en una prueba con
+    # el juego de verdad). Literales, como MAX_U32.
+    MAX_TIME = 0xFFFFFFFF
 
     # Etiquetas de valor dentro del blob.
     T_NIL     = 0
