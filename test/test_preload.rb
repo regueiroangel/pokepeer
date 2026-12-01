@@ -85,9 +85,18 @@ begin
   end
 
   # 054 - TextEntry.rb:816 (firma real de Kernel).
+  # 053 - Messages.rb:996 Kernel.pbMessage(message,commands=nil,cmdIfCancel=0,...)
   module Kernel
+    class << self
+      attr_accessor :ultimas_opciones, :eleccion
+    end
     def self.pbMessageFreeText(message, currenttext, passwordbox, maxlength, width = 240, &block)
       "127.0.0.1:45690"
+    end
+    def self.pbMessage(message, commands = nil, cmdIfCancel = 0, skin = nil, defaultCmd = 0, &block)
+      @ultimas_opciones = commands ? commands.dup : nil
+      return 0 unless commands
+      return eleccion ? eleccion.call(commands) : 0
     end
   end
 
@@ -111,6 +120,9 @@ begin
     class Scene_Map
       def update; end
     end
+    class Interpreter
+      def command_101; true; end
+    end
     class Window_CommandPokemon
       def initialize(commands, width = nil); end
       def update; end
@@ -126,6 +138,8 @@ begin
     load File.join(ROOT, "P2P/p2p_loader.rb")
     check(P2P::Loader.installed?, "la via de inyeccion no instalo al momento")
     check(defined?(P2POnlineMenu), "la via de inyeccion no definio P2POnlineMenu")
+    check(Interpreter.method_defined?(:p2p_command_101_without_online),
+          "la via de inyeccion no parcheo Interpreter#command_101")
     cuenta = [0]
     falso = Object.new
     falso.instance_variable_set(:@cuenta, cuenta)
@@ -162,6 +176,50 @@ begin
   end
 
   # Ahora si aparecen las clases del juego (falsas, solo para el contrato).
+  # RPG::EventCommand de RGSS1.
+  class FakeCommand
+    attr_accessor :code, :indent, :parameters
+    def initialize(code, indent, parameters)
+      @code = code; @indent = indent; @parameters = parameters
+    end
+  end
+
+  # Interpreter con el command_101 de Essentials reducido
+  # (053 - Messages.rb:565-648): absorbe el Show Choices y guarda la rama.
+  class Interpreter
+    attr_reader :branch
+    def setup(list, event_id, map_id = nil)
+      @list = list; @event_id = event_id; @map_id = map_id; @index = 0; @branch = {}
+    end
+    def running?; !@list.nil?; end
+    def command_101
+      message = @list[@index].parameters[0]
+      commands = nil
+      if @list[@index + 1].code == 102
+        commands = @list[@index + 1].parameters
+        @index += 1
+      end
+      if commands
+        cmdlist = []
+        commands[0].each { |cmd| cmdlist.push(cmd) }
+        @branch[@list[@index].indent] = Kernel.pbMessage(message, cmdlist, commands[1])
+      else
+        Kernel.pbMessage(message, nil)
+      end
+      true
+    end
+    # Final del evento (039 - Interpreter.rb:506 command_end).
+    def command_end; @list = nil; end
+  end
+
+  class FakeEvent
+    attr_reader :character_name
+    def initialize(name); @character_name = name; end
+  end
+  class FakeMap
+    attr_accessor :map_id, :events, :name
+  end
+
   class Scene_Map
     class << self
       attr_accessor :updates
@@ -209,10 +267,73 @@ begin
   scene.update
   check_equal(antes + 1, Scene_Map.updates, "el update original de Scene_Map no se llama")
 
+  # F7 ya no es el acceso normal: sin $DEBUG no abre nada.
+  check(Interpreter.method_defined?(:p2p_command_101_without_online),
+        "install no parcheo Interpreter#command_101")
   $scene = scene
   Input.triggers = [Input::F7]
   scene.update
-  check($scene.is_a?(P2POnlineMenu), "$scene deberia ser P2POnlineMenu al pulsar F7")
+  check($scene.equal?(scene), "F7 abrio el menu sin $DEBUG")
+
+  # Acceso normal: hablar con la recepcionista (campesinaw) de un Centro.
+  opciones = ["Recordar movimiento", "Niveles de los lideres", "Exportar equipo"]
+  lista = [FakeCommand.new(101, 0, ["Hola, Aspirante! Que necesitas?"]),
+           FakeCommand.new(102, 0, [opciones, 0]),
+           FakeCommand.new(404, 0, []),
+           FakeCommand.new(0, 0, [])]
+  $game_map = FakeMap.new
+  $game_map.map_id = 10
+  $game_map.name = "Centro Pokemon"
+  $game_map.events = { 8 => FakeEvent.new("campesinaw"), 4 => FakeEvent.new("enfermera2") }
+  Input.triggers = []
+
+  # Otra NPC del Centro: sin Online, sin menu.
+  Kernel.eleccion = proc { |cmds| 0 }
+  interprete = Interpreter.new
+  interprete.setup(lista, 4, 10)
+  interprete.command_101
+  check_equal(opciones, Kernel.ultimas_opciones, "otra NPC mostro Online")
+  interprete.command_end
+  scene.update
+  check($scene.equal?(scene), "otra NPC abrio el menu")
+
+  # La recepcionista eligiendo una de sus opciones: el evento sigue igual.
+  interprete.setup(lista, 8, 10)
+  interprete.command_101
+  check_equal(opciones + ["Online"], Kernel.ultimas_opciones, "la recepcionista no mostro Online")
+  check_equal(0, interprete.branch[0], "su opcion 0 debe seguir llegando al When 0")
+  interprete.command_end
+  scene.update
+  check($scene.equal?(scene), "una opcion original abrio el menu")
+
+  # Eligiendo Online: el menu se abre en Scene_Map#update cuando el evento
+  # ha terminado, no dentro de command_101.
+  $evento = true
+  def pbMapInterpreterRunning?; $evento; end
+  Kernel.eleccion = proc { |cmds| cmds.index("Online") }
+  interprete.setup(lista, 8, 10)
+  interprete.command_101
+  check($scene.equal?(scene), "el menu se abrio dentro del evento")
+  check_equal(opciones, lista[1].parameters[0], "las opciones del evento no se restauraron")
+  scene.update
+  check($scene.equal?(scene), "el menu se abrio con el evento aun en curso")
+  $evento = false
+  interprete.command_end
+  scene.update
+  check($scene.is_a?(P2POnlineMenu), "elegir Online no abrio el menu")
+  check($scene.previous.equal?(scene), "el menu debe volver al mapa al salir")
+  $scene = scene
+  scene.update
+  check($scene.equal?(scene), "el pedido de la recepcionista se reutilizo dos veces")
+  log = File.read(File.join(ROOT, "P2P", "p2p.log"))
+  check(log.include?("recepcionista: Online elegido"), "falta el log de la eleccion")
+  check(log.include?("menu Online abierto desde la recepcionista"), "falta el log de apertura")
+
+  # Con $DEBUG, F7 sigue abriendo el menu (pruebas).
+  $DEBUG = true
+  Input.triggers = [Input::F7]
+  scene.update
+  check($scene.is_a?(P2POnlineMenu), "$scene deberia ser P2POnlineMenu al pulsar F7 con $DEBUG")
 
   # Idempotencia: dos Graphics.update seguidos no duplican el parche.
   $scene = scene
@@ -242,7 +363,8 @@ begin
   scene.update
   check_equal(3, cuenta[0], "Scene_Map#update tambien bombea (doble bombeo)")
 
-  # Guardas de F7: mismas condiciones que el menu de pausa del juego.
+  # Guardas (F7 con $DEBUG y recepcionista): mismas condiciones que el
+  # menu de pausa del juego.
   class FakeTemp
     attr_accessor :message_window_showing, :player_transferring,
                   :transition_processing, :to_title
@@ -265,6 +387,33 @@ begin
   # Doble disparo: otro Scene_Map#update con F7 en el mismo frame.
   scene.update
   check($scene.equal?(primero), "un segundo update con F7 creo otro menu")
+  $DEBUG = false
+
+  # La recepcionista tambien respeta las guardas transitorias y reintenta;
+  # menu_disabled no la bloquea (es el boton de menu del juego).
+  class FakeSystem
+    attr_accessor :menu_disabled
+  end
+  $game_system = FakeSystem.new
+  $game_system.menu_disabled = true
+  $scene = scene
+  Input.triggers = []
+  $game_temp.message_window_showing = true
+  P2P::Loader.request_menu("recepcionista")
+  scene.update
+  check($scene.equal?(scene), "la recepcionista abrio el menu con un mensaje abierto")
+  $game_temp.message_window_showing = false
+  scene.update
+  check($scene.is_a?(P2POnlineMenu), "menu_disabled bloqueo el menu pedido a la recepcionista")
+  # Un pedido que nunca puede abrirse caduca y no se queda colgado.
+  $scene = scene
+  $evento = true
+  P2P::Loader.request_menu("recepcionista")
+  (P2P::Loader::PENDING_FRAMES + 1).times { scene.update }
+  check(!P2P::Loader.menu_pending?, "el pedido no caduco")
+  $evento = false
+  scene.update
+  check($scene.equal?(scene), "un pedido caducado abrio el menu")
 
   puts "OK #{MODE}"
   exit 0

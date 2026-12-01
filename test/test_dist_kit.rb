@@ -14,11 +14,12 @@ class TestDistKit < TinyTest::Case
     "P2P/session.rb"    => "src/p2p/session.rb",
     "P2P/runtime.rb"    => "src/p2p/runtime.rb",
     "P2P/menu.rb"       => "src/p2p/menu.rb",
+    "P2P/npc.rb"        => "src/p2p/npc.rb",
     "P2P/p2p_loader.rb" => "src/p2p_loader.rb",
     "P2P/p2p_preload.rb" => "src/p2p_preload.rb"
   }
 
-  def test_kit_tiene_los_ocho_rb_sincronizados
+  def test_kit_tiene_todos_los_rb_sincronizados
     MAPA.each do |destino, origen|
       ruta_destino = File.join(DIST, destino)
       ruta_origen = File.join(ROOT, origen)

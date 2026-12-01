@@ -8,7 +8,7 @@ la carpeta `P2P/` junto a `Game.exe`; no necesita Ruby. La inyección de
 `p2p_loader.rb` en `Scripts.rxdata` se mantiene como alternativa.
 
     p2p_preload.rb   # entrada de preloadScript; carga p2p_loader.rb
-    p2p_loader.rb    # loader diferido (preload) o inmediato (inyección) + parche de Scene_Map#update (F7 abre el menú)
+    p2p_loader.rb    # loader diferido (preload) o inmediato (inyección) + parche de Scene_Map#update (abre el menú pedido por la recepcionista; F7 solo con $DEBUG)
     p2p/
       core.rb        # sockets, framing, server/connection (hecho)
       protocol.rb    # tipos, esquemas y codec binario con lista blanca (hecho)
@@ -16,6 +16,7 @@ la carpeta `P2P/` junto a `Game.exe`; no necesita Ruby. La inyección de
       session.rb     # handshake, heartbeat, desconexión (hecho)
       runtime.rb     # crear sala / unirse / update / log (hecho)
       menu.rb        # menú Online: modelo + escena RGSS (hecho)
+      npc.rb         # opción «Online» en la recepcionista de los Centros Pokémon (hecho)
       presence.rb    # mapa/posición de jugadores remotos (Fase posterior)
       trade.rb       # intercambio de Pokémon (Fase 2, no empezado)
       battle.rb      # batallas link (Fase 3, no empezado)

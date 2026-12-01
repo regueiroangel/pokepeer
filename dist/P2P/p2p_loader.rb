@@ -8,8 +8,9 @@
 module P2P
   module Loader
     # Logica pura: no depende de clases RGSS, se puede cargar en preload.
+    # npc.rb solo define P2P::Npc; el parche de Interpreter se aplica en install.
     PURE_FILES = ["core.rb", "crypto.rb", "link.rb", "protocol.rb",
-                  "transport.rb", "session.rb", "runtime.rb"]
+                  "transport.rb", "session.rb", "runtime.rb", "npc.rb"]
     # UI: menu.rb define MenuModel siempre y solo crea la escena si el juego
     # ya cargo las clases de ventana; por eso es seguro cargarlo en preload.
     UI_FILES = ["menu.rb"]
@@ -72,11 +73,13 @@ module P2P
       return !!@deferred
     end
 
-    # Motivo por el que F7 no debe abrir el menu ahora, o nil si es seguro.
+    # Motivo por el que el menu no debe abrirse ahora, o nil si es seguro.
     # Mismas condiciones con las que el juego deja abrir su menu de pausa
     # (057 - Scene_Map.rb:136-141) mas los estados de transicion/mensaje en
     # los que Scene_Map#update sale antes (057 - Scene_Map.rb:116-131).
-    def self.menu_blocked_reason(scene)
+    # Con desde_npc no se mira menu_disabled: el jugador lo ha pedido
+    # hablando con la recepcionista, no con el boton de menu.
+    def self.menu_blocked_reason(scene, desde_npc = false)
       return "la escena activa no es el mapa" unless $scene.equal?(scene)
       if $game_temp
         if $game_temp.respond_to?(:message_window_showing) && $game_temp.message_window_showing
@@ -98,13 +101,21 @@ module P2P
       if $game_player && $game_player.respond_to?(:moving?) && $game_player.moving?
         return "el jugador se esta moviendo"
       end
-      if $game_system && $game_system.respond_to?(:menu_disabled) && $game_system.menu_disabled
+      if !desde_npc && $game_system && $game_system.respond_to?(:menu_disabled) &&
+         $game_system.menu_disabled
         return "el juego tiene el menu desactivado"
       end
       return nil
     end
 
-    # Tecla del menu. Input.trigger?(Input::F7) es valido en mkxp-z 1.3.0
+    # F7/Ctrl+O ya no es el acceso normal (ahora es la recepcionista del
+    # Centro Pokemon, npc.rb): solo funciona con $DEBUG activo, para pruebas.
+    # mkxp-z pone $DEBUG al lanzar el juego en modo prueba/depuracion.
+    def self.debug_key_enabled?
+      return !!(defined?($DEBUG) && $DEBUG)
+    end
+
+    # Tecla del menu (solo depuracion). Input.trigger?(Input::F7) es valido en mkxp-z 1.3.0
     # (src/input.cpp:602 y :611-623), pero se prueban tambien triggerex?
     # (scancode y vkey 0x76) y Ctrl+O por si una build o el entorno lo
     # intercepta (aportacion de main, 885178f).
@@ -135,7 +146,49 @@ module P2P
         boot_log("F7 ignorado: #{reason}")
         return false
       end
-      boot_log("menu Online abierto por tecla")
+      boot_log("menu Online abierto por tecla (depuracion)")
+      $scene = P2POnlineMenu.new(scene)
+      boot_log("menu Online creado")
+      return true
+    end
+
+    # Frames que se reintenta abrir el menu pedido por la recepcionista si
+    # algo transitorio lo impide (mensaje, evento, jugador moviendose).
+    PENDING_FRAMES = 120 unless const_defined?(:PENDING_FRAMES)
+
+    # Lo llama P2P::Npc al elegir "Online", aun dentro del evento
+    # (Interpreter#command_101). No se cambia $scene ahi: se abre en el
+    # siguiente Scene_Map#update, con el evento ya terminado.
+    def self.request_menu(origin)
+      @pending_menu = origin.to_s
+      @pending_frames = PENDING_FRAMES
+      boot_log("menu Online pedido desde #{@pending_menu}")
+      return true
+    end
+
+    def self.menu_pending?
+      return !!@pending_menu
+    end
+
+    def self.open_pending_menu(scene)
+      origin = @pending_menu
+      return false unless origin
+      if !defined?(P2POnlineMenu)
+        @pending_menu = nil
+        boot_log("menu Online no disponible (P2POnlineMenu sin definir)")
+        return false
+      end
+      reason = menu_blocked_reason(scene, true)
+      if reason
+        @pending_frames = (@pending_frames || 0) - 1
+        if @pending_frames <= 0
+          @pending_menu = nil
+          boot_log("menu Online descartado (#{origin}): #{reason}")
+        end
+        return false
+      end
+      @pending_menu = nil
+      boot_log("menu Online abierto desde la #{origin}")
       $scene = P2POnlineMenu.new(scene)
       boot_log("menu Online creado")
       return true
@@ -171,6 +224,11 @@ module P2P
           # la escena P2POnlineMenu.
           load File.join(dir, "menu.rb")
         end
+        if defined?(P2P::Npc)
+          P2P::Npc.install
+        else
+          boot_log("P2P::Npc no cargado; sin acceso por la recepcionista")
+        end
         if defined?(P2P::Runtime) && defined?(Graphics)
           # connect espera hasta 5 s con select: que la ventana siga viva.
           P2P::Runtime.instance.pump = proc { Graphics.update }
@@ -181,11 +239,14 @@ module P2P
               alias_method :p2p_update_without_online, :update
             end
 
-            # Solo F7: la sesion se bombea desde Graphics.update (frame).
+            # Abre el menu pedido por la recepcionista (o F7 con $DEBUG).
+            # La sesion se bombea desde Graphics.update (frame).
             define_method(:update) do
               p2p_update_without_online
               begin
-                if P2P::Loader.menu_triggered?
+                if P2P::Loader.menu_pending?
+                  P2P::Loader.open_pending_menu(self)
+                elsif P2P::Loader.debug_key_enabled? && P2P::Loader.menu_triggered?
                   P2P::Loader.open_menu(self)
                 end
               rescue Exception => error
@@ -194,7 +255,8 @@ module P2P
               end
             end
           end
-          boot_log("Scene_Map#update parcheado (F7 o Ctrl+O = menu Online)")
+          boot_log("Scene_Map#update parcheado (menu Online desde la " +
+                   "recepcionista; F7/Ctrl+O solo con $DEBUG)")
         else
           boot_log("Scene_Map no disponible; update no parcheado")
         end

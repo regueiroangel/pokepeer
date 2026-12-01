@@ -45,7 +45,7 @@ class TestAuditoria < TinyTest::Case
     return if ruby18.nil? || ruby18.empty?
     tests = ["test_core.rb", "test_protocol.rb", "test_transport.rb",
              "test_session.rb", "test_runtime_menu.rb", "test_menu_api.rb",
-             "test_link.rb"]
+             "test_link.rb", "test_npc.rb"]
     codigo = "require 'test_helper'; " +
              tests.map { |t| "load '#{File.join(ROOT, 'test', t)}'" }.join("; ") +
              "; TinyTest.run"
