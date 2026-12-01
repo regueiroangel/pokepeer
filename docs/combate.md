@@ -103,6 +103,19 @@ Todos caben de sobra en un frame del enlace (< 1.000 B); el equipo va troceado p
 - `test/test_battle.rb` (Ruby 1.8.7): PRNG (secuencia, vector, firmas del `rand` del juego, `rand` suelto), mensajes, buzón y blob troceado de la base, equipo (copias, validación, **códec real** con `test/fake_game.rb`), hash (estable, parte que difiere, sin `object_id`), reto (aceptado, rechazado, caducado, cruzado, ocupado, equipo no válido, desconexión) y el **lockstep** con dos batallas falsas que imitan la API de Essentials, conectadas por `Session` reales y ejecutadas en dos hilos (solo en el test): mismo hash en cada turno y mismo final, otra semilla otro combate, megaevolución, cambio voluntario, Ida y Vuelta, elección retenida, desincronización detectada en los dos, rendición, tiempo límite (seguir y terminar), reconexión en pausa, conexión perdida y equipo real intacto.
 - `test/test_battle_game.rb` + `test/battle_game_probe.rb` (subproceso con clases falsas del juego): reto recibido en el mapa → aceptar → equipos por `send_bulk` real → `BattleGame.run` contra un rival en otro hilo → mismos hashes, interruptores y variables restaurados (el 279 no corta), equipo intacto, PRNG desactivado; menú «Combatir» sin y con conexión, cancelar el reto y aviso de rechazo en el mapa.
 
+## Prueba dentro del juego (pendiente)
+
+No se ha probado todavía con el juego real. Para hacerlo en un solo PC sin tocar la partida de nadie:
+
+1. Copia la carpeta del juego dos veces (por ejemplo `analysis\combattest_a` y `combattest_b`), instala el kit en las dos y cambia `Title=` en `Game.ini` de cada copia (por ejemplo `Pokemon Z CombateA` / `CombateB`): así cada una guarda en `Saved Games\<Title>` y no toca `Saved Games\Pokemon Z`.
+2. Copia una partida de prueba como `Game.rxdata` en esas dos carpetas de `Saved Games`.
+3. Abre los dos `Game.exe`. En uno, Centro Pokémon → recepcionista → Online → **Crear sala LAN**; en el otro, **Unirse por IP:puerto** con `127.0.0.1:45690` (o por código).
+4. En uno, **Combatir**; en el otro, aceptar. Jugad varios turnos (movimientos, un cambio, un debilitado con sustituto, una megaevolución si hay Mega Aro) y terminad o rendíos.
+5. En los dos `P2P\p2p.log` deben salir las mismas líneas `P2P Combate turno N: hash XXXXXXXX` para cada turno, `combate … listo: semilla …` igual en los dos, y ninguna `DESYNC`. Al final, `fin local: decision D, hash H` igual en los dos.
+6. Comprueba que el equipo de cada copia está igual que antes (PS, PP, estado, objetos) y que se vuelve al mapa.
+
+Para probar la pausa: durante un turno, corta la red de un lado unos segundos (por código, no por LAN) y mira que sale «Reconectando con …» y que el combate sigue.
+
 ## Riesgos y siguientes pasos
 
 - **Fuentes de desync conocidas:**
