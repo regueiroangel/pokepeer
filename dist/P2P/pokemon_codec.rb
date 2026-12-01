@@ -16,6 +16,7 @@
 #         las megas de Z tambien son @form: 125 - Pokemon_MegaEvolution.rb)
 #   126 - Pokemon_ShadowPokemon.rb:351-357 (Pokemon oscuros)
 #   203 - RepExp.rb:18 (@expshare)
+#   248 - RandomMain.rb:965 (@id del reto aleatorio)
 #   065 - PBMove.rb:65-89 (@id, @pp, @ppup)
 #   120 - PItem_Mail.rb:2-13 (PokemonMail)
 # No viajan (se recalculan con calcStats al decodificar, 123:851-881):
@@ -103,7 +104,11 @@ module P2P
       [52, "@savedev",       :ints, { :min => 0, :max => 65535, :count => 6, :nil => true }],
       [53, "@savedexp",      :int,  { :min => 0, :max => 2_000_000, :nil => true }],
       [54, "@shadowmoves",   :ints, { :min => 0, :max => 65535, :max_count => 8, :nil => true }],
-      [55, "@shadowmovenum", :int,  { :min => 0, :max => 8, :nil => true }]
+      [55, "@shadowmovenum", :int,  { :min => 0, :max => 8, :nil => true }],
+      # Reto aleatorio de Z: attr_accessor :id (248 - RandomMain.rb:965), clave
+      # de $PokemonGlobal.random_abs_pokes (:1160). Nadie lo asigna en los
+      # scripts, pero si una partida lo tiene no debe bloquear el envio.
+      [56, "@id",            :int,  { :min => 0, :max => MAX_U32, :nil => true }]
     ] unless const_defined?(:FIELDS)
 
     # Se recalculan al decodificar (calcStats).

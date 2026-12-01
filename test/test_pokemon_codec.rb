@@ -93,6 +93,14 @@ class TestPokemonCodec < TinyTest::Case
     end
   end
 
+  # attr_accessor :id del reto aleatorio (248 - RandomMain.rb:965).
+  def test_id_del_reto_aleatorio_viaja
+    pkmn = PokeBattle_Pokemon.new(PBSpecies::PIKACHU, 10)
+    pkmn.instance_variable_set("@id", 25)
+    copy = Codec.decode(Codec.check(pkmn))
+    assert_equal(25, copy.instance_variable_get("@id"))
+  end
+
   def test_fusion_viaja_anidada
     kyurem = PokeBattle_Pokemon.new(PBSpecies::KYUREM, 70)
     kyurem.fused = PokeBattle_Pokemon.new(PBSpecies::RESHIRAM, 70, "Luis", 99)
