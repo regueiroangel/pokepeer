@@ -18,8 +18,9 @@
 > **Proyecto de fans, no oficial.** No incluye el juego: necesitas tu propia copia
 > de *Pokémon Z v2.18*. Lee el [aviso legal](#aviso-legal).
 >
-> **Beta:** hoy PokePeer ya **conecta dos juegos** y mantiene la sesión viva, pero
-> **el intercambio y el combate todavía no están hechos**. Ver
+> **Beta:** el menú ya funciona en Windows y la conexión está probada en
+> simulación y con red real, pero **falta confirmarla entre dos PCs con Windows**,
+> y **el intercambio y el combate todavía no están hechos**. Ver
 > [Estado y hoja de ruta](#estado-y-hoja-de-ruta).
 
 ## Qué es
@@ -46,6 +47,12 @@ versión e instalación** que tu amigo (si los datos difieren, la conexión se r
 6. **Invitado:** copia ese código y elige **Unirse online**; aparece ya pegado, pulsa Enter. Te sale **tu código de vuelta**: mándaselo al anfitrión, que lo pega y pulsa Enter.
 
 En unos segundos el menú dice `estado: connected` con el nombre del otro entrenador.
+
+> **Tu código lleva tu IP pública** (y un secreto de un solo uso). Compártelo solo
+> con la persona con la que vas a jugar.
+
+Si algo falla, abre un [issue](../../issues) y adjunta el archivo `P2P\p2p.log`
+de **los dos** jugadores.
 
 ¿LAN o Tailscale en vez de códigos? Usa **Crear sala LAN / Unirse por IP:puerto**
 (puerto 45690). Esa guía, la resolución de problemas y cómo desinstalar están en
@@ -129,10 +136,15 @@ docs/           # documentación técnica (ver docs/README.md)
 ruby test/run_all.rb
 ```
 
+Comprobaciones opcionales con los intérpretes reales (si los tienes):
+`P2P_RUBY18=/ruta/ruby1.8` (lógica con Ruby 1.8.7), `P2P_UNSIGNED=1` (imita el
+`Win32API` de mkxp-z, que devuelve enteros sin signo), `P2P_PWSH=/ruta/pwsh` (el
+instalador real) y `ruby tools/link_real_check.rb` (STUN y UDP reales).
+
 **Restricciones del runtime** (el código corre dentro de `Game.exe`):
 
 - Ruby **1.8.7** de 32 bits: sin `require_relative`, sin argumentos con nombre, sin gems.
-- Sin hilos para la lógica del juego: nada bloquea, se usa `select`/`poll` y se bombea desde `Scene_Map#update`.
+- Sin hilos para la lógica del juego: nada bloquea; todo se bombea una vez por frame desde un gancho en `Graphics.update` (así la sesión sigue viva también en menús, diálogos y combates).
 - `Win32API` (MiniFFI en mkxp-z) devuelve enteros **sin signo**: hay que convertir los resultados de Winsock.
 - Si cambias `src/`, copia los `.rb` a `dist/P2P/`: un test comprueba que son idénticos byte a byte.
 
@@ -145,7 +157,7 @@ ni respaldado por** Nintendo, Game Freak, Creatures Inc., The Pokémon Company n
 los autores de *Pokémon Z*.
 
 - **Pokémon** y sus nombres, personajes y marcas pertenecen a sus propietarios.
-- **Pokémon Z** pertenece a sus autores (Eric Lostie y colaboradores).
+- **Pokémon Z** pertenece a sus autores (EricLostie y colaboradores; ver los créditos del juego).
 - Este repositorio **no contiene el juego, ni assets, ni scripts originales del juego**: solo código propio. **Necesitas tu propia copia legal** de Pokémon Z v2.18.
 - No se redistribuye el juego. Úsalo bajo tu responsabilidad y respeta las normas de sus autores.
 

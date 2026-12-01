@@ -119,6 +119,6 @@ El juego original se queda en tu PC. Este kit solo anade archivos junto a `Game.
 
 ## Aviso legal
 
-Proyecto privado de fan, sin animo de lucro. Pokemon y sus nombres son propiedad de Nintendo, Game Freak y Creatures. Pokemon Z pertenece a Eric Lostie y sus colaboradores. No se redistribuyen assets ni codigo del juego. Usa solo tu propia copia legal del juego.
+Proyecto de fans, sin animo de lucro y no oficial. Pokemon y sus nombres son propiedad de Nintendo, Game Freak y Creatures. Pokemon Z pertenece a Eric Lostie y sus colaboradores. No se redistribuyen assets ni codigo del juego. Usa solo tu propia copia legal del juego.
 
 
