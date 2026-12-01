@@ -205,7 +205,7 @@ class TestTradeFlow < TinyTest::Case
 
   def test_menu_tiene_intercambiar_y_llama_al_flujo
     assert_equal(["Crear sala online", "Unirse online", "Crear sala LAN", "Unirse por IP:puerto",
-                  "Intercambiar", "Salir"], P2P::MenuModel::COMMANDS)
+                  "Combatir", "Intercambiar", "Salir"], P2P::MenuModel::COMMANDS)
     llamado = []
     runtime = Object.new
     def runtime.leave; true; end
@@ -214,7 +214,7 @@ class TestTradeFlow < TinyTest::Case
     assert_equal([1], llamado)
     assert_equal(:exit, model.choose(P2P::MenuModel::COMMANDS.index("Salir")))
     sin = P2P::MenuModel.new(runtime)
-    assert_include(sin.choose(4), "no esta disponible")
+    assert_include(sin.choose(P2P::MenuModel::COMMANDS.index("Intercambiar")), "no esta disponible")
   end
 
   def test_menu_tick_reconcilia_y_avisa_de_ofertas

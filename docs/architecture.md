@@ -81,7 +81,7 @@ Reglas: mensajes de funciones antes del saludo, trozos que no cuadran (empiezan 
 
 - `presence.rb`: mapa, posición, dirección, charset.
 - `trade.rb` + `trade_ui.rb`: oferta, confirmación en dos fases, aplicación, guardado (hecho, ver `docs/intercambio.md`).
-- `battle.rb`: creación de batalla, semilla, elecciones, hash de estado.
+- `battle.rb` + `battle_engine.rb` (**hecho**, Fase 3): combate individual en lockstep; ver [`combate.md`](combate.md).
 
 ## Protocolo (propuesta)
 
@@ -97,12 +97,13 @@ Reglas: mensajes de funciones antes del saludo, trozos que no cuadran (empiezan 
 | 22 | TRADE_CANCEL | C↔S | nonce, motivo |
 | 23 | TRADE_COMMIT | C↔S | trade, paso (1 preparado, 2 adelante, 3 hecho) |
 | 24 | TRADE_RECOVER | C↔S | trade, estado, pregunta/respuesta |
-| 30 | BATTLE_CHALLENGE | C↔S | reglas, party, trainer |
-| 31 | BATTLE_ACCEPT | C↔S | party, trainer |
-| 32 | BATTLE_SEED | S→C | semilla |
-| 33 | BATTLE_CHOICE | C↔S | turno, battler, acción, índice, objetivo |
-| 34 | BATTLE_HASH | C↔S | turno, hash |
-| 35 | BATTLE_END | C↔S | resultado |
+| 30 | BATTLE_CHALLENGE | C↔S | id, formato, reglas, nonce, versión (hecho) |
+| 31 | BATTLE_ACCEPT | C↔S | id, ok, nonce, motivo (hecho) |
+| 32 | BATTLE_SEED | C↔S | id, semilla, hash de cada equipo (hecho) |
+| 33 | BATTLE_CHOICE | C↔S | id, seq, combatiente, tipo, a, b, c (hecho) |
+| 34 | BATTLE_HASH | C↔S | id, turno, hash, hash por partes (hecho) |
+| 35 | BATTLE_END | C↔S | id, motivo, decisión, hash, texto (hecho) |
+| 36 | BATTLE_TEAM | C↔S | blob por `send_bulk`: id + equipo (hecho) |
 | 40 | BULK_DATA | C↔S | id, tipo, total, posición, trozo (base común) |
 | 41 | BULK_ABORT | C↔S | id, motivo (base común) |
 | 90 | PING | C↔S | timestamp |
@@ -114,43 +115,16 @@ El payload de los tipos implementados usa un codec binario con lista blanca (`sr
 
 Hecho en la Fase 2: **`docs/intercambio.md`** (flujo, reglas, protocolo 20-24, confirmación en dos fases con el anfitrión como coordinador, diario en `P2P\intercambios` y reconciliación al reconectar). No se usa `Marshal` ni `pbStartTrade`: el Pokémon viaja con `PokemonCodec` y conserva su OT/ID reales; la animación es `PokemonTradeScene` del juego.
 
-## Batallas link (MVP)
+## Batallas link (MVP, hecho)
 
-Modelo recomendado: **lockstep con orientación del host**.
+Diseño completo, referencias y pruebas en [`combate.md`](combate.md). Resumen:
 
-- Host = índice 0 (abajo).
-- Invitado = índice 1 (arriba).
-- Ambos simulan la misma batalla.
-- Solo se intercambian elecciones.
-- Semilla compartida para `pbRandom`/`pbAIRandom`.
-- Hash de estado al final de cada turno.
-
-Ventajas:
-
-- Se reutiliza toda la lógica de batalla.
-- Poco tráfico.
-- Las animaciones corren en ambos clientes.
-
-Costes:
-
-- El invitado juega “como jugador 2” hasta que se espeje la escena.
-- Hay que parametrizar el menú de cambios para el lado remoto.
-- Hay que detectar desincronización.
-
-### Hooks
-
-- `pbOwnedByPlayer?`: devolver `true` solo para el lado local.
-- `pbCommandPhase`: sustituir `pbChooseEnemyCommand` por espera de red en el lado remoto.
-- `pbSwitchInBetween` / `pbSwitchPlayer` / `pbSwitch`: soportar el lado remoto.
-- `pbRandom` / `pbAIRandom`: PRNG compartido.
-- `pbStartBattleCore`: mensajes de intro/outro neutros para link.
-- `pbGainEXP`, dinero y bolsa: desactivados con `internalbattle=false` en la v1.
-
-### Desincronización
-
-- Hash de estado por turno: HP, estados, boosts, clima, campo, PP, etc.
-- Si difiere: mensaje, fin de batalla y log.
-- Evolución futura: host autoritativo que envía estado/eventos al invitado.
+- **Lockstep con orientación canónica:** los dos juegos simulan la misma batalla con el anfitrión en el índice 0 (abajo) y el invitado en el 1 (arriba); solo viajan las elecciones (`BATTLE_CHOICE`, una por punto de decisión numerado igual en los dos).
+- **PRNG propio** (xorshift32) sembrado con los nonces de los dos: `pbRandom`, `pbAIRandom` y los `rand` sueltos del código de batalla (`P2P::BattleRandHook`). Las animaciones, el mapa y la red siguen con el `rand` global y no lo mueven.
+- **Sin IA para el otro lado:** `pbCommandPhase`, `pbSwitch` y `pbSwitchInBetween` esperan la elección por la red; el lado local usa los menús del juego. Después se registran las dos elecciones igual en los dos juegos.
+- **Hash del estado** al empezar cada fase de comandos (`BATTLE_HASH`), por partes; si difiere se para, se dice qué parte y se registra en `P2Pp2p.log`.
+- **Sin efectos en la partida:** equipos copiados por el códec, `internalbattle = false`, sin EXP, dinero ni Pokérus, interruptores y variables restaurados al salir.
+- Pendiente (Fase 4): espejar la escena para el invitado, objetos de la mochila y dobles.
 
 ## Red
 

@@ -51,24 +51,29 @@ Detalle en `docs/intercambio.md`.
 - [ ] Prueba entre dos PCs por Internet.
 - [ ] Huevos y Pokémon oscuros (ahora se rechazan).
 
-## Fase 3 — Batalla link MVP
+## Fase 3 — Batalla link MVP (código hecho; prueba en el juego pendiente)
 
-- [ ] Crear `PokeBattle_Battle` con parties remotas.
-- [ ] PRNG compartido.
-- [ ] `pbOwnedByPlayer?` para el lado local.
-- [ ] Elecciones por red en `pbCommandPhase`.
-- [ ] Cambios para el lado remoto.
-- [ ] Hash de estado y detección de desync.
-- [ ] Fin de batalla y vuelta al mapa.
-- [ ] Singles, sin objetos.
+Diseño y pruebas: [`combate.md`](combate.md).
+
+- [x] Reto desde el menú Online («Combatir»), aceptar o rechazar en el mapa, equipos por la base común y semilla de los dos lados.
+- [x] Crear `PokeBattle_Battle` con parties remotas (`P2PLinkBattle`, equipos copiados por `PokemonCodec`).
+- [x] PRNG compartido (xorshift32) también para los `rand` sueltos del código de batalla.
+- [x] Orientación canónica: anfitrión índice 0, invitado índice 1 en los dos juegos (`pbOwnedByPlayer?` sin cambiar: la simulación no se invierte).
+- [x] Elecciones por red en `pbCommandPhase`, sin IA para el otro lado.
+- [x] Cambios para el lado remoto: sustitutos tras debilitarse (`pbSwitch`) y a mitad de turno (`pbSwitchInBetween`).
+- [x] Hash de estado por turno y detección de desync (parte que difiere en el log).
+- [x] Fin de batalla, resultado comprobado con el otro y vuelta al mapa sin tocar la partida.
+- [x] Huir = rendirse; tiempo límite por turno con aviso; pausa mientras el enlace reconecta.
+- [x] Singles, sin objetos de la mochila; megaevolución incluida.
+- [ ] Prueba con dos instancias reales del juego.
 
 ## Fase 4 — Pulido
 
 - [ ] Objetos en batalla.
-- [ ] Mega evolución.
+- [x] Mega evolución (en la Fase 3).
 - [ ] Batallas dobles.
-- [ ] Espejar la escena para que cada jugador se vea abajo.
-- [ ] Reconexión.
+- [ ] Espejar la escena para que cada jugador se vea abajo (la simulación ya es canónica; falta la vista del invitado).
+- [x] Reconexión (el combate se pausa durante los 25 s del enlace).
 - [ ] Anti-cheat básico.
 
 ## Fase 5 — Internet y packaging

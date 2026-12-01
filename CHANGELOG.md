@@ -2,22 +2,40 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [Sin publicar]
+## [0.3.0-beta.1] - 2026-12-01
 
 ### Añadido
 - **Intercambiar Pokémon** desde el menú Online con el otro jugador conectado. Cada uno elige con la pantalla del equipo del juego, ve el resumen del Pokémon del otro (o su pantalla de datos) y acepta, cambia o cancela. Al aceptar los dos se guarda la partida (con copia previa en `P2P\copias\`, las 10 últimas) y sale la animación de intercambio del juego, con evolución por intercambio. El Pokémon recibido conserva su entrenador original y su ID, se marca como intercambiado y se registra en la Pokédex. Detalle en `docs/intercambio.md`.
 - **Confirmación en dos fases** con el anfitrión como coordinador y diario en `P2P\intercambios\`: si la conexión se corta o se cierra el juego en mitad del cierre, el intercambio se completa o se anula solo la próxima vez que se conectan los mismos dos jugadores (con el menú Online abierto). Nadie pierde ni duplica un Pokémon salvo que no vuelvan a conectarse nunca (caso límite documentado).
 - Rechazos claros: tu único Pokémon sano, huevos, Pokémon oscuros, especies/objetos/movimientos que no existen en tu juego o datos imposibles, cancelación o rechazo del otro y desconexión. Todo queda en `P2P\p2p.log`.
 - **Base común para intercambio y combate:** `P2P::PokemonCodec` (Pokémon completo por la red con lista blanca de campos, sin `Marshal`, validado contra los datos del juego) y blobs por trozos en la sesión (`Session#send_bulk`/`#take`, tipos 40-41) por debajo del tope de 1.100 B del enlace directo.
+- **Combate link individual** (Fase 3): con la sesión conectada, **Combatir** en el menú Online reta al otro jugador. Al otro le sale en el mapa «X te reta a un combate individual… ¿Aceptas?». Si acepta, los equipos viajan por la base común (`PokemonCodec` + `Session#send_bulk`) y empieza un combate de entrenador contra entrenador con la escena del propio juego. Diseño en [`docs/combate.md`](docs/combate.md).
+  - **Lockstep determinista:** los dos juegos simulan la misma batalla (anfitrión abajo, invitado arriba en los dos) con un PRNG propio (xorshift32) sembrado con los dos lados; `pbRandom`, `pbAIRandom` y los `rand` sueltos del código de batalla (Huevo Mágico, `084:10158`) salen de él, y el `rand` global que mueven las animaciones ya no afecta.
+  - **Elecciones por la red** (`BATTLE_CHOICE`): luchar, megaevolucionar, cambiar, sustitutos tras debilitarse y cambios a mitad de turno (Ida y Vuelta, Botón Escape…). La IA nunca decide por el otro.
+  - **Desincronización:** hash del estado al empezar cada turno (`BATTLE_HASH`); si difiere, el combate se para en los dos con un mensaje y `P2P\p2p.log` dice el turno, qué parte difiere y su contenido.
+  - **Rendirse** con «Huir» (con confirmación; el otro gana), **tiempo límite** de espera (aviso a los 60 s, a los 120 s seguir esperando o terminar), **pausa** mientras el enlace reconecta y fin limpio si la conexión se pierde.
+  - **Sin tocar la partida:** sin EXP, dinero, Pokérus ni evolución; los equipos se curan y se copian (el tuyo vuelve exactamente igual); interruptores y variables se restauran al salir; no se pueden usar objetos de la mochila ni capturar.
+  - `BATTLE_END` con el resultado y el hash final: cada lado comprueba que coincide con su simulación.
+- `Runtime.register_extension`: las funciones de juego reciben cada sesión nueva y se bombean en cada frame.
 
 ### Cambiado
-- El menú Online tiene una opción más: **Intercambiar** (antes de Salir).
+- El menú Online tiene dos opciones más: **Combatir** e **Intercambiar** (antes de Salir). Las opciones se eligen por nombre, no por posición.
 - `TRADE_OFFER`/`ACCEPT`/`CANCEL`/`COMMIT` (20-23) y `TRADE_RECOVER` (24) ya no se rechazan: los registra `trade.rb`.
+- `BATTLE_*` (30-35) y `BATTLE_TEAM` (36) los registra `battle.rb`.
+
+### Limitaciones conocidas
+- El **invitado se ve arriba** (como «rival») y los textos son los del anfitrión: espejar la escena queda para la Fase 4.
+- Solo individuales y sin objetos de la mochila.
+- Sin probar todavía con dos instancias reales del juego (ver `docs/combate.md`).
 
 ### Pruebas
-- 249 tests en verde con Ruby 1.8.7 (eran 170): códec (ida y vuelta sin perder campos, lista blanca, rangos, datos inexistentes, bytes al azar), trozos (también sobre el enlace directo con 30 % de pérdida, desorden y cortes), máquina de estados del intercambio con cancelaciones y caídas en cada fase y el juego cerrado sin guardar, flujo completo con pantallas falsas, las APIs del juego contra los scripts reales y que la lista blanca cubre todas las variables que los scripts asignan al Pokémon (así apareció el `@id` del reto aleatorio, `248 - RandomMain.rb:965`).
+- 279 tests en verde con Ruby 1.8.7 (eran 249): combate y menú.
+- Intercambio y base común: códec (ida y vuelta sin perder campos, lista blanca, rangos, datos inexistentes, bytes al azar), trozos (también sobre el enlace directo con 30 % de pérdida, desorden y cortes), máquina de estados del intercambio con cancelaciones y caídas en cada fase y el juego cerrado sin guardar, flujo completo con pantallas falsas, las APIs del juego contra los scripts reales y que la lista blanca cubre todas las variables que los scripts asignan al Pokémon (así apareció el `@id` del reto aleatorio, `248 - RandomMain.rb:965`).
 - `tools/live_udp_test.rb` sigue dando `LIVE OK`.
 - **Dentro del juego (parcial):** con una copia del juego y una partida de prueba, el códec rechazaba a **todos** los Pokémon reales: en el Ruby del juego `2 ** 40` vale 0 y el tope de `@timeReceived` quedaba en 0. Corregido (sin potencias, con test). Las variables de los Pokémon reales están todas en la lista blanca. El intercambio completo entre dos instancias queda **pendiente** (pasos en `tools/README.md`).
+- `test/test_battle.rb`: PRNG, mensajes, equipo con el códec real, hash, reto y **dos simulaciones en lockstep** sobre `Session` reales (mismo hash cada turno, desync, rendición, tiempo límite, reconexión, conexión perdida, equipo intacto).
+- `test/test_battle_game.rb`: integración en subproceso con clases falsas del juego (reto en el mapa → combate completo → partida intacta; menú «Combatir»).
+- `test/test_api_real.rb`: 43 líneas reales de Pokémon Z que usa el combate.
 
 ## [0.2.0-beta.4] - 2026-12-01
 

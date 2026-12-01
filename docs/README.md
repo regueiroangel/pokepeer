@@ -4,6 +4,7 @@
 |---|---|
 | [`enlace-directo.md`](enlace-directo.md) | Cómo funciona la conexión por código (STUN, hole punching, cifrado) y qué está probado |
 | [`architecture.md`](architecture.md) | Diseño técnico por capas |
+| [`combate.md`](combate.md) | Combate link (Fase 3): lockstep, PRNG, hash, elecciones por la red y pruebas |
 | [`roadmap.md`](roadmap.md) | Plan por fases |
 | [`auditoria-f15.md`](auditoria-f15.md) | Auditoría de la Fase 1.5: fallos encontrados y parches |
 | [`analysis-pokemon-z.md`](analysis-pokemon-z.md) | Análisis técnico del juego (versión 2.18) |

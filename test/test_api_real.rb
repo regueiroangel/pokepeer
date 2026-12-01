@@ -161,6 +161,59 @@ class TestApiReal < TinyTest::Case
       "def Kernel.pbMessageFreeText(message,currenttext,passwordbox,maxlength,width=240,&block)")
   end
 
+  # --- Combate link (battle.rb / battle_engine.rb) --------------------------
+  # Lo que el lockstep sustituye o usa, con la linea exacta del juego.
+  COMBATE = [
+    ["085 - PokeBattle_Battle.rb:257", "def pbAbort"],
+    ["085 - PokeBattle_Battle.rb:264", "def pbRandom(x)"],
+    ["085 - PokeBattle_Battle.rb:265", "return rand(x)"],
+    ["085 - PokeBattle_Battle.rb:268", "def pbAIRandom(x)"],
+    ["085 - PokeBattle_Battle.rb:687", "def pbHasMegaRing(battlerIndex)"],
+    ["085 - PokeBattle_Battle.rb:1083", "def pbAutoChooseMove(idxPokemon,showMessages=true)"],
+    ["085 - PokeBattle_Battle.rb:1120", "def pbRegisterMove(idxPokemon,idxMove,showMessages=true)"],
+    ["085 - PokeBattle_Battle.rb:1396", "def pbRegisterSwitch(idxPokemon,idxOther)"],
+    ["085 - PokeBattle_Battle.rb:1417", "def pbSwitch(favorDraws=false)"],
+    ["085 - PokeBattle_Battle.rb:1708", "def pbRecallAndReplace(index,newpoke,newpokename=-1,batonpass=false,moldbreaker=false)"],
+    ["085 - PokeBattle_Battle.rb:1756", "def pbSwitchInBetween(index,lax,cancancel)"],
+    ["085 - PokeBattle_Battle.rb:1764", "def pbSwitchPlayer(index,lax,cancancel)"],
+    ["085 - PokeBattle_Battle.rb:2062", "def pbRegisterMegaEvolution(index)"],
+    ["085 - PokeBattle_Battle.rb:2151", "def pbGainEXP"],
+    ["085 - PokeBattle_Battle.rb:2753", "rescue BattleAbortedException"],
+    ["085 - PokeBattle_Battle.rb:2941", "($game_switches[279] && @turncount>=2) || ($game_switches[453] && @turncount>=3)"],
+    ["085 - PokeBattle_Battle.rb:2996", "def pbCommandPhase"],
+    ["085 - PokeBattle_Battle.rb:4408", "def pbEndOfBattle(canlose=false)"],
+    ["081 - PokeBattle_Battler.rb:3764", "newpoke=@battle.pbSwitchInBetween(i,true,false)"],
+    ["084 - PokeBattle_MoveEffects.rb:10158", "move = pool[rand(pool.length)]"],
+    ["043 - PBDebug.rb:2", "def PBDebug.logonerr"],
+    ["043 - PBDebug.rb:5", "rescue"],
+    ["088 - PokeBattle_Scene.rb:1336", "MESSAGEBOX = 1"],
+    ["088 - PokeBattle_Scene.rb:1357", "def pbGraphicsUpdate"],
+    ["088 - PokeBattle_Scene.rb:1487", "def pbShowCommands(msg,commands,defaultValue)"],
+    ["088 - PokeBattle_Scene.rb:1528", "def pbFrameUpdate(cw=nil)"],
+    ["088 - PokeBattle_Scene.rb:2098", "def pbEndBattle(result)"],
+    ["088 - PokeBattle_Scene.rb:2331", "def pbCommandMenu(index)"],
+    ["088 - PokeBattle_Scene.rb:2402", "def pbFightMenu(index)"],
+    ["088 - PokeBattle_Scene.rb:2649", "def pbSwitch(index,lax,cancancel)"],
+    ["088 - PokeBattle_Scene.rb:2651", "partypos=@battle.party1order"],
+    ["207 - Menu Mejorado.rb:1104", "def rand(a = nil, b = nil)"],
+    ["099 - PField_Field.rb:469", "def pbNewBattleScene"],
+    ["099 - PField_Field.rb:473", "def pbSceneStandby"],
+    ["191 - Transiciones.rb:1360", "def pbBattleAnimation(bgm=nil,trainerid=-1,trainername=\"\")"],
+    ["172 - PSystem_Utilities NUEVO.rb:1540", "def pbGetTrainerBattleBGM(trainer)"],
+    ["113 - PokeBattle_Trainer.rb:274", "def initialize(name,trainertype)"],
+    ["011 - Game_Switches.rb:13", "@data = []"],
+    ["012 - Game_Variables.rb:13", "@data = []"],
+    ["053 - Messages.rb:1022", "def Kernel.pbConfirmMessage(message,&block)"],
+    ["123 - PokeBattle_Pokemon.rb:765", "def heal"],
+    ["231 - Sistema de Puntos.rb:37", "def pbFaint(showMessage=true)"],
+    ["249 - Combate Inverso.rb:404", "def initialize(scene,p1,p2,player,opponent,inverse=false)"]
+  ]
+
+  def test_combate_apis_reales
+    return unless scripts_disponibles?
+    COMBATE.each { |spec, fragmento| assert_api_line(spec, fragmento) }
+  end
+
   # --- El codigo no debe usar APIs que NO existen en el juego ---------------
   def test_fuentes_sin_API_inexistentes_ni_prohibidas
     prohibidas = /Window_Base|Window_Command\.new|Input::F8|require_relative|JSON\.|Marshal\.(load|dump)|Thread\.new/

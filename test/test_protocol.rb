@@ -12,7 +12,8 @@ class TestProtocol < TinyTest::Case
     assert_equal(20, P2P::Protocol::TRADE_OFFER)
     assert_equal(30, P2P::Protocol::BATTLE_CHALLENGE)
     assert_equal(false, P2P::Protocol.implemented?(P2P::Protocol::TRADE_OFFER))
-    assert_equal(false, P2P::Protocol.allowed?(P2P::Protocol::BATTLE_END))
+    # El combate registra los suyos (battle.rb, Protocol.register).
+    assert_equal(true, P2P::Protocol.implemented?(P2P::Protocol::BATTLE_END))
     assert_equal(true, P2P::Protocol.implemented?(P2P::Protocol::HELLO))
   end
 

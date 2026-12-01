@@ -46,6 +46,18 @@ module P2P
       @instance ||= new
     end
 
+    # Extensiones sobre la sesion (combate, intercambio...): objetos con
+    # attach(runtime, session), llamado con cada sesion nueva, y
+    # update(runtime), llamado en cada frame. Un fallo queda en el log.
+    def self.extensions
+      @extensions ||= []
+    end
+
+    def self.register_extension(extension)
+      extensions << extension unless extensions.include?(extension)
+      extension
+    end
+
     def initialize(opts = {})
       @log = opts[:log]
       @log = Log.new(opts[:log_path] || "P2P/p2p.log") unless @log
@@ -294,6 +306,7 @@ module P2P
           end
         end
         @session.update if @session && @session.state != :closed
+        each_extension { |extension| extension.update(self) }
       rescue Exception => error
         @last_error = "error en update: #{error.class}: #{error.message}"
         log(@last_error)
@@ -459,7 +472,19 @@ module P2P
       @session = P2P::Session.new(adapter, identity,
         :role => role, :logger => @log)
       @session.start
+      session = @session
+      each_extension { |extension| extension.attach(self, session) }
       @session
+    end
+
+    def each_extension
+      Runtime.extensions.each do |extension|
+        begin
+          yield extension
+        rescue Exception => error
+          log("error en la extension #{extension.class}: #{error.class}: #{error.message}")
+        end
+      end
     end
 
     def log(message)
