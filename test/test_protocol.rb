@@ -77,13 +77,18 @@ class TestProtocol < TinyTest::Case
     end
   end
 
+  # Lo no registrado se rechaza antes de mirar el payload. TRADE_OFFER ya
+  # esta registrado (trade.rb) pero como blob: suelto no se decodifica.
   def test_lista_blanca_rechaza_trade
-    frame = P2P::Protocol.encode(P2P::Protocol::TRADE_OFFER, "cualquier cosa")
-    begin
-      P2P::Protocol.decode_frame(frame)
-      raise "deberia rechazar TRADE_OFFER"
-    rescue P2P::Error => e
-      assert_include(e.message, "lista blanca")
+    [[77, "lista blanca"], [50, "lista blanca"],
+     [P2P::Protocol::TRADE_OFFER, "sin esquema"]].each do |type, fragment|
+      frame = P2P::Protocol.encode(type, "cualquier cosa")
+      begin
+        P2P::Protocol.decode_frame(frame)
+        raise "deberia rechazar #{type}"
+      rescue P2P::Error => e
+        assert_include(e.message, fragment)
+      end
     end
   end
 

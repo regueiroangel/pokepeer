@@ -36,10 +36,51 @@ Añadir **intercambios** y **batallas link** a Pokémon Z sin servidor central d
 - `src/p2p_preload.rb` es la entrada principal desde `mkxp.json`. Engancha `Graphics.update` y espera, sin hilos, a que existan `Scene_Map`, `Input` y las clases de ventana para instalar. No restaura `Graphics.update` porque el juego lo reenvuelve en `062 - Transitions.rb:11` y `229 - TurboNuevo.rb:40/54` (turbo).
 - Código de sala opcional: **no implementado** en Fase 1.
 
+### 2b. Base común de las funciones: Pokémon por la red y blobs
+
+La usan el intercambio (tipos 20-29) y el combate (30-39). Rangos: **intercambio 20-29, combate 30-39, base 40-49**.
+
+**Tipos de cada función** (`src/p2p/protocol.rb`): cada función registra los suyos en su propio archivo, sin tocar `protocol.rb`:
+
+```ruby
+P2P::Protocol.register(P2P::Protocol::TRADE_ACCEPT, "TRADE_ACCEPT", [["trade", :s], ["hash", :i]])
+P2P::Protocol.register(P2P::Protocol::TRADE_OFFER, "TRADE_OFFER")   # sin esquema = blob
+```
+
+- Solo se pueden registrar tipos de 10 a 39 que no sean de la sesión; volver a registrar uno lo sustituye.
+- `Protocol.pack_fields(schema, values)` / `unpack_fields(schema, bytes)`: el mismo formato `[2 bytes longitud][bytes]` de los mensajes, para meter varios campos dentro de un blob.
+
+**Sesión** (`src/p2p/session.rb`):
+
+| Método | Qué hace |
+|---|---|
+| `send_message(tipo, hash)` | Mensaje pequeño de un tipo registrado **con** esquema. `false` si no está conectada. |
+| `send_bulk(tipo, datos)` | Blob de un tipo registrado **sin** esquema, de 0 a 64 KiB (`BULK_MAX`), partido en trozos `BULK_DATA` (40) de 900 B (`BULK_CHUNK`; cada frame < 1.100 B, `Link::MAX_FRAME`). Devuelve el id o `false`. |
+| `take(tipos)` | Saca del buzón, en orden de llegada, lo de esos tipos (Array o Range): `[tipo, Hash]` o `[tipo, String]` (blob ya entero). Lo demás se queda para su función. |
+| `inbox_size`, `partial_bulks` | Para tests y el log. |
+
+Reglas: mensajes de funciones antes del saludo, trozos que no cuadran (empiezan a mitad, cambian de tamaño, superan lo anunciado o el tope, tipo no registrado), más de 4 blobs a medias (`BULK_OPEN_MAX`) o más de 256 mensajes sin recoger (`INBOX_MAX`) **cortan la sesión**. Si la sesión se cae o se cierra, lo que estaba a medias se descarta (nunca se entrega un blob incompleto); `BULK_ABORT` (41) descarta uno concreto. El enlace directo ya es fiable y ordenado, y reenvía lo pendiente tras una reconexión sin perder ni duplicar (`test/test_link_bulk.rb`).
+
+**Pokémon** (`src/p2p/pokemon_codec.rb`):
+
+| Método | Qué hace |
+|---|---|
+| `PokemonCodec.encode(pkmn)` | `PokeBattle_Pokemon` → `String` binario (`"PZK"` + versión + campos). |
+| `PokemonCodec.decode(blob)` | Blob → `PokeBattle_Pokemon` nuevo, validado contra los datos de este juego. |
+| `PokemonCodec.check(pkmn)` | `encode` + `decode` + comparación campo a campo; devuelve el blob o lanza. |
+| `PokemonCodec.snapshot(pkmn)` | Hash comparable de los campos de la lista blanca. |
+| `PokemonCodec.identity(pkmn)` | Identidad estable (`personalID`, `trainerID`, OT): no cambia al evolucionar ni al cambiar de mote. |
+
+- Todo fallo es `P2P::Error` con el campo y el motivo. **Sin `Marshal`**.
+- Lista blanca con id fijo por campo, tipo y rango (`FIELDS`): especie, forma (también las megas de Z), `formTime`, `personalID`, OT/ID/sexo del OT, idioma, experiencia, IVs, EVs (≤ 510), PS y estado, Pokérus, objeto (y los de combate `itemRecycle`/`itemInitial`/`belch`), carta (`PokemonMail`), fusión (un Pokémon dentro, un nivel), mote, felicidad, pasos de huevo, 0-4 movimientos con PP y Más PP, primeros movimientos, Poké Ball, marcas, datos de obtención, flags de habilidad/género/naturaleza/shiny, cintas, Repartir Exp., estadísticas de concurso, fechas, los campos de los Pokémon oscuros y el `@id` del reto aleatorio. Fuentes: `123 - PokeBattle_Pokemon.rb:6-56`, `124 - Pokemon_MultipleForms.rb:2-24`, `126 - Pokemon_ShadowPokemon.rb:351-357`, `203 - RepExp.rb:18`, `248 - RandomMain.rb:965`, `065 - PBMove.rb:65-89`, `120 - PItem_Mail.rb:2-13`.
+- No viajan: las estadísticas (`calcStats` las recalcula al decodificar, `123:851-881`) y `@chatter` (la grabación de voz de Chatot, `128 - Pokemon_Chatter.rb:2`; se avisa en el log). Cualquier otra variable de instancia hace que `encode` falle: mejor no mandar que mandar a medias.
+- `decode` crea el Pokémon con `allocate` (sin tirar dados ni leer archivos), comprueba que la especie, los movimientos y los objetos existen en **este** juego (constantes de `PBSpecies`/`PBMoves` como `getConstantName`, `178 - Compiler.rb:727`; objetos en `$ItemData`, `116 - PItem_Items.rb:19`), el nivel 1-100 por la tabla de experiencia, los PP por debajo de su máximo, los PS por debajo de los totales y que los textos son UTF-8 sin caracteres de control. Los textos salen en UTF-8 para que no choquen con los del juego en Ruby 3.
+- Clases falsas del juego para tests: `test/fake_game.rb` (`fake_full_pokemon` tiene todos los campos).
+
 ### 3. Juego — pendiente
 
 - `presence.rb`: mapa, posición, dirección, charset.
-- `trade.rb`: oferta, confirmación, aplicación, guardado.
+- `trade.rb` + `trade_ui.rb`: oferta, confirmación en dos fases, aplicación, guardado (hecho, ver `docs/intercambio.md`).
 - `battle.rb`: creación de batalla, semilla, elecciones, hash de estado.
 
 ## Protocolo (propuesta)
@@ -51,16 +92,19 @@ Añadir **intercambios** y **batallas link** a Pokémon Z sin servidor central d
 | 3 | REJECT | S→C | motivo |
 | 10 | POS | C↔S | map_id, x, y, dir, charset |
 | 11 | CHAT | C↔S | texto |
-| 20 | TRADE_OFFER | C↔S | Pokémon serializado + resumen |
-| 21 | TRADE_ACCEPT | C↔S | ok |
-| 22 | TRADE_CANCEL | C↔S | motivo |
-| 23 | TRADE_COMMIT | C↔S | ok |
+| 20 | TRADE_OFFER | C↔S | blob: nonce + Pokémon codificado |
+| 21 | TRADE_ACCEPT | C↔S | trade, hash de las dos ofertas |
+| 22 | TRADE_CANCEL | C↔S | nonce, motivo |
+| 23 | TRADE_COMMIT | C↔S | trade, paso (1 preparado, 2 adelante, 3 hecho) |
+| 24 | TRADE_RECOVER | C↔S | trade, estado, pregunta/respuesta |
 | 30 | BATTLE_CHALLENGE | C↔S | reglas, party, trainer |
 | 31 | BATTLE_ACCEPT | C↔S | party, trainer |
 | 32 | BATTLE_SEED | S→C | semilla |
 | 33 | BATTLE_CHOICE | C↔S | turno, battler, acción, índice, objetivo |
 | 34 | BATTLE_HASH | C↔S | turno, hash |
 | 35 | BATTLE_END | C↔S | resultado |
+| 40 | BULK_DATA | C↔S | id, tipo, total, posición, trozo (base común) |
+| 41 | BULK_ABORT | C↔S | id, motivo (base común) |
 | 90 | PING | C↔S | timestamp |
 | 91 | PONG | C↔S | timestamp |
 
@@ -68,21 +112,7 @@ El payload de los tipos implementados usa un codec binario con lista blanca (`sr
 
 ## Intercambios
 
-Flujo:
-
-1. Ambos jugadores abren el menú de trade.
-2. Cada uno elige un Pokémon.
-3. Se envía `Marshal.dump(pokemon)` + metadatos.
-4. Cada cliente muestra el Pokémon recibido y pide confirmación.
-5. Confirmación bidireccional.
-6. Se aplica `pbStartTrade`.
-7. Se guarda la partida.
-
-Puntos a corregir en el código original:
-
-- `pbStartTrade` llama a `setForeignID`, que inventa un ID aleatorio. Hay que fijar el ID/OT reales del jugador remoto.
-- `pbStartTrade` pasa `trainerGender` como `trainertype` al constructor. Para online conviene pasar un `trainertype` válido.
-- Evitar duplicación: confirmación en dos fases y log de trade.
+Hecho en la Fase 2: **`docs/intercambio.md`** (flujo, reglas, protocolo 20-24, confirmación en dos fases con el anfitrión como coordinador, diario en `P2P\intercambios` y reconciliación al reconectar). No se usa `Marshal` ni `pbStartTrade`: el Pokémon viaja con `PokemonCodec` y conserva su OT/ID reales; la animación es `PokemonTradeScene` del juego.
 
 ## Batallas link (MVP)
 
@@ -131,7 +161,7 @@ Costes:
 
 ## Seguridad
 
-- `Marshal.load` de datos remotos es peligroso: el protocolo de sesión ya usa un serializador con lista blanca y nunca llama a `Marshal.load`. El trade (Fase 2) deberá hacer lo mismo.
+- `Marshal.load` de datos remotos es peligroso: el protocolo de sesión ya usa un serializador con lista blanca y nunca llama a `Marshal.load`. El intercambio (Fase 2) tampoco: usa `PokemonCodec` con lista blanca.
 - Validar species, nivel, movimientos, habilidad, objeto, IVs/EVs.
 - El host puede validar la party del invitado, pero no hay anti-cheat fuerte en P2P.
 - Código de sesión para evitar conexiones accidentales.

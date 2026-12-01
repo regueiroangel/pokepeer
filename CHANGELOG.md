@@ -2,6 +2,23 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar]
+
+### Añadido
+- **Intercambiar Pokémon** desde el menú Online con el otro jugador conectado. Cada uno elige con la pantalla del equipo del juego, ve el resumen del Pokémon del otro (o su pantalla de datos) y acepta, cambia o cancela. Al aceptar los dos se guarda la partida (con copia previa en `P2P\copias\`, las 10 últimas) y sale la animación de intercambio del juego, con evolución por intercambio. El Pokémon recibido conserva su entrenador original y su ID, se marca como intercambiado y se registra en la Pokédex. Detalle en `docs/intercambio.md`.
+- **Confirmación en dos fases** con el anfitrión como coordinador y diario en `P2P\intercambios\`: si la conexión se corta o se cierra el juego en mitad del cierre, el intercambio se completa o se anula solo la próxima vez que se conectan los mismos dos jugadores (con el menú Online abierto). Nadie pierde ni duplica un Pokémon salvo que no vuelvan a conectarse nunca (caso límite documentado).
+- Rechazos claros: tu único Pokémon sano, huevos, Pokémon oscuros, especies/objetos/movimientos que no existen en tu juego o datos imposibles, cancelación o rechazo del otro y desconexión. Todo queda en `P2P\p2p.log`.
+- **Base común para intercambio y combate:** `P2P::PokemonCodec` (Pokémon completo por la red con lista blanca de campos, sin `Marshal`, validado contra los datos del juego) y blobs por trozos en la sesión (`Session#send_bulk`/`#take`, tipos 40-41) por debajo del tope de 1.100 B del enlace directo.
+
+### Cambiado
+- El menú Online tiene una opción más: **Intercambiar** (antes de Salir).
+- `TRADE_OFFER`/`ACCEPT`/`CANCEL`/`COMMIT` (20-23) y `TRADE_RECOVER` (24) ya no se rechazan: los registra `trade.rb`.
+
+### Pruebas
+- 249 tests en verde con Ruby 1.8.7 (eran 170): códec (ida y vuelta sin perder campos, lista blanca, rangos, datos inexistentes, bytes al azar), trozos (también sobre el enlace directo con 30 % de pérdida, desorden y cortes), máquina de estados del intercambio con cancelaciones y caídas en cada fase y el juego cerrado sin guardar, flujo completo con pantallas falsas, las APIs del juego contra los scripts reales y que la lista blanca cubre todas las variables que los scripts asignan al Pokémon (así apareció el `@id` del reto aleatorio, `248 - RandomMain.rb:965`).
+- `tools/live_udp_test.rb` sigue dando `LIVE OK`.
+- **Dentro del juego (parcial):** con una copia del juego y una partida de prueba, el códec rechazaba a **todos** los Pokémon reales: en el Ruby del juego `2 ** 40` vale 0 y el tope de `@timeReceived` quedaba en 0. Corregido (sin potencias, con test). Las variables de los Pokémon reales están todas en la lista blanca. El intercambio completo entre dos instancias queda **pendiente** (pasos en `tools/README.md`).
+
 ## [0.2.0-beta.4] - 2026-12-01
 
 Versión **0.2.0-beta.4** (`P2P::MOD_VERSION`). Mismo protocolo (2) que beta.3, pero los dos jugadores deben tener la misma versión: con beta.3 la conexión se rechaza y el mensaje dice la versión de cada uno.

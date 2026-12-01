@@ -94,11 +94,11 @@ class TestRuntimeMenu < TinyTest::Case
   def test_menu_comandos_y_salida
     stub = StubRuntime.new
     menu = P2P::MenuModel.new(stub, :prompt => proc { "192.168.1.5:45690" })
-    assert_equal(["Crear sala online", "Unirse online", "Crear sala LAN", "Unirse por IP:puerto", "Salir"], P2P::MenuModel::COMMANDS)
+    assert_equal(["Crear sala online", "Unirse online", "Crear sala LAN", "Unirse por IP:puerto", "Intercambiar", "Salir"], P2P::MenuModel::COMMANDS)
     menu.choose(2)
     menu.choose(3)
     assert_equal([[:host], [:join, "192.168.1.5:45690"]], stub.calls)
-    assert_equal(:exit, menu.choose(4))
+    assert_equal(:exit, menu.choose(5))
     assert_equal([[:host], [:join, "192.168.1.5:45690"], [:leave]], stub.calls)
   end
 
