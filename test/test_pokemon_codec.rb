@@ -238,6 +238,21 @@ class TestPokemonCodec < TinyTest::Case
     assert(Codec.identity(other) != before)
   end
 
+  # En el Ruby del juego "2 ** 40" valia 0: el codec no usa potencias y
+  # acepta las fechas reales (timeReceived de una partida: 1.7e9-1.8e9).
+  def test_sin_potencias_y_fechas_reales
+    source = File.read(File.join($P2P_ROOT, "src/p2p/pokemon_codec.rb"))
+    codigo = source.split("\n").reject { |l| l.strip =~ /\A#/ }.join("\n")
+    assert_equal(nil, codigo[/\*\*/], "no usar ** en el codec")
+    pkmn = PokeBattle_Pokemon.new(PBSpecies::PIKACHU, 10)
+    pkmn.timeReceived = 1_781_816_318
+    pkmn.timeEggHatched = 1_718_631_887
+    pkmn.formTime = 0xFFFFFFFF
+    copy = Codec.decode(Codec.check(pkmn))
+    assert_equal(1_781_816_318, copy.timeReceived)
+    assert_equal(0xFFFFFFFF, copy.formTime)
+  end
+
   def test_sin_marshal_ni_hilos
     source = File.read(File.join($P2P_ROOT, "src/p2p/pokemon_codec.rb"))
     assert_equal(nil, source[/Thread|Marshal\.(load|dump)|require_relative|JSON\.|\beval\b/])
