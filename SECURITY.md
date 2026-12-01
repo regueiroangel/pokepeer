@@ -15,7 +15,7 @@ El enlace directo cifra y autentica cada paquete con **ChaCha20-Poly1305**. En l
 
 - **Los códigos son secretos:** quien vea los dos códigos mientras os los pasáis puede unirse. Compártelos solo por un canal privado, con la persona que quieres.
 - La implementación criptográfica está en Ruby puro y **no ha sido auditada** (solo validada con los vectores del RFC 8439). No hay secreto hacia adelante.
-- **No protege de un juego modificado o de un rival tramposo.** La validación de Pokémon y el intercambio en dos fases llegarán con esa fase.
+- **No protege de un juego modificado o de un rival tramposo.** Los Pokémon que llegan por la red se validan contra los datos de tu juego y el intercambio es en dos fases, pero un cliente modificado podría mandar un equipo elegido a mano.
 - La IP pública de cada jugador va dentro del código y el otro jugador la conoce.
 - En el modo LAN / IP:puerto (TCP) el tráfico **no va cifrado**; úsalo solo en redes de confianza o dentro de Tailscale.
 - El kit instala archivos junto al juego: descárgalo solo desde las [Releases](../../releases) de este repositorio.

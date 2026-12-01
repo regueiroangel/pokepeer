@@ -1,4 +1,4 @@
-# Regresiones de la auditoria F1.5 (docs/auditoria-f15.md). Cada test
+# Regresiones de la auditoria F1.5. Cada test
 # reproduce un fallo real encontrado en el codigo y debe fallar sin su parche.
 #
 # Opcional (no hace falta para el verde):

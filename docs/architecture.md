@@ -25,7 +25,7 @@ Añadir **intercambios** y **batallas link** a Pokémon Z sin servidor central d
 - Tope de 1 MiB al buffer de entrada: un frame excesivo cierra la conexión.
 - Probado como cliente y servidor en Windows (Fase 0) y con winsock falso en Linux.
 
-### 2. Sesión — `src/p2p/session.rb` (hecha, pendiente de prueba en Windows)
+### 2. Sesión — `src/p2p/session.rb` (hecha)
 
 - Handshake: protocolo, versión del juego (**v2.18**), hash de datos, nombre, trainer ID, `trainertype`, género.
 - `HELLO` -> `WELCOME`/`REJECT` con motivo claro; validación también en `WELCOME`.
@@ -34,7 +34,6 @@ Añadir **intercambios** y **batallas link** a Pokémon Z sin servidor central d
 - `src/p2p/transport.rb` abstrae la conexión (`send_frame`, `poll`, `closed?`) y proporciona un transporte falso para tests.
 - `src/p2p/runtime.rb` + `src/p2p/menu.rb` + `src/p2p_loader.rb`: crear sala / unirse / salir y log en `P2P/p2p.log`. El menú se abre desde la recepcionista de los Centros Pokémon (`src/p2p/npc.rb`, engancha `Interpreter#command_101`) o, si no está (interruptor 759), desde el Tablón de Misiones; F7/Ctrl+O solo con `$DEBUG` (F8 es del turbo).
 - `src/p2p_preload.rb` es la entrada principal desde `mkxp.json`. Engancha `Graphics.update` y espera, sin hilos, a que existan `Scene_Map`, `Input` y las clases de ventana para instalar. No restaura `Graphics.update` porque el juego lo reenvuelve en `062 - Transitions.rb:11` y `229 - TurboNuevo.rb:40/54` (turbo).
-- Código de sala opcional: **no implementado** en Fase 1.
 
 ### 2b. Base común de las funciones: Pokémon por la red y blobs
 
@@ -77,21 +76,20 @@ Reglas: mensajes de funciones antes del saludo, trozos que no cuadran (empiezan 
 - `decode` crea el Pokémon con `allocate` (sin tirar dados ni leer archivos), comprueba que la especie, los movimientos y los objetos existen en **este** juego (constantes de `PBSpecies`/`PBMoves` como `getConstantName`, `178 - Compiler.rb:727`; objetos en `$ItemData`, `116 - PItem_Items.rb:19`), el nivel 1-100 por la tabla de experiencia, los PP por debajo de su máximo, los PS por debajo de los totales y que los textos son UTF-8 sin caracteres de control. Los textos salen en UTF-8 para que no choquen con los del juego en Ruby 3.
 - Clases falsas del juego para tests: `test/fake_game.rb` (`fake_full_pokemon` tiene todos los campos).
 
-### 3. Juego — pendiente
+### 3. Juego
 
-- `presence.rb`: mapa, posición, dirección, charset.
 - `trade.rb` + `trade_ui.rb`: oferta, confirmación en dos fases, aplicación, guardado (hecho, ver `docs/intercambio.md`).
 - `battle.rb` + `battle_engine.rb` (**hecho**, Fase 3): combate individual en lockstep; ver [`combate.md`](combate.md).
 
-## Protocolo (propuesta)
+## Protocolo
 
 | Tipo | Nombre | Dirección | Payload |
 |---|---|---|---|
 | 1 | HELLO | C↔S | versión, juego, hash, jugador |
 | 2 | WELCOME | S→C | sesión, host |
 | 3 | REJECT | S→C | motivo |
-| 10 | POS | C↔S | map_id, x, y, dir, charset |
-| 11 | CHAT | C↔S | texto |
+| 10 | POS | C↔S | map_id, x, y, dir, charset (reservado, sin usar) |
+| 11 | CHAT | C↔S | texto (reservado, sin usar) |
 | 20 | TRADE_OFFER | C↔S | blob: nonce + Pokémon codificado |
 | 21 | TRADE_ACCEPT | C↔S | trade, hash de las dos ofertas |
 | 22 | TRADE_CANCEL | C↔S | nonce, motivo |
@@ -128,14 +126,13 @@ Diseño completo, referencias y pruebas en [`combate.md`](combate.md). Resumen:
 
 ## Red
 
-- LAN: directo.
-- Internet: UPnP o puerto abierto; si no, Tailscale/ZeroTier.
-- CGNAT: relay comunitario.
-- Sin cifrado propio: usar Tailscale/WireGuard para Internet o añadir TLS más adelante.
+- **Internet:** enlace directo por código (STUN + hole punching UDP, cifrado ChaCha20-Poly1305), sin servidores propios. Ver [`enlace-directo.md`](enlace-directo.md).
+- **LAN / Tailscale:** TCP directo por IP:puerto (45690), sin cifrar.
+- **Sin relay:** con un NAT simétrico o CG-NAT en los dos lados no conecta; la alternativa es Tailscale.
 
 ## Seguridad
 
 - `Marshal.load` de datos remotos es peligroso: el protocolo de sesión ya usa un serializador con lista blanca y nunca llama a `Marshal.load`. El intercambio (Fase 2) tampoco: usa `PokemonCodec` con lista blanca.
 - Validar species, nivel, movimientos, habilidad, objeto, IVs/EVs.
 - El host puede validar la party del invitado, pero no hay anti-cheat fuerte en P2P.
-- Código de sesión para evitar conexiones accidentales.
+- Los dos códigos del enlace directo evitan conexiones accidentales y ajenas.
