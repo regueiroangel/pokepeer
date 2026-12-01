@@ -214,6 +214,34 @@ class TestApiReal < TinyTest::Case
     COMBATE.each { |spec, fragmento| assert_api_line(spec, fragmento) }
   end
 
+  # --- Modo aleatorio del combate (random_team.rb) --------------------------
+  # El generador de la Fabrica de Batalla que se reutiliza y el reto
+  # aleatorio de Z que se apaga mientras genera y durante el combate.
+  ALEATORIO = [
+    ["158 - PBattle_OrgBattleGenerator.rb:318", "def pbRandomPokemonFromRule(rule,trainer)"],
+    ["158 - PBattle_OrgBattleGenerator.rb:335", "next if level<minimumLevel(species)"],
+    ["157 - PBattle_OrgBattleRules.rb:1425", "def pbBattleFactoryRules(double,openlevel)"],
+    ["157 - PBattle_OrgBattleRules.rb:574", "class SpeciesClause"],
+    ["157 - PBattle_OrgBattleRules.rb:639", "class ItemClause"],
+    ["156 - PBattle_OrgBattle.rb:193", "def createPokemon(level,iv,trainer)"],
+    ["127 - Pokemon_Evolution.rb:71", "def pbGetEvolvedFormData(species)"],
+    ["127 - Pokemon_Evolution.rb:151", "def pbGetMinimumLevel(species)"],
+    ["123 - PokeBattle_Pokemon.rb:59", "EVSTATLIMIT = 252"],
+    ["123 - PokeBattle_Pokemon.rb:129", "def level=(value)"],
+    ["123 - PokeBattle_Pokemon.rb:851", "def calcStats"],
+    ["248 - RandomMain.rb:6", "SWITCH = 409"],
+    ["248 - RandomMain.rb:849", "def random_enabled?"],
+    ["248 - RandomMain.rb:1010", "alias randomized_init initialize"],
+    ["248 - RandomMain.rb:1014", "species = random_species unless wild_paused? || random_species_paused?"],
+    ["248 - RandomMain.rb:1052", "alias type1_random type1"],
+    ["248 - RandomMain.rb:1154", "alias random_getAbilityList getAbilityList"]
+  ]
+
+  def test_aleatorio_apis_reales
+    return unless scripts_disponibles?
+    ALEATORIO.each { |spec, fragmento| assert_api_line(spec, fragmento) }
+  end
+
   # --- El codigo no debe usar APIs que NO existen en el juego ---------------
   def test_fuentes_sin_API_inexistentes_ni_prohibidas
     prohibidas = /Window_Base|Window_Command\.new|Input::F8|require_relative|JSON\.|Marshal\.(load|dump)|Thread\.new/

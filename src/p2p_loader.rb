@@ -12,7 +12,7 @@ module P2P
     PURE_FILES = ["core.rb", "crypto.rb", "link.rb", "protocol.rb",
                   "transport.rb", "session.rb", "runtime.rb", "npc.rb",
                   "pokemon_codec.rb", "trade.rb", "trade_ui.rb",
-                  "battle.rb", "battle_engine.rb"]
+                  "battle.rb", "random_team.rb", "battle_engine.rb"]
     # UI: menu.rb define MenuModel siempre y solo crea la escena si el juego
     # ya cargo las clases de ventana; por eso es seguro cargarlo en preload.
     # ui.rb (pantalla con fondo pixel, P2P/gfx) solo necesita Sprite/Bitmap,

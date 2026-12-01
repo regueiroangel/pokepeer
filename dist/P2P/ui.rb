@@ -33,6 +33,7 @@ module P2P
       "Como estan" => "Cada Pok\303\251mon con su nivel de ahora.",
       "Todos a nivel 50" => "Equipos igualados a nivel 50.",
       "Todos a nivel 100" => "Equipos igualados a nivel 100.",
+      "Aleatorio" => "6 Pok\303\251mon al azar cada uno, a nivel 50 y en su \303\272ltima evoluci\303\263n.",
       "No retar" => "Vuelve al men\303\272 sin enviar el reto."
     } unless const_defined?(:HELP)
 

@@ -2,6 +2,21 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.4.0-beta.2] - 2026-12-01
+
+Nuevo modo de combate **Aleatorio**. Los dos jugadores deben instalar la misma versión.
+
+### Añadido
+- **Combate aleatorio:** nueva opción **Aleatorio** al retar. Cada jugador lleva 6 Pokémon al azar, todos a nivel 50 y en su última evolución; fuera de eso puede salir cualquier especie, con objeto, naturaleza, EVs y movimientos al azar. Se reutiliza el generador de la Fábrica de Batalla del juego (`pbRandomPokemonFromRule` + `pbBattleFactoryRules`); el equipo de la partida no se toca. Detalle en [`docs/combate.md`](docs/combate.md#modo-aleatorio).
+- `tools/ingame_random_test.rb`: prueba del generador dentro del juego real (solo pruebas).
+
+### Corregido
+- **Desincronización con el reto aleatorio de Z encendido:** con el interruptor 409, habilidades y tipos salían de las tablas al azar de cada partida. Ahora se apaga durante el combate link.
+
+### Notas
+- La regla nueva (`team=random`) solo la entiende esta versión, así que `MOD_VERSION` sube a `0.4.0-beta.2`: el saludo rechaza mezclar versiones y una 0.4.0-beta.1 no puede aceptar un reto aleatorio mandando su equipo normal.
+- El combate aleatorio completo entre dos juegos solo se ha probado con clases falsas; la generación del equipo sí se probó dentro del juego real.
+
 ## [0.4.0-beta.1] - 2026-12-01
 
 Primera beta con la **pantalla Online nueva**: el menú deja de ser una lista de texto y pasa a ser una pantalla propia, integrada con el estilo del juego.

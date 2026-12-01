@@ -5,7 +5,7 @@
 module P2P
   # Version del mod: la que ve el jugador en el menu Online y en p2p.log.
   # Cambiarla en cada release (CHANGELOG.md).
-  MOD_VERSION = "0.4.0-beta.1" unless const_defined?(:MOD_VERSION)
+  MOD_VERSION = "0.4.0-beta.2" unless const_defined?(:MOD_VERSION)
 
   module Protocol
     MAX_FRAME = 1024 * 1024 unless const_defined?(:MAX_FRAME)

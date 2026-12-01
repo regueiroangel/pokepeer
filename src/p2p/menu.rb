@@ -165,10 +165,13 @@ module P2P
     # eleccion viaja en el reto. El nombre manda, nunca la posicion.
     # "No retar" va la ultima: cancelar (X) devuelve la ultima opcion, y antes
     # eso era "Todos a nivel 100" y mandaba el reto sin querer.
+    # "Aleatorio": cada uno combate con 6 Pokemon al azar a nivel 50, todos
+    # en su ultima evolucion (random_team.rb; docs/combate.md).
     LEVEL_OPTIONS = ["Como estan", "Todos a nivel 50", "Todos a nivel 100",
-                     "No retar"] unless const_defined?(:LEVEL_OPTIONS)
+                     "Aleatorio", "No retar"] unless const_defined?(:LEVEL_OPTIONS)
     LEVEL_BY_NAME = { "Como estan" => 0, "Todos a nivel 50" => 50,
-                      "Todos a nivel 100" => 100 } unless const_defined?(:LEVEL_BY_NAME)
+                      "Todos a nivel 100" => 100,
+                      "Aleatorio" => :random } unless const_defined?(:LEVEL_BY_NAME)
 
     attr_reader :status
 
@@ -179,6 +182,8 @@ module P2P
     #   :on_message proc { |estado| }  (notificacion, opcional)
     #   :choose    proc { |mensaje, opciones| indice } (opcional)
     #   :trade     proc { texto } que hace el intercambio (trade_ui.rb)
+    #   :random_team proc { {:blob, :names} o nil } que genera un equipo
+    #              aleatorio (BattleGame.random_team en el juego)
     #   :log       proc { |linea| } para P2P\p2p.log (opcional)
     def initialize(runtime, opts = {})
       @runtime = runtime
@@ -189,6 +194,7 @@ module P2P
       @log = opts[:log] || proc { |message| }
       @choose = opts[:choose]
       @trade = opts[:trade]
+      @random_team = opts[:random_team]
       @status = ""
     end
 
@@ -302,6 +308,7 @@ module P2P
         @status = "No se envio ningun reto."
         return
       end
+      return battle_challenge_random(link) if nivel == :random
       if link.challenge!(nivel)
         @status = "Reto enviado a #{link.peer_name}" +
                   (nivel.to_i > 0 ? " (todos a nivel #{nivel})" : "") +
@@ -311,9 +318,41 @@ module P2P
       end
     end
 
-    # "Como estan" o "todos al mismo nivel" (50/100). Se elige por nombre y
-    # la eleccion viaja en el reto (BATTLE_CHALLENGE rules); el invitado la
-    # ve en el aviso de aceptacion. Sin elegir (no hay menus) queda 0.
+    # Reto aleatorio: primero se genera el equipo al azar (puede tardar unos
+    # segundos; el proveedor ensena el progreso) y despues se reta con el.
+    def battle_challenge_random(link)
+      team = nil
+      begin
+        team = random_team
+      rescue Exception => error
+        @log.call("equipo aleatorio: #{error.class}: #{error.message}")
+        team = nil
+      end
+      if team.nil? || team[:blob].to_s.empty?
+        @status = "No se pudo generar el equipo aleatorio. No se envio ningun reto."
+        return
+      end
+      if link.challenge!(P2P::BattleLink::RANDOM_LEVEL, :random_team => team[:blob])
+        names = (team[:names] || []).join(", ")
+        @status = "Reto aleatorio enviado a #{link.peer_name} (nivel " +
+                  "#{P2P::BattleLink::RANDOM_LEVEL}). Esperando respuesta..." +
+                  (names.empty? ? "" : "\nTu equipo: #{names}")
+      else
+        @status = link.result ? link.result[:text].to_s : "no se pudo retar"
+      end
+    end
+
+    def random_team
+      return @random_team.call if @random_team
+      return P2P::BattleGame.random_team if defined?(P2P::BattleGame) &&
+                                             P2P::BattleGame.respond_to?(:random_team)
+      nil
+    end
+
+    # "Como estan", "todos al mismo nivel" (50/100) o :random (modo
+    # aleatorio). Se elige por nombre y la eleccion viaja en el reto
+    # (BATTLE_CHALLENGE rules); el invitado la ve en el aviso de aceptacion.
+    # Sin elegir (no hay menus) queda 0.
     # nil = "No retar" (o cancelar): no se manda nada.
     def p2p_ask_level
       return 0 unless @choose
@@ -497,8 +536,12 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       end
       # Intercambiar (trade_ui.rb): el flujo usa las pantallas del juego.
       trade = proc { p2p_trade }
+      random_team = proc do
+        defined?(P2P::BattleGame) ? P2P::BattleGame.random_team(ticker) : nil
+      end
       @model = P2P::MenuModel.new(@runtime, :prompt => prompt, :show => show,
                                   :log => log, :choose => choose, :trade => trade,
+                                  :random_team => random_team,
                                   :clipboard => (defined?(P2P::Clipboard) ? P2P::Clipboard : nil))
       # Pantalla nueva con fondo pixel animado (ui.rb). Si no se puede montar
       # (falta el arte, otra version del motor...) se explica en el log y se

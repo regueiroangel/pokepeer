@@ -6,7 +6,7 @@ Las referencias `NNN - Archivo.rb:línea` son de los scripts extraídos de Poké
 
 ## Flujo
 
-1. Los dos están conectados (enlace directo o LAN). Uno elige **Combatir** en el menú Online → primero elige la regla de niveles (**Como están**, **Todos a nivel 50** o **Todos a nivel 100**) → `BATTLE_CHALLENGE`.
+1. Los dos están conectados (enlace directo o LAN). Uno elige **Combatir** en el menú Online → primero elige la regla (**Como están**, **Todos a nivel 50**, **Todos a nivel 100** o **Aleatorio**, ver «Modo aleatorio») → `BATTLE_CHALLENGE`.
 2. Al otro, en el mapa (o en el menú, que se cierra), le sale «X te reta a un combate individual… ¿Aceptas?» (`Kernel.pbConfirmMessage`, `053 - Messages.rb:1022`), contando la regla de niveles si la hay. Rechazar → `BATTLE_ACCEPT ok=0` y el retador lo ve en pantalla.
 3. Si acepta, cada lado manda su equipo como blob `BATTLE_TEAM` (36) por `Session#send_bulk`: `"PPTEAM1"` + número + cada Pokémon con `PokemonCodec.encode` (sin huevos, máximo 6). Al llegar se valida ya con `PokemonCodec.decode`.
 4. Con los dos equipos, cada lado manda `BATTLE_SEED` con la semilla y el hash (FNV-1a) de cada equipo tal como lo tiene. Si no coinciden, se para.
@@ -112,7 +112,7 @@ El reto (`BATTLE_CHALLENGE`) lleva `format=singles` y las reglas en texto `clave
 
 | Tipo | Nombre | Campos |
 |---|---|---|
-| 30 | `BATTLE_CHALLENGE` | id, formato (`singles`), reglas (`heal=1;items=0;mega=1` y `level=50/100` si se eligió), nonce, versión del mod |
+| 30 | `BATTLE_CHALLENGE` | id, formato (`singles`), reglas (`heal=1;items=0;mega=1`, `level=50/100` si se eligió y `team=random` en el modo aleatorio), nonce, versión del mod |
 | 31 | `BATTLE_ACCEPT` | id, ok, nonce, motivo |
 | 32 | `BATTLE_SEED` | id, semilla, hash del equipo del anfitrión, hash del equipo del invitado |
 | 33 | `BATTLE_CHOICE` | id, seq, combatiente, tipo (1 movimiento, 2 cambio, 3 automático), a, b, c |
@@ -122,6 +122,39 @@ El reto (`BATTLE_CHALLENGE`) lleva `format=singles` y las reglas en texto `clave
 
 Se registran con `Protocol.register` desde `battle.rb`.
 
+## Modo aleatorio
+
+Opción **Aleatorio** al retar: cada jugador combate con **6 Pokémon al azar, todos a nivel 50 y en su última evolución** (si la especie evoluciona). Fuera de eso puede salir cualquier especie del juego (legendarios y Fakemon incluidos), con objeto, naturaleza, EVs y movimientos al azar. La partida de nadie cambia: el equipo aleatorio solo existe para ese combate.
+
+### Cómo usa el azar el juego (análisis)
+
+| Dónde | Qué hace | Para el modo aleatorio |
+|---|---|---|
+| `248 - RandomMain.rb` (reto aleatorio de Z, interruptor **409**) | Con el interruptor encendido, `PokeBattle_Pokemon.new` cambia la especie por otra al azar (`:1010-1014`) y habilidades, tipos, movimientos y compatibilidad con MT salen de tablas al azar guardadas en `$PokemonGlobal` de cada partida (`:1052`, `:1154`). Filtra por BST, generación y medallas. | No sirve para equipos de combate (depende de la partida y de las medallas) y es **una fuente de desincronización**: con el 409 encendido, el mismo blob daría otra habilidad u otro tipo en cada juego. Ahora el 409 se fuerza a `false` en todo combate link (`FORCED_OFF_SWITCHES`) y mientras se genera el equipo aleatorio. |
+| `158 - PBattle_OrgBattleGenerator.rb:318` `pbRandomPokemonFromRule` (Fábrica de Batalla de Essentials) | Especie al azar con preferencia por las de BST alto, naturaleza y EVs coherentes, objeto de una lista competitiva, 4 movimientos de los que puede aprender (`pbGetLegalMoves2`: nivel, MT y huevo, quitando los peores) y el Pokémon con `PBPokemon#createPokemon` (`156:193`, IVs 31). | **Es el generador que se reutiliza.** |
+| `157 - PBattle_OrgBattleRules.rb:1425` `pbBattleFactoryRules` | Reglas de la Fábrica: sin Unown, cláusula de especie (`:574`) y de objeto (`:639`). | Se usan tal cual. |
+| `253 - TorreBatalla.rb`, `187 - Wonder Trade.rb`, `241 - Generaentrenador.rb` | Equipos fijos elegidos con `shuffle`, especies por BST parecido, nivel según el equipo del jugador. | No encajan (listas fijas o dependen de la partida). |
+| `085:264-270` `pbRandom` y el `rand` global (`207 - Menu Mejorado.rb:1102`) | El azar del combate. | Sin cambios: el combate link ya usa su PRNG propio (ver «PRNG»). |
+
+### Cómo se genera el equipo (`src/p2p/random_team.rb`)
+
+1. `P2P::RandomTeam.game_generator` toma `pbBattleFactoryRules(false, true)` y llama a `pbRandomPokemonFromRule` una vez por intento. Se usan las reglas de **nivel abierto (100)**: con las de nivel 50 el generador descarta las especies que no se pueden tener a ese nivel (`158:335`, `pbGetMinimumLevel` `127:151`), y no saldrían Dragonite, Tyranitar ni Hydreigon (55) ni Dragapult (60).
+2. Se descarta el Pokémon si aún evoluciona (`pbGetEvolvedFormData` vacío = última evolución, `127:71`) o si rompe la cláusula de especie o de objeto (`SpeciesClause` / `ItemClause` del juego). Tras 60 intentos se deja de exigir la de objeto; a los 150 se abandona con un error claro. Lo normal son 6-10 intentos (0,1-0,4 s en el juego real).
+3. `finish`: EVs como mucho a 252 por estadística (`EVSTATLIMIT`, `123:59`; el generador da 510 a una sola si solo marca una y el códec no admite más de 255), nivel 50, `calcStats` y curado.
+4. Mientras genera, el interruptor 409 del reto aleatorio de Z se apaga y luego se deja como estaba.
+5. Entre intento e intento se llama a `Graphics.update` (con una ventana «Generando tu equipo aleatorio… (n/6)»): la sesión se bombea desde ahí y no se corta aunque el generador tarde.
+
+**Ojo con `Array#+`:** dentro de Pokémon Z, `a + [x]` **modifica `a`** y devuelve el mismo objeto (comprobado en el juego real; `String#+` no). La primera versión de las cláusulas usaba `team + [pkmn]` y metía en el equipo los candidatos rechazados; ahora copia con `dup.push`. `tools/ingame_random_test.rb` lo registra.
+
+### Por la red
+
+- El reto lleva `heal=1;items=0;mega=1;level=50;team=random`. `parse_rules` solo acepta `team=random` con `level=50`; cualquier otro valor de `team` es «reglas distintas».
+- Quien reta genera su equipo **antes** de mandar el reto (desde el menú, con la ventana de progreso) y el estado del menú enseña el equipo. Quien recibe ve «X te reta a un combate aleatorio…» y, si acepta, genera el suyo en ese momento. Si no puede generarlo, rechaza con el motivo y el retador lo ve.
+- Cada uno manda su equipo aleatorio como cualquier otro equipo (`BATTLE_TEAM`). Un reto aleatorio **nunca** manda el equipo de la partida: sin equipo aleatorio, falla.
+- Desde ahí es un combate normal: semilla, hashes, lockstep y `level=50` aplicado a las copias. La generación usa el `rand` de cada PC; no hace falta que sea determinista porque viaja el resultado, no la semilla.
+- Al leer la forma de un Pokémon el juego llama a `pbSeenForm` (`124 - Pokemon_MultipleForms.rb:8`), que apunta la forma como vista en la Pokédex del jugador. Pasa igual al decodificar cualquier equipo del combate link; solo afecta a las formas vistas, no a «visto/capturado».
+- Anti-trampas: igual que en el resto del combate. Un cliente modificado podría mandar un equipo elegido a mano; el nivel 50 se aplica de todas formas en los dos lados.
+
 ## Pruebas
 
 - `test/test_battle.rb` (Ruby 1.8.7): PRNG (secuencia, vector, firmas del `rand` del juego, `rand` suelto), mensajes, buzón y blob troceado de la base, equipo (copias, validación, **códec real** con `test/fake_game.rb`), hash (estable, parte que difiere, sin `object_id`), reto (aceptado, rechazado, caducado, cruzado, ocupado, equipo no válido, desconexión; **reglas con nivel**: lectura, viaje por la red, rechazo de reglas raras, ajuste solo de las copias) y el **lockstep** con dos batallas falsas que imitan la API de Essentials, conectadas por `Session` reales y ejecutadas en dos hilos (solo en el test): mismo hash en cada turno y mismo final, otra semilla otro combate, megaevolución, cambio voluntario, Ida y Vuelta, elección retenida, desincronización detectada en los dos, rendición, tiempo límite (seguir y terminar), reconexión en pausa, conexión perdida y equipo real intacto.
@@ -130,9 +163,12 @@ Se registran con `Protocol.register` desde `battle.rb`.
 - **Todos al mismo nivel**: lockstep con equipos de niveles distintos ajustados a 50 en los dos lados, mismos hashes, copias ajustadas y equipos reales intactos.
 - `test/test_battle_game.rb` + `test/battle_game_probe.rb` (subproceso con clases falsas del juego): reto recibido en el mapa → aceptar → equipos por `send_bulk` real → `BattleGame.run` contra un rival en otro hilo → mismos hashes, interruptores y variables restaurados (el 279 no corta), equipo intacto, PRNG desactivado; **Battleback**: la escena recibe el entorno local (`pbGetEnvironment`) y la simulación sigue en `None`; menú «Combatir» con **elección de niveles por nombre**, el nivel viaja y el remoto lo ve en su aviso; cancelar el reto y aviso de rechazo en el mapa.
 
-## Prueba dentro del juego (pendiente)
+- **Modo aleatorio** (`test/test_random_team.rb`): generador con guion (solo últimas evoluciones, sin especies ni objetos repetidos, cláusula relajada, EVs, nivel 50, error si no se puede completar, cláusulas aunque `Array#+` mute), interruptor 409 apagado al generar y restaurado (también si falla), reglas `team=random`, aviso, reto aleatorio por la red (manda los equipos al azar y nunca los de la partida, aceptar sin equipo, proveedor, rechazo con motivo, volver a un reto normal) y un lockstep completo con equipos aleatorios. En `battle_game_probe.rb`, con las funciones del juego simuladas: menú «Aleatorio», reto aleatorio aceptado en el mapa, combate completo, 409 apagado al generar y durante el combate.
+- **Dentro del juego real** (`tools/ingame_random_test.rb`, solo pruebas): ejecuta el generador de verdad con los datos de Pokémon Z, pasa cada Pokémon por `PokemonCodec.check` y el equipo por `BattleTeam.decode`, la mitad de las veces con el 409 encendido. Resultado del 1-dic-2026: 6 equipos correctos, 35 especies distintas, 0,1-0,4 s por equipo.
 
-No se ha probado todavía con el juego real. Para hacerlo en un solo PC sin tocar la partida de nadie:
+## Prueba dentro del juego
+
+Probado con dos copias del juego conectadas por LAN. Para repetirlo en un solo PC sin tocar la partida de nadie:
 
 1. Copia la carpeta del juego dos veces (por ejemplo `analysis\combattest_a` y `combattest_b`), instala el kit en las dos y cambia `Title=` en `Game.ini` de cada copia (por ejemplo `Pokemon Z CombateA` / `CombateB`): así cada una guarda en `Saved Games\<Title>` y no toca `Saved Games\Pokemon Z`.
 2. Copia una partida de prueba como `Game.rxdata` en esas dos carpetas de `Saved Games`.

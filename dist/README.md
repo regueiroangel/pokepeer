@@ -9,7 +9,7 @@ Este kit **no necesita Ruby** y **no repackea** `Data/Scripts.rxdata`. Solo copi
 - Una copia **legal** de **Pokemon Z v2.18** que ya arranque y funcione en tu PC.
 - **Windows 10 u 11**.
 - Los dos jugadores deben tener la **misma version del juego (v2.18)** y la **misma instalacion** (mismo hash de datos). Si uno tiene datos distintos, la conexion se rechaza.
-- Por Internet: **codigo de sala** (nuevo, sin instalar nada) o **Tailscale** como alternativa. En LAN no hace falta nada mas.
+- Por Internet: **codigo de sala** (sin instalar nada mas) o **Tailscale** como alternativa. En LAN no hace falta nada mas.
 
 ## Instalar
 
@@ -31,10 +31,10 @@ Entra en cualquier **Centro Pokemon** y habla con la **recepcionista** de pelo c
 Al combatir, en la eleccion de nivel hay una opcion **No retar**: volver atras (X) ya no manda el reto.
 
 - **Si no hay nadie en el Centro** (hay un tramo de la historia en el que desaparecen los NPC, tambien la recepcionista y el anciano del PC): lee el **Tablon de Misiones** (en la pared del fondo, a la izquierda de donde estaria la recepcionista). Despues del texto el juego pregunta si quieres abrir el menu Online. Si dices que no, ves los encargos como siempre. Funciona en todos los Centros menos uno (mapa 463).
-- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.2.0-beta.4`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
+- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.4.0-beta.2`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
 - **F7 ya no abre el menu en una partida normal.** Solo funciona con el juego en modo depuracion (`$DEBUG`), para pruebas; tambien Ctrl+O. **F8 es del turbo.**
 
-## Jugar por Internet con codigo (nuevo, sin instalar nada mas)
+## Jugar por Internet con codigo
 
 Conexion directa entre los dos PCs, cifrada, sin abrir puertos, sin escribir IPs y sin ningun servidor nuestro. Los dos jugadores se pasan **un codigo de ida y uno de vuelta** por WhatsApp/Discord.
 
@@ -75,7 +75,7 @@ No se puede intercambiar: tu **unico Pokemon sano**, **huevos** ni **Pokemon osc
 **Si se corta la conexion justo al cerrar el intercambio**, no se pierde nada: queda apuntado en `P2P\intercambios\` y **se termina solo la proxima vez que os conecteis los dos** (con la misma partida) y tengais el menu Online abierto. El juego avisa con un mensaje. **No borres la carpeta `P2P\intercambios\`** mientras haya algo pendiente.
 
 Si algo falla, el motivo queda en `P2P\p2p.log` (lineas `P2P Trade`). Para volver atras una partida, en `P2P\copias\` estan las 10 ultimas copias (`Game.rxdata.AAAAMMDD-HHMMSS.bak`): copia la que quieras sobre tu `Game.rxdata` (en `Partidas guardadas\Pokemon Z`) con el juego cerrado.
-## Combatir con tu amigo (nuevo)
+## Combatir con tu amigo
 
 Combate individual entre los dos, con la pantalla de combate del juego. **Tu equipo no cambia**: no se gana experiencia ni dinero, no se gastan objetos y al terminar tus Pokemon estan exactamente como antes (PS, PP, estado y objetos).
 
@@ -162,7 +162,7 @@ Puedes ejecutar ambos `.bat` las veces que quieras: no duplican la entrada ni so
 ## Que incluye el kit
 
 - `instalar.bat` y `desinstalar.bat`.
-- `P2P\core.rb`, `P2P\crypto.rb`, `P2P\link.rb`, `P2P\protocol.rb`, `P2P\transport.rb`, `P2P\session.rb`, `P2P\runtime.rb`, `P2P\menu.rb`, `P2P\npc.rb`, `P2P\pokemon_codec.rb`, `P2P\trade.rb`, `P2P\trade_ui.rb`, `P2P\battle.rb`, `P2P\battle_engine.rb`, `P2P\p2p_loader.rb` y `P2P\p2p_preload.rb`: solo codigo Ruby de PokePeer.
+- `P2P\core.rb`, `P2P\crypto.rb`, `P2P\link.rb`, `P2P\protocol.rb`, `P2P\transport.rb`, `P2P\session.rb`, `P2P\runtime.rb`, `P2P\menu.rb`, `P2P\ui.rb`, `P2P\npc.rb`, `P2P\pokemon_codec.rb`, `P2P\trade.rb`, `P2P\trade_ui.rb`, `P2P\battle.rb`, `P2P\random_team.rb`, `P2P\battle_engine.rb`, `P2P\p2p_loader.rb` y `P2P\p2p_preload.rb`: solo codigo Ruby de PokePeer, mas la carpeta `P2P\gfx\` con el arte propio de la pantalla Online (15 PNG pequenos).
 - Al intercambiar, el kit crea `P2P\intercambios\` (intercambios pendientes e historial) y `P2P\copias\` (copias de la partida antes de guardar).
 - La opcion Online de la recepcionista (y la pregunta del Tablon de Misiones cuando no hay nadie) se anade en memoria mientras juegas: no se modifica ningun mapa ni `Scripts.rxdata`.
 - No se toca el `preload.rb` propio del juego: sigue como estaba.

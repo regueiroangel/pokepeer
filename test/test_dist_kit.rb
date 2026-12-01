@@ -20,6 +20,7 @@ class TestDistKit < TinyTest::Case
     "P2P/trade.rb"      => "src/p2p/trade.rb",
     "P2P/trade_ui.rb"   => "src/p2p/trade_ui.rb",
     "P2P/battle.rb"     => "src/p2p/battle.rb",
+    "P2P/random_team.rb" => "src/p2p/random_team.rb",
     "P2P/battle_engine.rb" => "src/p2p/battle_engine.rb",
     "P2P/p2p_loader.rb" => "src/p2p_loader.rb",
     "P2P/p2p_preload.rb" => "src/p2p_preload.rb"

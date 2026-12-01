@@ -884,7 +884,12 @@ module P2P
     #   279 / 453: cortan el combate a los 2 / 3 turnos (085:2941-2961)
     #   215: Poke Ball contra entrenador (085:80)
     #   557: EXP (085:2316)
-    FORCED_OFF_SWITCHES = [279, 453, 215, 557] unless const_defined?(:FORCED_OFF_SWITCHES)
+    #   409: reto aleatorio de Z (248 - RandomMain.rb:6). Encendido, las
+    #        habilidades (getAbilityList :1154), los tipos (type1/type2 :1052)
+    #        y los movimientos salen de las tablas al azar de $PokemonGlobal
+    #        de CADA partida: con el mismo blob, cada juego veria otra
+    #        habilidad u otro tipo y se desincronizaria.
+    FORCED_OFF_SWITCHES = [279, 453, 215, 557, 409] unless const_defined?(:FORCED_OFF_SWITCHES)
 
     class << self
       attr_reader :last_result
@@ -1132,9 +1137,30 @@ module P2P
     end
 
     # Reto recibido: se pregunta y, si acepta, se espera a los equipos.
+    # Reto aleatorio: al aceptar se genera aqui el equipo al azar, con una
+    # ventana de progreso, y se acepta con el.
     def self.ask_incoming(link)
-      yes = Kernel.pbConfirmMessage(incoming_text(link.peer_name, link.incoming_info))
-      link.answer!(yes ? true : false)
+      info = link.incoming_info || {}
+      yes = Kernel.pbConfirmMessage(incoming_text(link.peer_name, info)) ? true : false
+      opts = {}
+      if yes && info[:random]
+        team = random_team
+        if team
+          opts[:team] = team[:blob]
+        else
+          yes = false
+          opts[:reason] = "no pudo generar su equipo aleatorio"
+        end
+      end
+      unless link.answer!(yes, opts)
+        # El reto caduco o lo retiraron mientras se generaba el equipo.
+        if link.result && !link.result.equal?(@told)
+          @told = link.result
+          link.release!
+          P2P::Loader.tell(link.result[:text])
+        end
+        return
+      end
       if yes
         wait_ready(link)
       else
@@ -1144,12 +1170,54 @@ module P2P
     end
 
     # Texto del aviso de reto: dice la eleccion de niveles que viajo en el
-    # reto (BATTLE_CHALLENGE rules), si el retador eligio una.
+    # reto (BATTLE_CHALLENGE rules), si el retador eligio una, o el modo
+    # aleatorio.
     def self.incoming_text(name, info = nil)
+      if info && info[:random]
+        return "#{name} te reta a un combate aleatorio: cada uno lleva " +
+               "#{P2P::RandomTeam::SIZE} Pok\303\251mon al azar, todos a nivel " +
+               "#{P2P::BattleLink::RANDOM_LEVEL} y en su \303\272ltima evoluci\303\263n " +
+               "(sin objetos de la mochila, sin EXP; tu equipo no se toca). \302\277Aceptas?"
+      end
       nivel = info ? info[:level].to_i : 0
       nivel_texto = nivel > 0 ? ", todos a nivel #{nivel}" : ""
       "#{name} te reta a un combate individual (equipos curados, sin objetos " +
         "de la mochila, sin EXP#{nivel_texto}). \302\277Aceptas?"
+    end
+
+    # Genera un equipo aleatorio (random_team.rb) con una ventana de
+    # progreso. ticker: proc que se llama en cada intento (el menu anima su
+    # fondo); Graphics.update se llama siempre, asi la sesion sigue latiendo
+    # mientras el generador del juego trabaja. Devuelve { :blob, :names... }
+    # o nil (y lo explica) si no se pudo.
+    def self.random_team(ticker = nil)
+      window = nil
+      begin
+        if defined?(Window_UnformattedTextPokemon) &&
+           Window_UnformattedTextPokemon.respond_to?(:newWithSize)
+          window = Window_UnformattedTextPokemon.newWithSize("", 0,
+            Graphics.height - 96, Graphics.width, 96)
+          window.z = 99999 if window.respond_to?(:z=)
+        end
+        tick = proc do |hechos, total|
+          text = "Generando tu equipo aleatorio... (#{hechos}/#{total})"
+          window.text = text if window && window.text != text
+          Graphics.update
+          window.update if window
+          ticker.call if ticker
+        end
+        team = P2P::RandomTeam.build(:tick => tick, :codec => P2P::BattleNet.codec)
+        log("equipo aleatorio: #{team[:names].join(', ')}")
+        team
+      rescue Exception => error
+        log("no se pudo generar el equipo aleatorio: #{error.class}: #{error.message} | " +
+            (error.backtrace || []).first(4).join(" | "))
+        P2P::Loader.tell("No se pudo generar el equipo aleatorio (#{error.message}). " +
+                         "Detalles en P2P/p2p.log.")
+        nil
+      ensure
+        window.dispose if window
+      end
     end
 
     # Espera con una ventana a que lleguen los equipos (B cancela).
@@ -1203,7 +1271,8 @@ module P2P
       if nivel > 0
         P2P::BattleLink.scale_party(host_party, nivel)
         P2P::BattleLink.scale_party(guest_party, nivel)
-        log("equipos ajustados a nivel #{nivel} (solo en la simulacion)")
+        log("equipos ajustados a nivel #{nivel} (solo en la simulacion)" +
+            (setup[:random] ? "; modo aleatorio" : ""))
       end
       session = link.session
       mine = session.identity
