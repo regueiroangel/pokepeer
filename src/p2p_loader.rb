@@ -161,6 +161,9 @@ module P2P
     # (Interpreter#command_101). No se cambia $scene ahi: se abre en el
     # siguiente Scene_Map#update, con el evento ya terminado.
     def self.request_menu(origin)
+      if @pending_menu
+        boot_log("menu Online: ya habia un pedido sin abrir (#{@pending_menu}); se renueva")
+      end
       @pending_menu = origin.to_s
       @pending_frames = PENDING_FRAMES
       boot_log("menu Online pedido desde #{@pending_menu}")

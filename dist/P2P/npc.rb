@@ -122,14 +122,26 @@ module P2P
       return nil unless command && command.code == 102
       params = command.parameters
       return nil unless params.is_a?(Array) && choices_match?(params[0])
-      # Si cancelar devolviera el mismo indice que "Online", no tocar nada.
+      # Desde aqui son las opciones de la recepcionista: cada descarte deja
+      # una linea en el log (antes no quedaba nada y no habia forma de saber
+      # por que "Online" no aparecia o no hacia nada).
       cancel = params[1].to_i
       online = params[0].index(LABEL) || params[0].length
-      return nil if cancel > 0 && cancel - 1 == online
-      return nil unless npc_event?(ivar(interpreter, "@event_id"))
+      if cancel > 0 && cancel - 1 == online
+        log("recepcionista: cancelar coincide con el indice de Online; no se toca")
+        return nil
+      end
+      unless npc_event?(ivar(interpreter, "@event_id"))
+        log("recepcionista: opciones suyas pero el evento " +
+            "#{ivar(interpreter, '@event_id').inspect} no es #{SPRITE}; sin Online")
+        return nil
+      end
       map_id = ivar(interpreter, "@map_id")
       map_id = $game_map.map_id if map_id.nil? && defined?($game_map) && $game_map
-      return nil unless center_map?(map_id)
+      unless center_map?(map_id)
+        log("recepcionista: el mapa #{map_id.inspect} no es un Centro Pokemon; sin Online")
+        return nil
+      end
       return command
     end
 
@@ -155,12 +167,24 @@ module P2P
       ensure
         params[0] = original
       end
+      # command_101 devuelve false si ya habia un mensaje abierto
+      # (053 - Messages.rb:566-568): no se mostro nada y el Interpreter lo
+      # repite en el siguiente frame (se vuelve a ofrecer).
+      if result == false
+        log("recepcionista: habia otro mensaje abierto; las opciones se " +
+            "mostraran en el siguiente frame")
+        return result
+      end
       branch = ivar(interpreter, "@branch")
-      if branch.is_a?(Hash) && branch[command.indent] == online_index
+      elegido = branch.is_a?(Hash) ? branch[command.indent] : nil
+      if elegido == online_index
         # Ningun When coincide: el evento acaba sin hacer nada mas.
         branch.delete(command.indent)
         log("recepcionista: Online elegido")
         chosen
+      else
+        log("recepcionista: se eligio otra opcion (indice #{elegido.inspect}, " +
+            "Online es #{online_index})")
       end
       return result
     end
