@@ -176,7 +176,7 @@ class TestMenuApi < TinyTest::Case
     command = scene.instance_variable_get(:@command)
     status = scene.instance_variable_get(:@status)
     assert_equal(Window_CommandPokemon, command.class)
-    assert_equal(["Crear sala online", "Unirse online", "Crear sala LAN", "Unirse por IP:puerto", "Salir"], command.commands)
+    assert_equal(["Crear sala online", "Unirse online", "Crear sala LAN", "Unirse por IP:puerto", "Combatir", "Salir"], command.commands)
     assert_equal(240, command.width, "debe usar el ancho automatico, no uno fijo")
     assert_equal(640 - 240, command.x)
     assert_equal(Window_UnformattedTextPokemon, status.class)
@@ -221,7 +221,7 @@ class TestMenuApi < TinyTest::Case
     scene = P2POnlineMenu.new(@previous)
     $scene = scene
     command = scene.instance_variable_get(:@command)
-    command.index = 4 # Salir
+    command.index = 5 # Salir
     Input.triggers = [Input::C]
     scene.main
     assert($scene.equal?(@previous))

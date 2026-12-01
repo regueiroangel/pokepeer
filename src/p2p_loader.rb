@@ -11,7 +11,7 @@ module P2P
     # npc.rb solo define P2P::Npc; el parche de Interpreter se aplica en install.
     PURE_FILES = ["core.rb", "crypto.rb", "link.rb", "protocol.rb",
                   "transport.rb", "session.rb", "runtime.rb", "npc.rb",
-                  "pokemon_codec.rb"]
+                  "pokemon_codec.rb", "battle.rb", "battle_engine.rb"]
     # UI: menu.rb define MenuModel siempre y solo crea la escena si el juego
     # ya cargo las clases de ventana; por eso es seguro cargarlo en preload.
     UI_FILES = ["menu.rb"]
@@ -259,6 +259,8 @@ module P2P
           # la escena P2POnlineMenu.
           load File.join(dir, "menu.rb")
         end
+        # Combate link: P2PLinkBattle y rand del combate (battle_engine.rb).
+        P2P::BattleGame.install if defined?(P2P::BattleGame)
         if defined?(P2P::Npc)
           P2P::Npc.install
         else
@@ -283,6 +285,9 @@ module P2P
                   P2P::Loader.open_pending_menu(self)
                 elsif P2P::Loader.debug_key_enabled? && P2P::Loader.menu_triggered?
                   P2P::Loader.open_menu(self)
+                elsif defined?(P2P::BattleGame)
+                  # Retos recibidos y combate listo para empezar.
+                  P2P::BattleGame.map_update(self)
                 end
               rescue Exception => error
                 P2P::Loader.boot_log(
