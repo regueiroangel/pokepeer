@@ -74,9 +74,10 @@ class Window_CommandPokemon
   attr_accessor :x, :y, :index
   attr_reader :commands, :width
 
+  # Sin ancho, el real calcula uno por el texto (getAutoDims); aqui 240.
   def initialize(commands, width = nil)
     @commands = commands
-    @width = width
+    @width = width || 240
     @index = 0
   end
 
@@ -176,11 +177,11 @@ class TestMenuApi < TinyTest::Case
     status = scene.instance_variable_get(:@status)
     assert_equal(Window_CommandPokemon, command.class)
     assert_equal(["Crear sala online", "Unirse online", "Crear sala LAN", "Unirse por IP:puerto", "Salir"], command.commands)
-    assert_equal(220, command.width)
-    assert_equal(640 - 220, command.x)
+    assert_equal(240, command.width, "debe usar el ancho automatico, no uno fijo")
+    assert_equal(640 - 240, command.x)
     assert_equal(Window_UnformattedTextPokemon, status.class)
     assert_include(status.text, "Online - PokePeer")
-    assert_equal(360 - 96, status.y)
+    assert_equal(360 - P2POnlineMenu::STATUS_HEIGHT, status.y)
   end
 
   def test_prompt_usa_la_firma_de_kernel_pbmessagefreetext

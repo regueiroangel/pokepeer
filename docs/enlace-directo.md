@@ -50,7 +50,8 @@ Encima va una capa fiable y ordenada (acuses, retransmisión cada 300 ms, ventan
          paquetes host: {:sent=>18, :received=>18, :bad=>0, :early=>0, :replay=>0, :retx=>0}
       RESULTADO: OK
 
-- Rendimiento: unos 2,5 ms por paquete en Ruby 1.8.7, con 4-8 paquetes por segundo en sesión.
+- **Como en el juego:** Ruby 1.8.7 de **32 bits** real y `Win32API` que devuelve sin signo, como MiniFFI (`P2P_UNSIGNED=1`) → `61 tests, 0 fallos`. Ese modo es el que destapó el fallo #16 de la auditoría: la primera prueba en Windows se colgaba al pulsar «Crear sala online».
+- Rendimiento: unos 2,5 ms por paquete en Ruby 1.8.7 de 64 bits y **5,1 ms en 32 bits** (como el juego), con 4-8 paquetes por segundo en sesión.
 
 ## Qué falta por probar (en Windows, dentro del juego)
 

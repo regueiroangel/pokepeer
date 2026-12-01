@@ -152,6 +152,7 @@ module P2P
     # codigo para pasar por chat, o false (motivo en last_error).
     def link_host
       reset_all
+      log("crear sala online: abriendo enlace")
       begin
         @link = P2P::Link.new(:host, link_options).start
       rescue Exception => error
@@ -183,6 +184,7 @@ module P2P
         return link_error("codigo de sala no valido (copialo entero)")
       end
       reset_all
+      log("unirse online: abriendo enlace")
       begin
         @link = P2P::Link.new(:guest, link_options.merge(:peer_code => info)).start
       rescue Exception => error

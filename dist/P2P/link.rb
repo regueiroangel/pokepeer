@@ -11,8 +11,8 @@
 # una sala abierta y un enlace solo sirve para una partida.
 module P2P
   module Win32
-    SENDTO   = Win32API.new(DLL, "sendto", "lpllpl", "l")
-    RECVFROM = Win32API.new(DLL, "recvfrom", "lpllpp", "l")
+    SENDTO   = Api.new(DLL, "sendto", "lpllpl", "l")
+    RECVFROM = Api.new(DLL, "recvfrom", "lpllpp", "l")
     SOCK_DGRAM   = 2
     IPPROTO_UDP  = 17
     WSAEMSGSIZE  = 10040
@@ -318,6 +318,7 @@ module P2P
         begin
           addr = P2P::Socket.sockaddr(host, port)
           @stun_targets << [addr[4, 4].unpack("C4").join("."), port, host]
+          log("STUN #{host} -> #{@stun_targets.last[0]}")
         rescue Exception => error
           log("STUN #{host}: no se resuelve (#{error.message})")
         end

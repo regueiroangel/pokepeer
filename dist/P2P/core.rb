@@ -8,20 +8,47 @@ module P2P
   module Win32
     DLL = "ws2_32"
 
-    SOCKET       = Win32API.new(DLL, "socket", "lll", "l")
-    BIND         = Win32API.new(DLL, "bind", "ppl", "l")
-    LISTEN       = Win32API.new(DLL, "listen", "ll", "l")
-    ACCEPT       = Win32API.new(DLL, "accept", "ppp", "l")
-    CONNECT      = Win32API.new(DLL, "connect", "ppl", "l")
-    SEND         = Win32API.new(DLL, "send", "ppll", "l")
-    RECV         = Win32API.new(DLL, "recv", "ppll", "l")
-    SELECT       = Win32API.new(DLL, "select", "lpppp", "l")
-    CLOSESOCKET  = Win32API.new(DLL, "closesocket", "l", "l")
-    IOCTLSOCKET  = Win32API.new(DLL, "ioctlsocket", "llp", "l")
-    GETSOCKNAME  = Win32API.new(DLL, "getsockname", "ppp", "l")
-    GETSOCKOPT   = Win32API.new(DLL, "getsockopt", "lllpp", "l")
-    SETSOCKOPT   = Win32API.new(DLL, "setsockopt", "pllpl", "l")
-    LASTERROR    = Win32API.new(DLL, "WSAGetLastError", "", "l")
+    # MiniFFI (el Win32API de mkxp-z 1.3.0) devuelve los enteros SIN signo:
+    # binding/miniffi-binding.cpp hace ULONG2NUM(ret). El -1 de Winsock
+    # (SOCKET_ERROR / INVALID_SOCKET) llega como 4294967295 y todas las
+    # comprobaciones "< 0" fallaban en el juego real. En el Ruby de 32 bits
+    # ademas es un Bignum: buf[0, n] lanzaba RangeError en cada frame.
+    def self.signed(value)
+      return value unless value.is_a?(Integer)
+      if value >= 0x8000000000000000
+        value - 0x10000000000000000
+      elsif value >= 0x80000000 && value <= 0xFFFFFFFF
+        value - 0x100000000
+      else
+        value
+      end
+    end
+
+    # Win32API con el resultado convertido a entero con signo.
+    class Api
+      def initialize(dll, name, proto, ret)
+        @api = Win32API.new(dll, name, proto, ret)
+      end
+
+      def call(*args)
+        Win32.signed(@api.call(*args))
+      end
+    end
+
+    SOCKET       = Api.new(DLL, "socket", "lll", "l")
+    BIND         = Api.new(DLL, "bind", "ppl", "l")
+    LISTEN       = Api.new(DLL, "listen", "ll", "l")
+    ACCEPT       = Api.new(DLL, "accept", "ppp", "l")
+    CONNECT      = Api.new(DLL, "connect", "ppl", "l")
+    SEND         = Api.new(DLL, "send", "ppll", "l")
+    RECV         = Api.new(DLL, "recv", "ppll", "l")
+    SELECT       = Api.new(DLL, "select", "lpppp", "l")
+    CLOSESOCKET  = Api.new(DLL, "closesocket", "l", "l")
+    IOCTLSOCKET  = Api.new(DLL, "ioctlsocket", "llp", "l")
+    GETSOCKNAME  = Api.new(DLL, "getsockname", "ppp", "l")
+    GETSOCKOPT   = Api.new(DLL, "getsockopt", "lllpp", "l")
+    SETSOCKOPT   = Api.new(DLL, "setsockopt", "pllpl", "l")
+    LASTERROR    = Api.new(DLL, "WSAGetLastError", "", "l")
 
     AF_INET      = 2
     SOCK_STREAM  = 1
