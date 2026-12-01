@@ -343,7 +343,10 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       @previous = previous
       @previous = $scene if @previous.nil? && defined?($scene)
       @runtime = P2P::Runtime.instance
-      prompt = proc do |message, prefill|
+      # Ruby 1.8.7 no admite parámetros opcionales en un bloque y un proc
+      # con 2 parámetros lanza ArgumentError si se llama con 3 (MenuModel
+      # pasa el tipo de código en ask_code). El splat acepta 2 o 3.
+      prompt = proc do |message, prefill, *resto|
         p2p_free_text(message, prefill)
       end
       # 053 - Messages.rb:996 Kernel.pbMessage(message, ...)

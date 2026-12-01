@@ -186,6 +186,21 @@ class TestMenuApi < TinyTest::Case
     assert_equal(360 - P2POnlineMenu::STATUS_HEIGHT, status.y)
   end
 
+  # Regresión del fallo real del 1/12 (log 17:03:46): MenuModel#ask_code
+  # llama al prompt con 3 argumentos (mensaje, texto inicial y tipo de
+  # código) y el proc de la escena tenía 2. En Ruby 1.8.7 un proc de 2
+  # parámetros con 3 argumentos lanza ArgumentError, así que la caja de
+  # pegar el código no llegaba a abrirse.
+  def test_pedir_codigo_abre_la_caja_con_tres_argumentos
+    scene = P2POnlineMenu.new(@previous)
+    model = scene.instance_variable_get(:@model)
+    Kernel.free_text_args = nil
+    model.send(:ask_code, "Codigo de tu amigo", P2P::LinkCode::GUEST)
+    args = Kernel.free_text_args
+    assert(args.is_a?(Array), "la caja de texto no se llegó a abrir")
+    assert_equal("Codigo de tu amigo", args[0])
+  end
+
   def test_prompt_usa_la_firma_de_kernel_pbmessagefreetext
     scene = P2POnlineMenu.new(@previous)
     command = scene.instance_variable_get(:@command)
