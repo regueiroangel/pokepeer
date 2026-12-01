@@ -18,6 +18,19 @@
 # ningun When lo reclama y el evento sigue hasta su final (404, etiqueta Fin)
 # sin ejecutar nada mas. El menu se abre en el siguiente Scene_Map#update,
 # cuando el evento ya termino (ver P2P::Loader.request_menu).
+#
+# Respaldo cuando no esta la recepcionista: el interruptor 759 "NPCS
+# desaparecidos" (lo enciende la historia en los mapas 460 y 461 y lo apaga
+# el 502) vacia los Centros. Con el activo tienen una pagina vacia la
+# recepcionista, la enfermera, la tienda y tambien el anciano del PC
+# ("Move Deleter" en (15,6), que solo llama a pbPokeCenterPC,
+# 145 - PScreen_Storage.rb:3103); asi que una opcion en el PC no serviria
+# justo cuando hace falta. Lo que sigue ahi en 22 de los 23 Centros (todos
+# menos el 463) es el Tablon de Misiones: evento "size(2,1)" en (5,5) con un
+# texto y una llamada al evento comun 51 (la lista de encargos). Al leerlo
+# con el 759 activo se pregunta "Abrir el menu Online?" con
+# Kernel.pbConfirmMessage (053 - Messages.rb:1022). Si se elige Si, el resto
+# del evento (la lista de encargos) se salta y el menu se abre al terminar.
 module P2P
   module Npc
     SPRITE = "campesinaw" unless const_defined?(:SPRITE)
@@ -30,12 +43,22 @@ module P2P
     CENTER_MAPS = [10, 18, 30, 60, 82, 104, 114, 134, 142, 164, 174, 175, 239,
                    259, 273, 295, 307, 311, 357, 394, 399, 452,
                    463] unless const_defined?(:CENTER_MAPS)
-    CENTER_NAME = /Centro Pok|Pok.mon Center/i unless const_defined?(:CENTER_NAME)
+    CENTER_NAME = /Centro Pok|Pok.{1,2}mon Center/i unless const_defined?(:CENTER_NAME)
+    # Respaldo (ver arriba). BOARD_ALWAYS = true lo ofreceria siempre, no
+    # solo cuando falta la recepcionista.
+    MISSING_SWITCH = 759 unless const_defined?(:MISSING_SWITCH)
+    # ".{1,2}": en Ruby 1.8.7 sin $KCODE la "o" con tilde son dos bytes.
+    BOARD_TEXT = /Tabl.{1,2}n de Misiones/ unless const_defined?(:BOARD_TEXT)
+    BOARD_ALWAYS = false unless const_defined?(:BOARD_ALWAYS)
+    BOARD_QUESTION = "No hay nadie en la recepcion. \302\277Abrir el menu Online " +
+                     "de PokePeer?" unless const_defined?(:BOARD_QUESTION)
 
     class << self
-      # proc { } que se llama al elegir "Online". Por defecto pide el menu
-      # al loader; los tests lo sustituyen.
+      # proc { |origen| } que se llama al elegir "Online". Por defecto pide
+      # el menu al loader; los tests lo sustituyen.
       attr_accessor :on_online
+      # proc { |pregunta| true/false }. Por defecto Kernel.pbConfirmMessage.
+      attr_accessor :confirm
     end
 
     def self.log(message)
@@ -132,12 +155,66 @@ module P2P
       return result
     end
 
-    def self.chosen
+    def self.chosen(origin = "la recepcionista")
       if on_online
-        on_online.call
+        on_online.call(origin)
       elsif defined?(P2P::Loader) && P2P::Loader.respond_to?(:request_menu)
-        P2P::Loader.request_menu("recepcionista")
+        P2P::Loader.request_menu(origin)
       end
+    end
+
+    # --- respaldo: Tablon de Misiones ------------------------------------------
+
+    def self.receptionist_missing?
+      return false unless defined?($game_switches) && $game_switches
+      return !!$game_switches[MISSING_SWITCH]
+    rescue Exception
+      return false
+    end
+
+    # Verdadero si el command_101 en curso es el texto del Tablon de Misiones
+    # de un Centro Pokemon y hay que ofrecer Online.
+    def self.board_command?(interpreter)
+      return false unless BOARD_ALWAYS || receptionist_missing?
+      list = ivar(interpreter, "@list")
+      index = ivar(interpreter, "@index")
+      return false unless list.is_a?(Array) && index.is_a?(Integer)
+      command = list[index]
+      return false unless command && command.code == 101
+      text = command.parameters[0]
+      return false unless text.is_a?(String) && text =~ BOARD_TEXT
+      # Solo eventos del mapa (no eventos comunes ni llamadas sin evento).
+      event_id = ivar(interpreter, "@event_id")
+      return false unless event_id.is_a?(Integer) && event_id > 0
+      map_id = ivar(interpreter, "@map_id")
+      map_id = $game_map.map_id if map_id.nil? && defined?($game_map) && $game_map
+      return center_map?(map_id)
+    end
+
+    def self.ask(question)
+      return confirm.call(question) if confirm
+      return false unless Kernel.respond_to?(:pbConfirmMessage)
+      return !!Kernel.pbConfirmMessage(question)
+    end
+
+    # Tras mostrar el texto del tablon: pregunta y, si dice que si, salta el
+    # resto del evento (el siguiente paso del Interpreter llega al final,
+    # 039 - Interpreter.rb:291-296) y pide el menu.
+    def self.offer_from_board(interpreter)
+      log("tablon de misiones: sin recepcionista (interruptor #{MISSING_SWITCH}); " +
+          "se ofrece Online (mapa #{ivar(interpreter, '@map_id')}, evento " +
+          "#{ivar(interpreter, '@event_id')})")
+      unless ask(BOARD_QUESTION)
+        log("tablon de misiones: Online no elegido")
+        return false
+      end
+      list = ivar(interpreter, "@list")
+      if list.is_a?(Array) && list.size >= 2
+        interpreter.instance_variable_set("@index", list.size - 2)
+      end
+      log("tablon de misiones: Online elegido")
+      chosen("el tablon de misiones")
+      return true
     end
 
     def self.installed?(klass = nil)
@@ -166,15 +243,36 @@ module P2P
                          "#{error.class}: #{error.message}")
             command = nil
           end
+          board = false
+          if command.nil?
+            begin
+              board = P2P::Npc.board_command?(self)
+            rescue Exception => error
+              P2P::Npc.log("error con el tablon de misiones: #{error.class}: #{error.message}")
+              board = false
+            end
+          end
           if command
             P2P::Npc.with_online(self, command) { p2p_command_101_without_online }
+          elsif board
+            result = p2p_command_101_without_online
+            # false = habia otro mensaje abierto; el Interpreter lo repite.
+            if result
+              begin
+                P2P::Npc.offer_from_board(self)
+              rescue Exception => error
+                P2P::Npc.log("error ofreciendo Online en el tablon: #{error.class}: #{error.message}")
+              end
+            end
+            result
           else
             p2p_command_101_without_online
           end
         end
       end
       log("Interpreter#command_101 parcheado (recepcionista '#{SPRITE}' " +
-          "de los Centros Pokemon = opcion #{LABEL})")
+          "de los Centros Pokemon = opcion #{LABEL}; respaldo en el Tablon " +
+          "de Misiones con el interruptor #{MISSING_SWITCH})")
       return true
     end
   end

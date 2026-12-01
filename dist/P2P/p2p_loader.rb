@@ -189,7 +189,7 @@ module P2P
         return false
       end
       @pending_menu = nil
-      boot_log("menu Online abierto desde la #{origin}")
+      boot_log("menu Online abierto desde #{origin}")
       $scene = P2POnlineMenu.new(scene)
       boot_log("menu Online creado")
       return true
