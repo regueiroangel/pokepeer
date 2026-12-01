@@ -2,9 +2,9 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [Sin publicar]
+## [0.2.0-beta.3] - 2026-12-01
 
-Será **0.2.0-beta.3** (`P2P::MOD_VERSION`). No es compatible con beta.1/2: los dos jugadores tienen que actualizar (el mensaje de rechazo dice la versión de cada uno).
+Versión **0.2.0-beta.3** (`P2P::MOD_VERSION`). No es compatible con beta.1/2: los dos jugadores tienen que actualizar (el mensaje de rechazo dice la versión de cada uno).
 
 ### Añadido
 - **Reconexión automática en el enlace por código:** si dejan de llegar paquetes 3,5 s, el menú dice «reconectando…» y durante 25 s se reintenta con las mismas claves hacia la última dirección y las del código. Si vuelve, todo sigue sin perder ni duplicar mensajes; si no, se cierra con un mensaje claro. Si alguno cambia de red hacen falta códigos nuevos. Por LAN/IP no hay reconexión (documentado).
