@@ -61,6 +61,9 @@ module P2P
       @mode = :offline
       @last_error = nil
       @data_hash = nil
+      # Secretos de los codigos que ha generado este juego: sirven para
+      # avisar de "ese es tu propio codigo" aunque el enlace ya se cerrara.
+      @own_secrets = []
     end
 
     # FNV-1a de 32 bits: estable entre dos instalaciones iguales.
@@ -163,6 +166,7 @@ module P2P
       wait_link { @link.code || @link.closed? }
       return link_error(@link.last_error || "sin respuesta de STUN") unless @link.code
       log("sala online creada (#{@link.nat_info})")
+      remember_own(@link.code)
       @link.code
     end
 
@@ -171,19 +175,20 @@ module P2P
     end
 
     # Anfitrion: pega el codigo de vuelta y empieza el hole punching.
+    # Acepta el codigo solo o dentro de un mensaje (ver LinkCode.scan).
     def link_accept(text)
       return link_error("no hay ninguna sala online abierta") unless link_waiting_code?
-      return link_error(@link.last_error) unless @link.accept_peer_code(text)
+      code, info, problem = pick_code(text, P2P::LinkCode::GUEST)
+      return link_error(problem) unless code
+      return link_error(@link.last_error) unless @link.accept_peer_code(code)
       @last_error = nil
       true
     end
 
     # "Unirse online": codigo del anfitrion -> devuelve el codigo de vuelta.
     def link_join(text)
-      info = P2P::LinkCode.decode(text)
-      if info.nil? || info[:kind] != P2P::LinkCode::HOST
-        return link_error("codigo de sala no valido (copialo entero)")
-      end
+      code, info, problem = pick_code(text, P2P::LinkCode::HOST)
+      return link_error(problem) unless code
       version = P2P::LinkCode.version_error(info)
       return link_error(version) if version
       reset_all
@@ -197,7 +202,58 @@ module P2P
       wait_link { @link.code || @link.closed? }
       return link_error(@link.last_error || "sin respuesta de STUN") unless @link.code
       log("codigo de vuelta listo (#{@link.nat_info})")
+      remember_own(@link.code)
       @link.code
+    end
+
+    # Verdadero si el codigo lo ha generado este mismo juego.
+    def own_code?(info)
+      return false unless info && info[:secret]
+      @own_secrets.include?(info[:secret])
+    end
+
+    # Elige en el texto el codigo del tipo esperado que no sea propio.
+    # Devuelve [codigo, info, nil] o [nil, nil, motivo legible]. El motivo
+    # distingue: nada pegado, ningun codigo, tu propio codigo y el tipo
+    # equivocado (sala en vez de vuelta o al reves).
+    def pick_code(text, expected)
+      sala = expected == P2P::LinkCode::HOST
+      raw = text.to_s
+      if raw.strip.empty?
+        return [nil, nil, sala ? "codigo vacio" : "codigo de vuelta vacio"]
+      end
+      found = P2P::LinkCode.scan(raw)
+      if found.empty?
+        log("codigo rechazado: ninguno valido en #{raw.size} caracteres " +
+            "(#{P2P::LinkCode.preview(raw)})")
+        return [nil, nil, sala ? "codigo de sala no valido (copialo entero)" :
+                               "codigo de vuelta no valido (revisa que este completo)"]
+      end
+      mine = nil
+      other = nil
+      found.each do |code, info|
+        if own_code?(info)
+          mine ||= [code, info]
+        elsif info[:kind] == expected
+          log("codigo aceptado: #{code[0, 4]}-... (#{found.size} en el texto)") if found.size > 1
+          return [code, info, nil]
+        else
+          other ||= [code, info]
+        end
+      end
+      if mine
+        log("codigo rechazado: es el propio (#{mine[0][0, 4]}-...)")
+        return [nil, nil, "ese es tu propio codigo, no el de tu amigo. Copia el " +
+                          "que te mando el por el chat y pegalo otra vez"]
+      end
+      log("codigo rechazado: tipo #{other[1][:kind]} y se esperaba #{expected}")
+      if sala
+        [nil, nil, "ese es un codigo de VUELTA (lo da quien se une). Para unirte " +
+                   "necesitas el codigo de SALA de tu amigo"]
+      else
+        [nil, nil, "ese es un codigo de SALA, no de vuelta. Pega el codigo de " +
+                   "vuelta que te mando tu amigo al unirse"]
+      end
     end
 
     TERMINAL_STATES = [:disconnected, :rejected, :closed]
@@ -334,6 +390,13 @@ module P2P
       @last_error = message
       log(message)
       false
+    end
+
+    def remember_own(code)
+      info = P2P::LinkCode.decode(code)
+      return unless info
+      @own_secrets << info[:secret]
+      @own_secrets.shift while @own_secrets.size > 16
     end
 
     def close_link

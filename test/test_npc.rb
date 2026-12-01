@@ -314,6 +314,35 @@ class TestNpc < TinyTest::Case
     assert_equal([], @pedidos)
   end
 
+  # Fallo 2 ("Online aparece pero no hace nada"): la lista del evento se
+  # guarda con la partida ($MapFactory, 143 - PScreen_Save.rb:184) y se
+  # carga tal cual (142 - PScreen_Load.rb:563). Si alguna vez quedo guardada
+  # con "Online" dentro, choices_match? la descartaba: "Online" salia (venia
+  # en los datos) pero no pedia el menu. Ciclo guardar -> cargar con Marshal.
+  def test_online_que_vino_en_una_partida_guardada_sigue_abriendo_el_menu
+    tocada = lista(CHOICES + ["Online"])
+    cargada = Marshal.load(Marshal.dump(tocada))
+    assert_equal(CHOICES + ["Online"], cargada[1].parameters[0])
+    interprete = hablar("campesinaw", 10, "Centro Pok\303\251mon", cargada)
+    assert_equal(CHOICES + ["Online"], NpcFakeInterpreter.shown[1], "Online duplicado o perdido")
+    assert_equal([:menu], @pedidos, "Online salio pero no pidio el menu")
+    assert_equal(nil, interprete.branch[0])
+    assert_equal(CHOICES + ["Online"], cargada[1].parameters[0], "no se deben tocar los datos")
+  end
+
+  # Lo normal: guardar despues de hablar con ella no deja nada nuestro en
+  # la partida (las opciones se restauran y no se anaden objetos).
+  def test_guardar_tras_elegir_online_no_deja_rastro
+    list = lista
+    antes = Marshal.dump(list)
+    hablar("campesinaw", 10, "Centro Pok\303\251mon", list)
+    assert_equal([:menu], @pedidos)
+    assert_equal(antes, Marshal.dump(list), "la lista guardada cambio")
+    cargada = Marshal.load(Marshal.dump(list))
+    hablar("campesinaw", 10, "Centro Pok\303\251mon", cargada)
+    assert_equal([:menu, :menu], @pedidos, "tras guardar y cargar Online dejo de funcionar")
+  end
+
   def test_fuente_sin_apis_prohibidas_en_187
     fuente = File.read(File.join($P2P_ROOT, "src/p2p/npc.rb"))
     prohibidas = /\bThread\b|require_relative|JSON\.|\bsleep\b|Marshal\.(load|dump)|\.round\(\s*[^)\s]/

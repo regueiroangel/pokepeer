@@ -171,12 +171,18 @@ module P2P
       return !!@pending_menu
     end
 
+    # Abre el menu pedido o, si no puede, lo dice EN PANTALLA ademas de en
+    # P2P\p2p.log: antes, al elegir "Online" sin que el menu llegara a
+    # abrirse (caducaba, faltaba la escena o P2POnlineMenu.new lanzaba y el
+    # rescue de Scene_Map#update se lo tragaba) no pasaba nada visible.
     def self.open_pending_menu(scene)
       origin = @pending_menu
       return false unless origin
       if !defined?(P2POnlineMenu)
         @pending_menu = nil
         boot_log("menu Online no disponible (P2POnlineMenu sin definir)")
+        tell("No se pudo abrir el menu Online: el mod no termino de cargar. " +
+             "Mira P2P/p2p.log.")
         return false
       end
       reason = menu_blocked_reason(scene, true)
@@ -185,14 +191,38 @@ module P2P
         if @pending_frames <= 0
           @pending_menu = nil
           boot_log("menu Online descartado (#{origin}): #{reason}")
+          tell("No se pudo abrir el menu Online (#{reason}). Vuelve a hablar " +
+               "con la recepcionista.") if $scene.equal?(scene)
         end
         return false
       end
       @pending_menu = nil
       boot_log("menu Online abierto desde #{origin}")
-      $scene = P2POnlineMenu.new(scene)
+      begin
+        menu = P2POnlineMenu.new(scene)
+      rescue Exception => error
+        boot_log("menu Online NO creado: #{error.class}: #{error.message} | " +
+                 (error.backtrace || []).first(6).join(" | "))
+        tell("No se pudo abrir el menu Online (#{error.class}: #{error.message}). " +
+             "Detalles en P2P/p2p.log.")
+        return false
+      end
+      $scene = menu
       boot_log("menu Online creado")
       return true
+    end
+
+    # Mensaje en pantalla con Kernel.pbMessage (053 - Messages.rb:996), que
+    # se puede llamar desde Scene_Map#update como hace el juego en sus
+    # eventos. Si no existe o falla, solo queda el log.
+    def self.tell(message)
+      boot_log("aviso en pantalla: " + message.to_s)
+      return false unless Kernel.respond_to?(:pbMessage)
+      Kernel.pbMessage(message.to_s)
+      return true
+    rescue Exception => error
+      boot_log("no se pudo mostrar el aviso: #{error.class}: #{error.message}")
+      return false
     end
 
     # Se llama en cada Graphics.update (hook). Todos los bucles del juego

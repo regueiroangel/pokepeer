@@ -71,10 +71,13 @@ module P2P
       return object.instance_variable_get(name)
     end
 
-    # Opciones de un Show Choices que son las de la recepcionista.
+    # Opciones de un Show Choices que son las de la recepcionista. Si ya
+    # traen "Online" (lista cambiada que se quedo en una partida guardada:
+    # $MapFactory se guarda con los eventos, 143 - PScreen_Save.rb:184, y se
+    # carga tal cual, 142 - PScreen_Load.rb:563) tambien valen: antes se
+    # descartaban y "Online" salia en pantalla pero no hacia nada.
     def self.choices_match?(choices)
       return false unless choices.is_a?(Array)
-      return false if choices.include?(LABEL)
       MARKERS.each do |marker|
         return false unless choices.include?(marker)
       end
@@ -121,7 +124,8 @@ module P2P
       return nil unless params.is_a?(Array) && choices_match?(params[0])
       # Si cancelar devolviera el mismo indice que "Online", no tocar nada.
       cancel = params[1].to_i
-      return nil if cancel > 0 && cancel - 1 == params[0].length
+      online = params[0].index(LABEL) || params[0].length
+      return nil if cancel > 0 && cancel - 1 == online
       return nil unless npc_event?(ivar(interpreter, "@event_id"))
       map_id = ivar(interpreter, "@map_id")
       map_id = $game_map.map_id if map_id.nil? && defined?($game_map) && $game_map
@@ -134,8 +138,14 @@ module P2P
     def self.with_online(interpreter, command)
       params = command.parameters
       original = params[0]
-      online_index = original.length
-      params[0] = original + [LABEL]
+      online_index = original.index(LABEL)
+      if online_index
+        log("recepcionista: los datos del evento ya traian Online " +
+            "(indice #{online_index}); se usa ese")
+      else
+        online_index = original.length
+        params[0] = original + [LABEL]
+      end
       log("recepcionista: opcion Online ofrecida (mapa " +
           ivar(interpreter, "@map_id").to_s + ", evento " +
           ivar(interpreter, "@event_id").to_s + ")")
