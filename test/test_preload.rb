@@ -329,6 +329,33 @@ begin
   check(log.include?("recepcionista: Online elegido"), "falta el log de la eleccion")
   check(log.include?("menu Online abierto desde la recepcionista"), "falta el log de apertura")
 
+  # Respaldo sin recepcionista: con el interruptor 759 ("NPCS desaparecidos")
+  # el Tablon de Misiones del Centro pregunta si abrir el menu Online.
+  def Kernel.pbConfirmMessage(message); Kernel.pbMessage(message, ["Si", "No"], 2) == 0; end
+  tablon = [FakeCommand.new(101, 0, ["En este <b>Tabl\303\263n de Misiones</b> encontraras encargos."]),
+            FakeCommand.new(117, 0, [51]),
+            FakeCommand.new(0, 0, [])]
+  $game_switches = []
+  $scene = scene
+  Kernel.eleccion = proc { |cmds| 0 }
+  interprete.setup(tablon, 15, 10)
+  interprete.command_101
+  check_equal(nil, Kernel.ultimas_opciones, "sin el interruptor 759 el tablon no debe preguntar")
+  check_equal(0, interprete.instance_variable_get(:@index), "sin el 759 el evento debe seguir igual")
+  $game_switches[759] = true
+  interprete.setup(tablon, 15, 10)
+  interprete.command_101
+  check_equal(["Si", "No"], Kernel.ultimas_opciones, "con el 759 el tablon no pregunto")
+  check_equal(1, interprete.instance_variable_get(:@index), "no se salto la lista de encargos")
+  interprete.command_end
+  scene.update
+  check($scene.is_a?(P2POnlineMenu), "el tablon de misiones no abrio el menu")
+  log = File.read(File.join(ROOT, "P2P", "p2p.log"))
+  check(log.include?("tablon de misiones: Online elegido"), "falta el log del tablon")
+  check(log.include?("menu Online abierto desde el tablon de misiones"), "falta el log de apertura del tablon")
+  $game_switches[759] = false
+  $scene = scene
+
   # Con $DEBUG, F7 sigue abriendo el menu (pruebas).
   $DEBUG = true
   Input.triggers = [Input::F7]

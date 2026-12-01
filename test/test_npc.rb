@@ -103,9 +103,18 @@ class TestNpc < TinyTest::Case
 
   def setup
     @saved_map = $game_map
+    @saved_switches = $game_switches
+    $game_switches = []
     @pedidos = []
+    @origenes = []
+    @preguntas = []
     pedidos = @pedidos
-    P2P::Npc.on_online = proc { pedidos << :menu }
+    origenes = @origenes
+    preguntas = @preguntas
+    @respuesta = [true]
+    respuesta = @respuesta
+    P2P::Npc.on_online = proc { |origen| pedidos << :menu; origenes << origen }
+    P2P::Npc.confirm = proc { |pregunta| preguntas << pregunta; respuesta[0] }
     NpcFakeInterpreter.shown = nil
     NpcFakeInterpreter.fail_inside = false
     NpcFakeInterpreter.choose = proc { |cmds| cmds.index("Online") }
@@ -114,7 +123,9 @@ class TestNpc < TinyTest::Case
 
   def teardown
     $game_map = @saved_map
+    $game_switches = @saved_switches
     P2P::Npc.on_online = nil
+    P2P::Npc.confirm = nil
   end
 
   def hablar(sprite, map_id, map_name, list = lista)
@@ -217,6 +228,90 @@ class TestNpc < TinyTest::Case
     list[1].parameters[1] = 4
     hablar("campesinaw", 10, "Centro Pok\303\251mon", list)
     assert_equal(CHOICES, NpcFakeInterpreter.shown[1])
+  end
+
+  # --- respaldo: Tablon de Misiones con el interruptor 759 ---------------------
+
+  TABLON = "En este <b>Tabl\303\263n de Misiones</b> encontrar\303\241s algunos encargos " +
+           "pendientes con los que te hayas topado en tu aventura."
+
+  # Lista real del evento "size(2,1)" en (5,5) de los Centros: texto y
+  # llamada al evento comun 51 (lista de encargos).
+  def tablon
+    [NpcEventCommand.new(101, 0, [TABLON]),
+     NpcEventCommand.new(117, 0, [51]),
+     NpcEventCommand.new(0, 0, [])]
+  end
+
+  def leer_tablon(map_id, map_name, event_id = 15)
+    $game_map = NpcFakeMap.new(map_id, map_name, { event_id => NpcFakeEvent.new("") })
+    interprete = NpcFakeInterpreter.new
+    interprete.setup(tablon, event_id, map_id)
+    interprete.command_101
+    interprete
+  end
+
+  def test_tablon_sin_recepcionista_ofrece_online_y_salta_los_encargos
+    $game_switches[759] = true
+    interprete = leer_tablon(10, "Centro Pok\303\251mon")
+    assert_equal([TABLON, nil, nil], NpcFakeInterpreter.shown, "el texto del tablon debe salir igual")
+    assert_equal(1, @preguntas.size)
+    assert_include(@preguntas[0], "menu Online")
+    assert_equal([:menu], @pedidos)
+    assert_equal(["el tablon de misiones"], @origenes)
+    # El Interpreter suma 1 tras command_101: llega al final y cierra el
+    # evento sin ejecutar la llamada al evento comun 51.
+    assert_equal(1, interprete.index)
+  end
+
+  def test_tablon_decir_que_no_sigue_con_los_encargos
+    $game_switches[759] = true
+    @respuesta[0] = false
+    interprete = leer_tablon(10, "Centro Pok\303\251mon")
+    assert_equal(1, @preguntas.size)
+    assert_equal([], @pedidos)
+    assert_equal(0, interprete.index, "el evento debe seguir (evento comun 51)")
+  end
+
+  # Con la recepcionista en su sitio el tablon funciona como siempre.
+  def test_tablon_con_recepcionista_no_pregunta
+    interprete = leer_tablon(10, "Centro Pok\303\251mon")
+    assert_equal([], @preguntas)
+    assert_equal([], @pedidos)
+    assert_equal(0, interprete.index)
+  end
+
+  # El mismo tablon existe en Pueblo Acrilico (mapa 25), que no es un Centro.
+  def test_tablon_fuera_de_un_centro_no_pregunta
+    $game_switches[759] = true
+    leer_tablon(25, "Pueblo Acr\303\255lico")
+    assert_equal([], @preguntas)
+    # Ni en un evento comun (sin evento del mapa).
+    leer_tablon(10, "Centro Pok\303\251mon", 0)
+    assert_equal([], @preguntas)
+    # Ni con otro texto en un Centro.
+    $game_map = NpcFakeMap.new(10, "Centro Pok\303\251mon", { 6 => NpcFakeEvent.new("hombre1") })
+    interprete = NpcFakeInterpreter.new
+    interprete.setup([NpcEventCommand.new(101, 0, ["Ten cuidado si sales"]), NpcEventCommand.new(0, 0, [])], 6, 10)
+    interprete.command_101
+    assert_equal([], @preguntas)
+    assert_equal([], @pedidos)
+  end
+
+  def test_tablon_en_todos_los_centros_con_759
+    $game_switches[759] = true
+    P2P::Npc::CENTER_MAPS.each { |id| leer_tablon(id, "") }
+    assert_equal(P2P::Npc::CENTER_MAPS.size, @pedidos.size)
+  end
+
+  # Si la pregunta falla (p. ej. ventana), el evento no se rompe.
+  def test_tablon_error_en_la_pregunta_no_rompe_el_evento
+    $game_switches[759] = true
+    P2P::Npc.confirm = proc { |q| raise "ventana rota" }
+    interprete = leer_tablon(10, "Centro Pok\303\251mon")
+    assert_equal([TABLON, nil, nil], NpcFakeInterpreter.shown)
+    assert_equal(0, interprete.index)
+    assert_equal([], @pedidos)
   end
 
   def test_fuente_sin_apis_prohibidas_en_187
