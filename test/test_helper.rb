@@ -163,6 +163,20 @@ def p2p_load(relative)
   require File.join($P2P_ROOT, relative)
 end
 
+# Ruta del intérprete que está ejecutando la suite. RbConfig.ruby es 1.9+;
+# en Ruby 1.8.7 solo existe Config::CONFIG.
+def p2p_ruby_exe
+  if defined?(RbConfig) && RbConfig.respond_to?(:ruby)
+    return RbConfig.ruby
+  end
+  if defined?(Config) && Config.const_defined?("CONFIG")
+    config = Config::CONFIG
+    return File.join(config["bindir"].to_s,
+                     config["ruby_install_name"].to_s + config["EXEEXT"].to_s)
+  end
+  "ruby"
+end
+
 ["core.rb", "crypto.rb", "link.rb", "protocol.rb", "transport.rb", "session.rb",
  "runtime.rb", "menu.rb", "npc.rb"].each do |file|
   path = File.join($P2P_ROOT, "src/p2p", file)

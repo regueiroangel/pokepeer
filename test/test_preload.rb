@@ -43,7 +43,7 @@ class TestPreload < TinyTest::Case
     File.open(@script, "w") { |file| file.write(probe_source(mode)) }
     # P2P_PROBE_RUBY permite ejecutar el subproceso con Ruby 1.8.7 real.
     interprete = ENV["P2P_PROBE_RUBY"].to_s
-    interprete = RbConfig.ruby if interprete.empty?
+    interprete = p2p_ruby_exe if interprete.empty?
     salida = `#{interprete.inspect} #{@script.inspect} 2>&1`
     [$?.exitstatus, salida]
   end

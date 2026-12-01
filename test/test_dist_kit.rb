@@ -51,7 +51,8 @@ class TestDistKit < TinyTest::Case
       assert(File.exist?(ruta), "falta dist/#{nombre}")
       datos = File.open(ruta, "rb") { |file| file.read }
       assert(datos.include?("\r\n"), "#{nombre} debe usar CRLF")
-      assert(!datos.include?("\n") || datos.scan(/(?<!\r)\n/).empty?,
+      # Sin lookbehind: Oniguruma de 1.8.7 no lo soporta (?<!...).
+      assert(!datos.include?("\n") || datos.scan(/\r\n/).size == datos.scan(/\n/).size,
         "#{nombre} tiene saltos LF sueltos")
     end
     instalar = File.read(File.join(DIST, "instalar.bat"))
