@@ -2,6 +2,23 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.3.0-beta.3] - 2026-12-01
+
+Correcciones de la primera partida real de combate link (beta 0.3.0-beta.2). Detalle en [`docs/combate.md`](docs/combate.md).
+
+### Corregido
+- **El invitado ve el combate desde su lado:** abajo van él y su equipo, arriba el anfitrión, con los textos en su sitio («rival» para el anfitrión, su Pokémon nombrado pelado) y la pantalla de equipo mostrando su propio equipo. Es un espejo **solo de la escena** (`P2P::SceneMirror`, Fase 4): la simulación lockstep, el PRNG y el hash no cambian, y un combate con el invitado espejado da los mismos hashes por turno que antes.
+- **Battleback del combate:** el combate usa los Battlebacks del juego como un combate NPC: `BattleGame.run` calcula el entorno del mapa con `pbGetEnvironment` y la escena lo usa solo para el fondo (la simulación sigue con `PBEnvironment::None` en los dos, para que Camuflaje/Poder Oculto no desincronicen). Se mantiene tras reconexión y pausa (la escena no se reabre).
+- **Error del menú al acabar el combate:** «private method `log' called for #<P2P::Runtime>». Un `def log` privado de `Runtime` pisaba al `attr_reader` que devolvía el log, y `battle.rb` (BattleNet.attach) y `trade_ui.rb` llamaban `runtime.log`. Ahora `Runtime#log` es público y devuelve el objeto de log; lo interno escribe con `write_log`. Al acabar el combate, el menú sale limpio.
+- **Cancelar el turno con B:** en la elección de acción se puede volver atrás mientras el turno no se haya enviado: del movimiento elegido al menú de acción (B en la lista de movimientos, que cancela también la mega pendiente), de la pantalla de equipo al menú de acción, y en el menú de acción B no confirma nada. No hizo falta tocar el protocolo `BATTLE_CHOICE`: la cancelación es local, antes del envío.
+- `Runtime#log` público también arregla que la extensión del combate no se enganchara a la sesión cuando el log fallaba.
+
+### Añadido
+- **Elegir nivel antes de entrar:** quien reta elige **Como están**, **Todos a nivel 50** o **Todos a nivel 100** (por nombre, nunca por posición). La elección viaja en el reto (`BATTLE_CHALLENGE rules` añade `level=50/100`), el invitado la ve en el aviso de aceptación y el equipo se ajusta **solo en la simulación** (las copias decodificadas de los blobs; la partida de nadie cambia). Unas reglas que no se entienden se rechazan con un mensaje claro; **sin nivel**, las reglas viajan exactamente igual que en beta.2 (compatibles en los dos sentidos).
+
+### Pruebas
+- 303 tests en verde con Ruby 1.8.7 (eran 280): espejo de la escena (`TestSceneMirror`: vista del invitado, proxy con índices espejados, combatientes envueltos, `pbThis` en perspectiva y lockstep completo con el invitado espejado), cancelación con B (una sola `BATTLE_CHOICE` por turno), negociación de niveles (lectura, viaje, rechazo de reglas raras, ajuste solo de copias, lockstep a nivel 50), Battleback en el subproceso de `BattleGame` y una regresión que reproduce el error de `runtime.log`.
+
 ## [0.3.0-beta.2] - 2026-12-01
 
 ### Cambiado

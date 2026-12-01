@@ -124,7 +124,7 @@ Diseño completo, referencias y pruebas en [`combate.md`](combate.md). Resumen:
 - **Sin IA para el otro lado:** `pbCommandPhase`, `pbSwitch` y `pbSwitchInBetween` esperan la elección por la red; el lado local usa los menús del juego. Después se registran las dos elecciones igual en los dos juegos.
 - **Hash del estado** al empezar cada fase de comandos (`BATTLE_HASH`), por partes; si difiere se para, se dice qué parte y se registra en `P2Pp2p.log`.
 - **Sin efectos en la partida:** equipos copiados por el códec, `internalbattle = false`, sin EXP, dinero ni Pokérus, interruptores y variables restaurados al salir.
-- Pendiente (Fase 4): espejar la escena para el invitado, objetos de la mochila y dobles.
+- Pendiente (Fase 4): objetos de la mochila y dobles. El espejo de la escena del invitado ya está hecho (ver `docs/combate.md`).
 
 ## Red
 

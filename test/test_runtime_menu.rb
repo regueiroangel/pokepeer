@@ -147,6 +147,30 @@ class TestRuntimeMenu < TinyTest::Case
     File.delete(path) if File.exist?(path)
   end
 
+  # Regresion de la primera partida real (beta 0.3.0-beta.2): Runtime#log
+  # quedo privado (un def lo pisaba al attr_reader) y battle.rb:936 y
+  # trade_ui.rb llamaban runtime.log, asi que el menu moria al acabar el
+  # combate con "private method `log' called for #<P2P::Runtime>".
+  def test_log_es_publico_para_las_extensiones
+    runtime = new_runtime
+    begin
+      logger = runtime.log
+    rescue NoMethodError => error
+      raise "Runtime#log sigue privado: #{error.message}"
+    end
+    assert(logger.respond_to?(:call), "runtime.log debe dar el objeto de log")
+    lineas = []
+    runtime2 = P2P::Runtime.new(:log => proc { |linea| lineas << linea },
+                                :scripts_path => "no-existe.rxdata")
+    runtime2.log.call("prueba desde fuera")
+    assert_equal(["prueba desde fuera"], lineas)
+    # La extension del combate se engancha sin morir y con el log del
+    # runtime (BattleNet.attach hace runtime.log).
+    P2P::BattleNet.attach(runtime2, Object.new)
+    assert(P2P::BattleNet.link, "la extension del combate no se engancho")
+    P2P::BattleNet.reset!
+  end
+
   def test_loader_y_menu_sin_hilos_ni_marshal
     ["src/p2p_loader.rb", "src/p2p/menu.rb", "src/p2p/runtime.rb"].each do |name|
       source = File.read(File.join($P2P_ROOT, name))

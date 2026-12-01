@@ -24,7 +24,8 @@ module P2P
     attr_reader :p2p_link, :p2p_rng, :p2p_local, :p2p_seq, :p2p_outcome
 
     # opts: :seed, :local_index (0 anfitrion / 1 invitado), :names
-    # ({0 => nombre, 1 => nombre}), :clock, :turn_limit, :turn_warn, :end_wait
+    # ({0 => nombre, 1 => nombre}), :clock, :turn_limit, :turn_warn, :end_wait,
+    # :mirror (invitado: la escena se ve desde su lado, docs/combate.md Fase 4)
     def p2p_setup(link, opts = {})
       @p2p_link = link
       @p2p_local = opts[:local_index].to_i
@@ -36,7 +37,7 @@ module P2P
       @p2p_turn_warn = (opts[:turn_warn] || P2P::BattleLink::TURN_WARN).to_f
       @p2p_end_wait = (opts[:end_wait] || P2P::BattleLink::END_WAIT).to_f
       @p2p_outcome = nil
-      @p2p_ui_side = nil
+      @p2p_mirror = opts[:mirror] ? true : false
       self
     end
 
@@ -47,6 +48,24 @@ module P2P
     def p2p_remote_name
       name = @p2p_names[1 - @p2p_local].to_s
       name.empty? ? "el otro jugador" : name
+    end
+
+    # --- Espejo de la escena (solo invitado) ---------------------------------
+
+    # true si este juego ve la escena desde su lado (es el invitado). Lo
+    # consulta SceneMirror para construir el Proxy de la escena y pbThis (en
+    # P2P::BattlerPerspective) para los textos. La simulacion y el hash no
+    # cambian: la orientacion canonica sigue siendo anfitrion 0 abajo.
+    def p2p_mirror?
+      @p2p_mirror ? true : false
+    end
+
+    # Lado en pantalla de un combatiente: 0 = lado propio (abajo), 1 = rival
+    # (arriba). nil si este juego no espeja la escena (anfitrion o sin
+    # combate link): entonces el texto usa el indice canonico, como el juego.
+    def p2p_view_side(index)
+      return nil unless @p2p_mirror
+      (index.to_i & 1) == 1 ? 0 : 1
     end
 
     # --- PRNG compartido -----------------------------------------------------
@@ -83,13 +102,6 @@ module P2P
         return true if $PokemonBag.pbQuantity(ring) > 0
       end
       false
-    end
-
-    # La pantalla de equipo de la escena usa party1order (088:2651) aunque
-    # el indice sea del otro lado; mientras el invitado elige se le da el
-    # orden de su equipo (party2). La logica usa @party1order directamente.
-    def party1order
-      @p2p_ui_side == 1 ? @party2order : @party1order
     end
 
     # --- Fase de comandos ----------------------------------------------------
@@ -329,12 +341,7 @@ module P2P
     end
 
     def p2p_ui_switch(index, lax, cancancel)
-      @p2p_ui_side = index & 1
-      begin
-        return @scene.pbSwitch(index, lax, cancancel)
-      ensure
-        @p2p_ui_side = nil
-      end
+      @scene.pbSwitch(index, lax, cancancel)
     end
 
     # --- Fin -----------------------------------------------------------------
@@ -563,6 +570,268 @@ module P2P
     end
   end
 
+  # Textos del combatiente en perspectiva (081 - PokeBattle_Battler.rb:584).
+  # pbThis solo compone mensajes de pantalla (nunca decide nada), asi que en
+  # un combate espejado se le pide el texto del lado en pantalla: al
+  # combatiente del invitado se le intercambia temporalmente el indice por el
+  # del lado contrario y el pbThis del juego dice lo que toca ("rival",
+  # "aliado" o el nombre pelado). Sin espejo (o fuera de un combate link) el
+  # metodo es el original: mismo resultado que siempre.
+  #
+  # Se instala con alias sobre la clase del combatiente: un include se
+  # quedaria DETRAS del metodo de la clase y no lo sobreescribiria.
+  module BattlerPerspective
+    def self.install(klass)
+      return false unless klass.method_defined?(:pbThis)
+      unless klass.method_defined?(:p2p_pbThis_canonical)
+        klass.send(:alias_method, :p2p_pbThis_canonical, :pbThis)
+      end
+      klass.class_eval do
+        def pbThis(lowercase = false)
+          battle = @battle
+          view = battle && battle.respond_to?(:p2p_view_side) ?
+            battle.p2p_view_side(@index) : nil
+          return p2p_pbThis_canonical(lowercase) if view.nil?
+          saved = @index
+          begin
+            @index = saved ^ 1
+            return p2p_pbThis_canonical(lowercase)
+          ensure
+            @index = saved
+          end
+        end
+      end
+      true
+    end
+  end
+
+  # Espejo de la escena para el invitado (Fase 4, docs/combate.md).
+  #
+  # La simulacion es canonica en los dos juegos (anfitrion abajo, indice 0) y
+  # el hash no cambia; solo lo que la escena del invitado ve y le piden se
+  # invierte. Dos piezas:
+  #   * Proxy: sustituye a la escena del lado del motor. Traduce los indices
+  #     de combatiente que el motor manda (0<->1, 2<->3), envuelve los
+  #     combatientes que viajan como objetos y entrega a la escena una View
+  #     del combate en lugar del combate real.
+  #   * View: el combate visto desde abajo para el invitado (combatientes,
+  #     equipos, ordenes, entrenadores y las llamadas al combate con indice).
+  #
+  # La paridad se conserva (0<->1 y 2<->3), de modo que todo lo que depende
+  # solo de la paridad (pbIsOpposing?, pbIsDoubleBattler?) se delega tal cual
+  # y responde lo mismo que en la pantalla del anfitrion.
+  module SceneMirror
+    # Cambia de lado. Involution: map(map(i)) == i.
+    def self.map_index(index)
+      case index.to_i
+      when 0 then 1
+      when 1 then 0
+      when 2 then 3
+      when 3 then 2
+      else index.to_i
+      end
+    end
+
+    # Combatiente de pantalla: delega en el real, con el indice del lado en
+    # pantalla. La escena lo usa para elegir sprite ("pokemon#{index}"),
+    # cajas de datos y orientacion, y para leer sus datos (que son del real).
+    class Battler
+      attr_reader :battler
+
+      def initialize(battler, index)
+        @battler = battler
+        @index = index
+      end
+
+      def index
+        @index
+      end
+
+      def respond_to?(method, include_private = false)
+        super || @battler.respond_to?(method, include_private)
+      end
+
+      def method_missing(method, *args, &block)
+        @battler.send(method, *args, &block)
+      end
+    end
+
+    # El combate desde la pantalla del invitado.
+    class View
+      def initialize(battle)
+        @battle = battle
+      end
+
+      attr_reader :battle
+
+      # Los 4 combatientes en orden de pantalla: abajo el del invitado.
+      def battlers
+        real = @battle.battlers
+        (0...4).map do |screen|
+          seen = SceneMirror.map_index(screen)
+          battler = real[seen]
+          battler ? Battler.new(battler, screen) : nil
+        end
+      end
+
+      # Entrenadores y equipos: abajo el propio, arriba el del anfitrion.
+      def player
+        @battle.opponent
+      end
+
+      def opponent
+        @battle.player
+      end
+
+      def pbPlayer
+        trainer = player
+        trainer.is_a?(Array) ? trainer[0] : trainer
+      end
+
+      def party1
+        @battle.party2
+      end
+
+      def party2
+        @battle.party1
+      end
+
+      def party1order
+        @battle.party2order
+      end
+
+      def party2order
+        @battle.party1order
+      end
+
+      def fullparty1
+        @battle.fullparty2
+      end
+
+      def fullparty2
+        @battle.fullparty1
+      end
+
+      # --- Llamadas al combate con indice de combatiente ---------------------
+      # El indice que la escena usa es de pantalla; el del combate es el
+      # espejo. Las de paridad (pbIsOpposing?, pbIsDoubleBattler?,
+      # pbOwnedByPlayer?) no se tocan: mismo resultado.
+
+      def pbCanMegaEvolve?(index)
+        @battle.pbCanMegaEvolve?(SceneMirror.map_index(index))
+      end
+
+      def pbRegisterMegaEvolution(index)
+        @battle.pbRegisterMegaEvolution(SceneMirror.map_index(index))
+      end
+
+      def pbCanSwitch?(index, pkmn, msgs)
+        @battle.pbCanSwitch?(SceneMirror.map_index(index), pkmn, msgs)
+      end
+
+      def pbCanSwitchLax?(index, pkmn, msgs)
+        @battle.pbCanSwitchLax?(SceneMirror.map_index(index), pkmn, msgs)
+      end
+
+      def pbParty(index)
+        @battle.pbParty(SceneMirror.map_index(index))
+      end
+
+      def pbSecondPartyBegin(index)
+        @battle.pbSecondPartyBegin(SceneMirror.map_index(index))
+      end
+
+      def respond_to?(method, include_private = false)
+        super || @battle.respond_to?(method, include_private)
+      end
+
+      def method_missing(method, *args, &block)
+        if @battle.respond_to?(method)
+          return @battle.send(method, *args, &block)
+        end
+        super
+      end
+    end
+
+    # La escena vista desde el motor. Todo pasa por aqui (el motor usa
+    # @scene en metodos heredados y en el mixin), con las traducciones de la
+    # tabla. Sin espejo (anfitrion) no traduce nada.
+    class Proxy
+      # Metodos cuyo argumento en estas posiciones es un indice de
+      # combatiente (085/088: pbCommandMenu(i), pbSendOut(index, pkmn)...).
+      INDEX_ARGS = {
+        :pbCommandMenu => [0],
+        :pbFightMenu => [0],
+        :pbItemMenu => [0],
+        :pbSwitch => [0],
+        :pbSendOut => [0],
+        :pbTrainerSendOut => [0],
+        :pbRecall => [0],
+        :pbResetMoveIndex => [0],
+        :pbThrow => [3]
+      } unless const_defined?(:INDEX_ARGS)
+
+      # Metodos que reciben el combatiente como objeto y lo ubican por su
+      # indice (088: pbDamageAnimation(pkmn), pbChangePokemon(attacker)...).
+      BATTLER_ARGS = {
+        :pbDamageAnimation => [0],
+        :pbChangePokemon => [0],
+        :pbAnimation => [1, 2],
+        :pbCommonAnimation => [1, 2],
+        :pbEXPBar => [1],
+        :pbLevelUp => [1]
+      } unless const_defined?(:BATTLER_ARGS)
+
+      def initialize(scene, mirror)
+        @scene = scene
+        @mirror = mirror ? true : false
+      end
+
+      attr_reader :scene
+
+      def mirror?
+        @mirror
+      end
+
+      def map_index(index)
+        @mirror ? SceneMirror.map_index(index) : index
+      end
+
+      # La escena recibe el combate: la View si se espeja, el real si no.
+      def pbStartBattle(battle)
+        @scene.pbStartBattle(@mirror ? View.new(battle) : battle)
+      end
+
+      # Elige objetivo: la escena devuelve un indice de pantalla.
+      def pbChooseTarget(index, targettype)
+        target = @scene.pbChooseTarget(map_index(index), targettype)
+        @mirror ? SceneMirror.map_index(target) : target
+      end
+
+      def respond_to?(method, include_private = false)
+        super || @scene.respond_to?(method, include_private)
+      end
+
+      def method_missing(method, *args, &block)
+        indexes = INDEX_ARGS[method]
+        battlers = BATTLER_ARGS[method]
+        if @mirror && (indexes || battlers)
+          args = args.dup
+          (indexes || []).each do |position|
+            args[position] = SceneMirror.map_index(args[position]) if args[position]
+          end
+          (battlers || []).each do |position|
+            value = args[position]
+            if value && value.respond_to?(:index) && !value.is_a?(Battler)
+              args[position] = Battler.new(value, SceneMirror.map_index(value.index))
+            end
+          end
+        end
+        @scene.send(method, *args, &block)
+      end
+    end
+  end
+
   # rand(...) suelto dentro del codigo de batalla (p. ej. 084:10158): con un
   # combate link en curso sale del PRNG compartido; si no, del rand de
   # siempre (super llega al rand global, 207 - Menu Mejorado.rb:1104).
@@ -597,6 +866,19 @@ module P2P
     rescue Exception
     end
 
+    # Entorno de ESTE mapa para el Battleback, igual que hace
+    # pbPrepareBattle (099 - PField_Field.rb:786) antes de un combate NPC.
+    # Solo vale para el fondo de la escena: la simulacion usa None en los
+    # dos juegos (Camuflaje y Poder Oculto dependen del entorno, 084:2646).
+    def self.local_environment
+      return nil unless defined?(pbGetEnvironment)
+      begin
+        return pbGetEnvironment
+      rescue Exception
+        return nil
+      end
+    end
+
     def self.installed?
       !!@installed
     end
@@ -615,9 +897,13 @@ module P2P
         klass = Object.const_get(name)
         klass.send(:include, P2P::BattleRandHook) unless klass.include?(P2P::BattleRandHook)
       end
+      # Textos en perspectiva (pbThis) para el invitado espejado.
+      if Object.const_defined?(:PokeBattle_Battler)
+        P2P::BattlerPerspective.install(Object.const_get(:PokeBattle_Battler))
+      end
       patch_scene
       @installed = true
-      log("instalado (P2PLinkBattle, rand del combate y espera en la escena)")
+      log("instalado (P2PLinkBattle, rand del combate, pbThis en perspectiva y espera en la escena)")
       true
     rescue Exception => error
       log("FALLO al instalar: #{error.class}: #{error.message}")
@@ -626,10 +912,40 @@ module P2P
 
     # Texto de espera en la ventana de mensajes de la escena de batalla
     # (088 - PokeBattle_Scene.rb:1357-1450: pbShowWindow, messagewindow).
+    # Ademas: p2p_environment (Battleback local, 088:1621 pbBackdrop lee
+    # @battle.environment) y el envoltorio de pbBackdrop que lo usa sin
+    # cambiar el environment de la simulacion (el combate sigue en None en
+    # los dos juegos para que no haya desincronizacion por Camuflaje).
     def self.patch_scene
       return unless defined?(PokeBattle_Scene)
-      return if PokeBattle_Scene.method_defined?(:p2p_wait_frame)
-      PokeBattle_Scene.class_eval do
+      klass = PokeBattle_Scene
+      unless klass.method_defined?(:p2p_environment)
+        klass.class_eval do
+          attr_accessor :p2p_environment
+        end
+      end
+      unless klass.method_defined?(:p2p_pbBackdrop_original)
+        if klass.method_defined?(:pbBackdrop)
+          klass.class_eval do
+            alias_method :p2p_pbBackdrop_original, :pbBackdrop
+            def pbBackdrop
+              local = @p2p_environment
+              saved = nil
+              if local && @battle && @battle.respond_to?(:environment)
+                saved = @battle.environment
+                @battle.environment = local
+              end
+              begin
+                return p2p_pbBackdrop_original
+              ensure
+                @battle.environment = saved if saved && @battle.respond_to?(:environment=)
+              end
+            end
+          end
+        end
+      end
+      return if klass.method_defined?(:p2p_wait_frame)
+      klass.class_eval do
         def p2p_wait_frame(text)
           pbShowWindow(PokeBattle_Scene::MESSAGEBOX)
           cw = @sprites["messagewindow"]
@@ -674,9 +990,7 @@ module P2P
 
     # Reto recibido: se pregunta y, si acepta, se espera a los equipos.
     def self.ask_incoming(link)
-      name = link.peer_name
-      yes = Kernel.pbConfirmMessage("#{name} te reta a un combate individual " +
-        "(equipos curados, sin objetos de la mochila, sin EXP). \302\277Aceptas?")
+      yes = Kernel.pbConfirmMessage(incoming_text(link.peer_name, link.incoming_info))
       link.answer!(yes ? true : false)
       if yes
         wait_ready(link)
@@ -684,6 +998,15 @@ module P2P
         @told = link.result
         link.release!
       end
+    end
+
+    # Texto del aviso de reto: dice la eleccion de niveles que viajo en el
+    # reto (BATTLE_CHALLENGE rules), si el retador eligio una.
+    def self.incoming_text(name, info = nil)
+      nivel = info ? info[:level].to_i : 0
+      nivel_texto = nivel > 0 ? ", todos a nivel #{nivel}" : ""
+      "#{name} te reta a un combate individual (equipos curados, sin objetos " +
+        "de la mochila, sin EXP#{nivel_texto}). \302\277Aceptas?"
     end
 
     # Espera con una ventana a que lleguen los equipos (B cancela).
@@ -729,6 +1052,16 @@ module P2P
       [host_party, guest_party].each do |party|
         party.each { |pkmn| pkmn.heal if pkmn.respond_to?(:heal) }
       end
+      # Regla "todos al mismo nivel" (si la trajo el reto): SOLO en las
+      # copias de la simulacion; la partida de cada uno no se toca. Los dos
+      # lados reciben los mismos blobs y las mismas reglas, asi que ajustan
+      # igual y el hash coincide.
+      nivel = setup[:level].to_i
+      if nivel > 0
+        P2P::BattleLink.scale_party(host_party, nivel)
+        P2P::BattleLink.scale_party(guest_party, nivel)
+        log("equipos ajustados a nivel #{nivel} (solo en la simulacion)")
+      end
       session = link.session
       mine = session.identity
       theirs = session.peer || {}
@@ -737,9 +1070,20 @@ module P2P
       guest_trainer = trainer_for(guest_info)
       remote_trainer = setup[:local_index] == 0 ? guest_trainer : host_trainer
       scene = pbNewBattleScene
+      # Invitado: ve el combate desde su lado (abajo) con un Proxy que
+      # espeja posiciones, textos y ordenes. La simulacion no cambia.
+      mirror = setup[:local_index] == 1
+      scene = P2P::SceneMirror::Proxy.new(scene, mirror) if mirror
+      # Battleback como en un combate NPC: el entorno de ESTE mapa, solo
+      # para el fondo (088:1621 pbBackdrop). La simulacion sigue con None.
+      environment = local_environment
+      if scene.respond_to?(:p2p_environment=)
+        scene.p2p_environment = environment if environment
+      end
       battle = ::P2PLinkBattle.new(scene, host_party, guest_party, host_trainer, guest_trainer)
       battle.p2p_setup(link, :seed => setup[:seed], :local_index => setup[:local_index],
-                       :names => { 0 => host_trainer.name, 1 => guest_trainer.name })
+                       :names => { 0 => host_trainer.name, 1 => guest_trainer.name },
+                       :mirror => mirror)
       battle.internalbattle = false
       battle.doublebattle = false
       battle.shiftStyle = false

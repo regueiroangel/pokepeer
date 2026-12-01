@@ -33,11 +33,17 @@ class PokeBattle_Trainer
   end
 end
 
-module PBEnvironment; None = 0; end
+module PBEnvironment; None = 0; Cave = 1; end
 module PBTypes
   def self.setInverse(value); $inverse_calls << value; end
 end
 $inverse_calls = []
+
+# El entorno del mapa del jugador (099 - PField_Field.rb:786 pbGetEnvironment):
+# la escena debe usarlo para el Battleback, como en un combate NPC.
+def pbGetEnvironment
+  PBEnvironment::Cave
+end
 
 class FakePokemonSystem; def battlescene; 0; end; end
 $PokemonSystem = FakePokemonSystem.new
@@ -209,6 +215,13 @@ check(battle.turncount >= 2, "el interruptor 279 corto el combate")
 check($animation[0] == "Battle Azul" && $animation[2] == "Azul", "animacion de entrada: #{$animation.inspect}")
 check($inverse_calls == [false], "combate inverso no desactivado")
 
+# Battleback como un combate NPC (pbBackdrop lee @battle.environment,
+# 088:1621): la escena recibe el entorno de ESTE mapa y la simulacion sigue
+# con None (Camuflaje y Poder Oculto dependen del entorno, 084:2646).
+check($local_scene.p2p_environment == PBEnvironment::Cave,
+      "la escena no recibio el entorno local para el Battleback (#{$local_scene.p2p_environment.inspect})")
+check(battle.environment == PBEnvironment::None, "la simulacion no debe cambiar de entorno")
+
 # La partida: equipo, interruptores y variables como antes.
 after = $Trainer.party.map { |p| [p.hp, p.status, p.moves.map { |m| m.pp }] }
 check(before == after, "el equipo del jugador cambio: #{before.inspect} -> #{after.inspect}")
@@ -226,12 +239,21 @@ check(local.inbox_size == 0, "quedaron mensajes del combate en el buzon")
 class NoSessionRuntime; def session; nil; end; end
 model = P2P::MenuModel.new(NoSessionRuntime.new)
 check(model.choose(P2P::MenuModel::COMMANDS.index("Combatir")).include?("conectate"), "Combatir sin conexion: #{model.status}")
-model = P2P::MenuModel.new(runtime, :choose => proc { |msg, opts| 0 })
+# La eleccion de niveles se hace por nombre (nunca por posicion).
+nivel_elegido = [P2P::MenuModel::LEVEL_OPTIONS.index("Todos a nivel 50")]
+model = P2P::MenuModel.new(runtime, :choose => proc { |mensaje, opciones|
+  opciones.equal?(P2P::MenuModel::LEVEL_OPTIONS) ? nivel_elegido.shift.to_i : 0
+})
 status = model.choose(P2P::MenuModel::COMMANDS.index("Combatir"))
 check(status.include?("Reto enviado a Azul"), "Combatir conectado: #{status}")
+check(status.include?("todos a nivel 50"), "el estado debe decir el nivel elegido: #{status}")
 check(link.state == :challenging, "no quedo retando")
 5.times { remote.update; $remote_link.update; $pump.call }
 check($remote_link.incoming?, "el remoto no recibio el reto")
+check($remote_link.incoming_info[:level] == 50,
+      "la eleccion de nivel no viajo: #{$remote_link.incoming_info.inspect}")
+check(P2P::BattleGame.incoming_text($remote_link.peer_name, $remote_link.incoming_info).include?("todos a nivel 50"),
+      "el aviso del reto debe contar el nivel")
 status = model.choose(P2P::MenuModel::COMMANDS.index("Combatir"))   # ya retando: pregunta y cancela
 check(status == "Reto cancelado.", "no cancelo: #{status}")
 5.times { remote.update; $remote_link.update; $pump.call }

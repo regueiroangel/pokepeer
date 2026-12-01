@@ -77,18 +77,20 @@ Si algo falla, el motivo queda en `P2P\p2p.log` (lineas `P2P Trade`). Para volve
 
 Combate individual entre los dos, con la pantalla de combate del juego. **Tu equipo no cambia**: no se gana experiencia ni dinero, no se gastan objetos y al terminar tus Pokemon estan exactamente como antes (PS, PP, estado y objetos).
 
-1. Los dos elegis **Combatir** en el menu Online (si aun no estais conectados, el submenus de conexion os pregunta como). Cuando hay conexion, dice `Reto enviado a ...`.
-2. Al otro le sale en el mapa (si tenia el menu abierto, se cierra solo): `X te reta a un combate individual... Aceptas?`. Si dice que si, se intercambian los equipos (unos segundos) y empieza el combate en los dos juegos.
-3. Cada uno elige su accion en su turno; el juego espera a que el otro elija (`Esperando a ...`).
+1. Los dos elegis **Combatir** en el menu Online (si aun no estais conectados, el submenus de conexion os pregunta como). Primero se elige **Como estan** o **Todos al mismo nivel** (50 o 100); luego el submenus de conexion. Cuando hay conexion, dice `Reto enviado a ...`.
+2. Al otro le sale en el mapa (si tenia el menu abierto, se cierra solo): `X te reta a un combate individual... Aceptas?` (dice el nivel si se eligio uno). Si dice que si, se intercambian los equipos (unos segundos) y empieza el combate en los dos juegos.
+3. Cada uno se ve abajo, con el rival arriba. Cada uno elige su accion en su turno; el juego espera a que el otro elija (`Esperando a ...`).
 
 Reglas y avisos:
 
+- **Niveles:** al retar se elige **Como estan**, **Todos a nivel 50** o **Todos a nivel 100**. La eleccion viaja con el reto y el otro la ve en el aviso; se ajusta solo en el combate, la partida de nadie cambia.
 - **Equipos:** el que llevas encima (hasta 6, sin huevos), **curado** para el combate. Individual (uno contra uno).
 - **Huir = rendirse:** pide confirmacion y el otro gana. **Mochila y Ball** no se pueden usar.
 - **Megaevolucion** si tienes el Mega Aro y el Pokemon puede.
-- **Quien se ve donde:** el que creo la sala se ve abajo; el que se unio se ve **arriba** (sus Pokemon salen como "rival"). Es normal en esta version.
+- **Quien se ve donde:** cada uno se ve **abajo** con sus Pokemon y al rival arriba, con sus textos en su sitio.
+- **Volver atras con B:** en la lista de movimientos, **B** vuelve al menu de accion (y en la pantalla de equipo tambien) mientras no confirmes; nada se manda hasta que eliges del todo.
 - **Si el otro tarda:** a los 60 s sale una cuenta atras y a los 120 s puedes **seguir esperando** o **terminar el combate** (no cuenta).
-- **Si la conexion se corta un momento,** el combate se queda en pausa (`Reconectando con ...`) y sigue solo al volver. Si se pierde del todo, el combate termina sin tocar tu partida.
+- **Si la conexion se corta un momento,** el combate se queda en pausa (`Reconectando con ...`) y sigue solo al volver (el fondo del combate se queda como estaba). Si se pierde del todo, el combate termina sin tocar tu partida.
 - **Desincronizacion:** si los dos juegos dejan de ver lo mismo, el combate se para en los dos (`Desincronizacion en el turno N...`) y no cuenta. Mandad los dos vuestro `P2P\p2p.log`: dice el turno y que parte no coincidia.
 - Para cancelar un reto que no te han contestado, elige otra vez **Combatir**.
 

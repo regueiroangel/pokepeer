@@ -126,11 +126,11 @@ module P2P
       @session = nil
       @mode = :host
       @last_error = nil
-      log("sala creada en el puerto #{@port}")
+      write_log("sala creada en el puerto #{@port}")
       true
     rescue Exception => error
       @last_error = "no se pudo crear la sala: #{error.message}"
-      log(@last_error)
+      write_log(@last_error)
       false
     end
 
@@ -150,7 +150,7 @@ module P2P
       start_session(connection, :guest)
       @mode = :guest
       @last_error = nil
-      log("conectado a #{host}:#{remote_port}, esperando WELCOME")
+      write_log("conectado a #{host}:#{remote_port}, esperando WELCOME")
       true
     rescue Exception => error
       begin
@@ -158,7 +158,7 @@ module P2P
       rescue Exception
       end
       @last_error = "no se pudo unir: #{error.message}"
-      log(@last_error)
+      write_log(@last_error)
       false
     end
 
@@ -169,7 +169,7 @@ module P2P
     def link_host
       close_link("se crea una sala nueva") if @link
       reset_all
-      log("crear sala online: abriendo enlace")
+      write_log("crear sala online: abriendo enlace")
       begin
         @link = P2P::Link.new(:host, link_options).start
       rescue Exception => error
@@ -178,7 +178,7 @@ module P2P
       @mode = :link_host
       wait_link { @link.code || @link.closed? }
       return link_error(@link.last_error || "sin respuesta de STUN") unless @link.code
-      log("sala online creada (#{@link.nat_info})")
+      write_log("sala online creada (#{@link.nat_info})")
       remember_own(@link.code)
       @link.code
     end
@@ -208,7 +208,7 @@ module P2P
         close_link("se une a otra sala; la sala propia que esperaba el codigo de vuelta se cancela")
       end
       reset_all
-      log("unirse online: abriendo enlace")
+      write_log("unirse online: abriendo enlace")
       begin
         @link = P2P::Link.new(:guest, link_options.merge(:peer_code => info)).start
       rescue Exception => error
@@ -217,7 +217,7 @@ module P2P
       @mode = :link_guest
       wait_link { @link.code || @link.closed? }
       return link_error(@link.last_error || "sin respuesta de STUN") unless @link.code
-      log("codigo de vuelta listo (#{@link.nat_info})")
+      write_log("codigo de vuelta listo (#{@link.nat_info})")
       remember_own(@link.code)
       @link.code
     end
@@ -240,7 +240,7 @@ module P2P
       end
       found = P2P::LinkCode.scan(raw)
       if found.empty?
-        log("codigo rechazado: ninguno valido en #{raw.size} caracteres " +
+        write_log("codigo rechazado: ninguno valido en #{raw.size} caracteres " +
             "(#{P2P::LinkCode.preview(raw)})")
         return [nil, nil, sala ? "codigo de sala no valido (copialo entero)" :
                                "codigo de vuelta no valido (revisa que este completo)"]
@@ -251,18 +251,18 @@ module P2P
         if own_code?(info)
           mine ||= [code, info]
         elsif info[:kind] == expected
-          log("codigo aceptado: #{code[0, 4]}-... (#{found.size} en el texto)") if found.size > 1
+          write_log("codigo aceptado: #{code[0, 4]}-... (#{found.size} en el texto)") if found.size > 1
           return [code, info, nil]
         else
           other ||= [code, info]
         end
       end
       if mine
-        log("codigo rechazado: es el propio (#{mine[0][0, 4]}-...)")
+        write_log("codigo rechazado: es el propio (#{mine[0][0, 4]}-...)")
         return [nil, nil, "ese es tu propio codigo, no el de tu amigo. Copia el " +
                           "que te mando el por el chat y pegalo otra vez"]
       end
-      log("codigo rechazado: tipo #{other[1][:kind]} y se esperaba #{expected}")
+      write_log("codigo rechazado: tipo #{other[1][:kind]} y se esperaba #{expected}")
       if sala
         [nil, nil, "ese es un codigo de VUELTA (lo da quien se une). Para unirte " +
                    "necesitas el codigo de SALA de tu amigo"]
@@ -287,14 +287,14 @@ module P2P
         if @mode == :host && @session && @server &&
            TERMINAL_STATES.include?(@session.state)
           @last_error = @session.last_error
-          log("sala abierta de nuevo tras: #{@last_error}")
+          write_log("sala abierta de nuevo tras: #{@last_error}")
           @session = nil
         end
         if @mode == :host && !@session && @server
           connection = @server.poll
           if connection
             start_session(connection, :host)
-            log("conexion entrante aceptada")
+            write_log("conexion entrante aceptada")
           end
         end
         if @link
@@ -309,7 +309,7 @@ module P2P
         each_extension { |extension| extension.update(self) }
       rescue Exception => error
         @last_error = "error en update: #{error.class}: #{error.message}"
-        log(@last_error)
+        write_log(@last_error)
       ensure
         @updating = false
       end
@@ -323,7 +323,7 @@ module P2P
       @server = nil
       @mode = :offline
       @last_error = nil
-      log("sesion cerrada")
+      write_log("sesion cerrada")
       true
     end
 
@@ -405,7 +405,7 @@ module P2P
 
     def link_error(message)
       @last_error = message
-      log(message)
+      write_log(message)
       false
     end
 
@@ -421,7 +421,7 @@ module P2P
     # codigo de vuelta.
     def close_link(reason = nil)
       if @link
-        log("enlace #{@link.role} cerrado (estado #{@link.state})" +
+        write_log("enlace #{@link.role} cerrado (estado #{@link.state})" +
             (reason ? ": #{reason}" : "")) if @link.respond_to?(:state)
         @link.close
       end
@@ -482,12 +482,12 @@ module P2P
         begin
           yield extension
         rescue Exception => error
-          log("error en la extension #{extension.class}: #{error.class}: #{error.message}")
+          write_log("error en la extension #{extension.class}: #{error.class}: #{error.message}")
         end
       end
     end
 
-    def log(message)
+    def write_log(message)
       @log.call(message) if @log && @log.respond_to?(:call)
     end
 

@@ -174,7 +174,19 @@ class FakeBattler
   end
 
   def isFainted?; @hp <= 0; end
-  def pbThis(lower = false); @name; end
+
+  # Imita pbThis del juego (081 - PokeBattle_Battler.rb:584): el texto
+  # depende de la paridad y del dueno. P2P::BattlerPerspective (incluido
+  # aqui abajo) lo reescribe solo cuando el combate espeja la escena.
+  def pbThis(lower = false)
+    if @battle.pbIsOpposing?(@index)
+      "#{@name} rival"
+    elsif @battle.pbOwnedByPlayer?(@index)
+      @name
+    else
+      "#{@name} aliado"
+    end
+  end
   def hasMega?; @pokemon && @pokemon.mega == 1 && !@mega; end
   def isMega?; @mega; end
   def pbAbilitiesOnSwitchIn(onactive); @battle.events << "habilidad #{@index}"; end
@@ -189,6 +201,9 @@ class FakeBattler
   end
 end
 
+FakeBattler.send(:include, P2P::BattlerPerspective)
+P2P::BattlerPerspective.install(FakeBattler)
+
 class FakeEssentialsBattle
   class BattleAbortedException < Exception; end
 
@@ -196,7 +211,8 @@ class FakeEssentialsBattle
               :player, :opponent, :events, :exp_calls
   attr_accessor :decision, :choices, :megaEvolution, :doublebattle,
                 :internalbattle, :weather, :weatherduration, :shiftStyle,
-                :endspeech, :items, :environment, :battlescene
+                :endspeech, :items, :environment, :battlescene,
+                :party1order, :party2order, :fullparty1, :fullparty2
 
   FakeSide = Struct.new(:effects)
 
@@ -219,6 +235,13 @@ class FakeEssentialsBattle
   def pbIsOpposing?(i); (i % 2) == 1; end
   def pbIsDoubleBattler?(i); i >= 2; end
   def pbGetOwnerIndex(i); 0; end
+
+  # Como 085 - PokeBattle_Battle.rb: pbOwnedByPlayer? para pbThis.
+  def pbOwnedByPlayer?(index)
+    return false if pbIsOpposing?(index)
+    return false if @player.is_a?(Array) && index == 2
+    true
+  end
   def pbParty(i); (i % 2) == 0 ? @party1 : @party2; end
   def pbCommandMenu(i); @scene.pbCommandMenu(i); end
   def pbDisplay(m); @scene.pbDisplayMessage(m); end
@@ -423,7 +446,11 @@ PBEffects = FakePBEffects unless defined?(PBEffects)
 #   la fase de comandos).
 class FakeBattleScene
   attr_reader :messages, :waits, :wait_texts, :ended, :battle
-  attr_accessor :pump, :script
+  attr_accessor :pump, :script, :p2p_environment
+
+  # Llamadas registradas con sus indices tal cual llegaron a la escena: con
+  # el espejo del invitado deben llegar ya traducidos (0 abajo).
+  attr_reader :command_calls, :fight_calls, :switch_calls, :start_battles
 
   def initialize(script, pump = nil)
     @script = script.dup
@@ -433,6 +460,10 @@ class FakeBattleScene
     @wait_texts = []
     @ended = nil
     @pending_fight = nil
+    @command_calls = []
+    @fight_calls = []
+    @switch_calls = []
+    @start_battles = []
   end
 
   def battle=(battle); @battle = battle; end
@@ -455,7 +486,8 @@ class FakeBattleScene
   def pbResetCommandIndices; end
 
   def pbCommandMenu(i)
-    action = next_action([:fight, :mega, :switch, :bag, :run])
+    @command_calls << i
+    action = next_action([:fight, :mega, :switch, :bag, :run, :back, :cancel_menu])
     case action[0]
     when :fight, :mega
       @pending_fight = action
@@ -467,18 +499,26 @@ class FakeBattleScene
     when :run
       @confirm = action[1]
       3
+    when :back
+      # Elige Luchar y luego B en la lista de movimientos.
+      @pending_fight = [:back]
+      0
+    when :cancel_menu then -1   # B en el menu de accion: no confirma nada
     end
   end
 
   def pbFightMenu(i)
+    @fight_calls << i
     action = @pending_fight
     @pending_fight = nil
     return -1 unless action
+    return -1 if action[0] == :back
     @battle.pbRegisterMegaEvolution(i) if action[0] == :mega
     action[1]
   end
 
   def pbSwitch(index, lax, cancancel)
+    @switch_calls << index
     if @pending_switch
       pick = @pending_switch
       @pending_switch = nil
@@ -503,6 +543,11 @@ class FakeBattleScene
   end
 
   def pbEndBattle(result); @ended = result; end
+
+  # Como en el juego (088 - PokeBattle_Scene.rb:1791): la escena recibe el
+  # combate (o su View espejada) aqui.
+  def pbStartBattle(battle); @start_battles << battle; end
+
   def pbTrainerBattleSuccess; @messages << "musica de victoria"; end
 
   def p2p_wait_frame(text)
@@ -579,19 +624,29 @@ module BattleRig
   end
 
   # Crea la batalla de un lado como BattleGame.run: equipos decodificados
-  # (copias), curados, y el mixin configurado.
+  # (copias), curados, ajustados al nivel de las reglas, y el mixin
+  # configurado. Con :mirror, la escena del invitado va detras del Proxy de
+  # SceneMirror y su combate es la View (como en el juego real).
   def make_battle(link, script, pump, opts = {})
     setup = link.setup
     host_party = P2P::BattleTeam.decode(setup[:host_team], FakePokemonCodec)
     guest_party = P2P::BattleTeam.decode(setup[:guest_team], FakePokemonCodec)
     [host_party, guest_party].each { |party| party.each { |p| p.heal } }
+    nivel = opts[:level].to_i
+    if nivel > 0
+      P2P::BattleLink.scale_party(host_party, nivel)
+      P2P::BattleLink.scale_party(guest_party, nivel)
+    end
     scene = FakeBattleScene.new(script, pump)
+    real_scene = scene
+    mirror = opts[:mirror] ? true : false
+    scene = P2P::SceneMirror::Proxy.new(scene, mirror) if mirror
     battle = FakeLinkBattle.new(scene, host_party, guest_party,
                                 FakeTrainer.new("Rojo"), FakeTrainer.new("Azul"))
-    scene.battle = battle
+    real_scene.battle = (mirror ? P2P::SceneMirror::View.new(battle) : battle)
     battle.p2p_setup(link, { :seed => setup[:seed], :local_index => setup[:local_index],
                              :names => { 0 => "Rojo", 1 => "Azul" }, :clock => @clock,
-                             :end_wait => 30.0 }.merge(opts))
+                             :end_wait => 30.0, :mirror => mirror }.merge(opts))
     battle.internalbattle = false
     link.begin!
     battle
@@ -602,7 +657,8 @@ module BattleRig
     pump_a = proc { @host.update; @link_a.update; opts[:on_pump].call if opts[:on_pump]; @clock.advance(0.02); Thread.pass }
     pump_b = proc { @guest.update; @link_b.update; @clock.advance(0.02); Thread.pass }
     @battle_a = make_battle(@link_a, script_a, pump_a, opts[:battle_opts] || {})
-    @battle_b = make_battle(@link_b, script_b, pump_b, opts[:battle_opts] || {})
+    @battle_b = make_battle(@link_b, script_b, pump_b,
+                            (opts[:battle_opts] || {}).merge(opts[:battle_opts_b] || {}))
     results = {}
     errors = []
     threads = [[:a, @battle_a], [:b, @battle_b]].map do |name, battle|
@@ -840,6 +896,76 @@ class TestBattleLinkFlow < TinyTest::Case
     assert_include(@link_a.result[:text], "rechazado")
   end
 
+  # --- Regla de niveles (docs/combate.md) ------------------------------------
+
+  def test_reglas_se_leen_con_y_sin_nivel
+    parse = P2P::BattleLink.method(:parse_rules)
+    base = parse.call("heal=1;items=0;mega=1")
+    assert_equal(0, base["level"], "sin level vale como estan")
+    assert_equal(50, parse.call("heal=1;items=0;mega=1;level=50")["level"])
+    assert_equal(100, parse.call("heal=1;items=0;mega=1;level=100")["level"])
+    assert_equal(0, parse.call("heal=1;items=0;mega=1;level=0")["level"])
+    assert_nil(parse.call("heal=1;items=0;mega=1;level=55"), "nivel raro: reglas de otra version")
+    assert_nil(parse.call("heal=0;items=0;mega=1"), "regla que cambia la cura no se acepta")
+    assert_nil(parse.call("nivel=50"), "sin las reglas comunes no se acepta")
+  end
+
+  def test_reto_con_nivel_viaja_y_el_invitado_lo_ve
+    make_links
+    assert(@link_a.challenge!(50), "no se pudo retar a nivel 50")
+    pump_all
+    assert(@link_b.incoming?, "el invitado no recibio el reto")
+    assert_equal(50, @link_b.incoming_info[:level], "el invitado no ve la eleccion")
+    assert(@logs.any? { |l| l.include?("nivel 50") }, "el log debe decir el nivel")
+    @link_b.answer!(true)
+    pump_all(4)
+    assert_equal(50, @link_a.setup[:level])
+    assert_equal(50, @link_b.setup[:level])
+    make_links
+    assert(@link_a.challenge!(100))
+    pump_all
+    assert(@link_b.answer!(true))
+    pump_all(4)
+    assert_equal(100, @link_a.setup[:level])
+    assert_equal(100, @link_b.setup[:level])
+  end
+
+  def test_reto_como_estan_mantiene_las_reglas_de_la_beta_2
+    make_links
+    assert(@link_a.challenge!(0))
+    pump_all
+    assert(@link_b.incoming?)
+    assert_equal(0, @link_b.incoming_info[:level])
+    make_links
+    assert(@link_a.challenge!(nil), "sin elegir nivel vale como estan")
+    pump_all
+    assert(@link_b.incoming?)
+    assert_equal(0, @link_b.incoming_info[:level])
+  end
+
+  def test_reto_con_reglas_de_otra_version_se_rechaza
+    make_links
+    @guest.send_message(P2P::Protocol::BATTLE_CHALLENGE, "id" => 555, "format" => "singles",
+      "rules" => "heal=1;items=0;mega=1;level=55", "nonce" => 1, "mod" => "x")
+    pump_all
+    assert_equal(:idle, @link_b.state, "no debe aceptar reglas que no entiende")
+    assert(@logs.any? { |l| l.include?("reglas distintas") })
+  end
+
+  def test_ajustar_nivel_solo_toca_las_copias
+    equipo = fake_team_a
+    equipo.each_with_index { |p, i| p.level = 20 + i }
+    antes = equipo.map { |p| p.level }
+    copia = equipo.map { |p| FakePokemonCodec.decode(FakePokemonCodec.encode(p)) }
+    P2P::BattleLink.scale_party(copia, 50)
+    assert_equal([50] * copia.size, copia.map { |p| p.level }, "las copias se ajustan")
+    assert_equal(antes, equipo.map { |p| p.level }, "el equipo original no se toca")
+    P2P::BattleLink.scale_party(copia, 0)
+    assert_equal([50] * copia.size, copia.map { |p| p.level }, "nivel 0 no cambia nada")
+    P2P::BattleLink.scale_party(copia, nil)
+    assert_equal([50] * copia.size, copia.map { |p| p.level })
+  end
+
   def test_reto_sin_respuesta_caduca
     make_links
     @link_a.challenge!
@@ -890,6 +1016,206 @@ class TestBattleLinkFlow < TinyTest::Case
     pump_all
     assert_equal(:over, @link_a.state)
     assert_include(@link_a.result[:text], "conexion")
+  end
+end
+
+# --- Espejo de la escena del invitado (Fase 4, docs/combate.md) --------------
+
+class RecordingScene
+  attr_reader :calls
+
+  def initialize(returns = {})
+    @calls = []
+    @returns = returns
+  end
+
+  def method_missing(method, *args)
+    @calls << [method, *args]
+    @returns[method]
+  end
+
+  def respond_to?(method, include_private = false)
+    true
+  end
+end
+
+class TestSceneMirror < TinyTest::Case
+  # Battle de prueba con combatientes reales y mixin, como el invitado.
+  def batalla_espejada
+    scene = FakeBattleScene.new([])
+    battle = FakeLinkBattle.new(scene, fake_team_a, fake_team_b,
+                                FakeTrainer.new("Rojo"), FakeTrainer.new("Azul"))
+    battle.battlers[0].pbInitialize(fake_team_a[0], 0)
+    battle.battlers[1].pbInitialize(fake_team_b[0], 0)
+    battle.battlers[2].pbInitialize(fake_team_a[1], 1)
+    battle.battlers[3].pbInitialize(fake_team_b[1], 1)
+    battle.p2p_setup(nil, :seed => 1, :local_index => 1, :mirror => true)
+    [battle, scene]
+  end
+
+  def test_mapa_de_indices_y_es_involucion
+    assert_equal(1, P2P::SceneMirror.map_index(0))
+    assert_equal(0, P2P::SceneMirror.map_index(1))
+    assert_equal(3, P2P::SceneMirror.map_index(2))
+    assert_equal(2, P2P::SceneMirror.map_index(3))
+    assert_equal(9, P2P::SceneMirror.map_index(9))
+    (0..3).each do |i|
+      assert_equal(i, P2P::SceneMirror.map_index(P2P::SceneMirror.map_index(i)))
+    end
+  end
+
+  def test_la_view_del_invitado_abajo_va_el_y_su_equipo
+    battle, _ = batalla_espejada
+    view = P2P::SceneMirror::View.new(battle)
+    abajo = view.battlers[0]
+    assert_equal(0, abajo.index, "el de abajo se ve con el indice 0")
+    assert(abajo.battler.equal?(battle.battlers[1]), "abajo va el combatiente real del invitado")
+    arriba = view.battlers[1]
+    assert_equal(1, arriba.index)
+    assert(arriba.battler.equal?(battle.battlers[0]), "arriba va el del anfitrion")
+    assert_equal("Azul", view.player.name, "el entrenador de abajo es el del invitado")
+    assert_equal("Rojo", view.opponent.name, "el de arriba es el anfitrion")
+    assert_equal("Azul", view.pbPlayer.name)
+    assert(view.party1.equal?(battle.party2), "el equipo de abajo es el del invitado")
+    assert(view.party2.equal?(battle.party1))
+    assert(view.party1order.equal?(battle.party2order))
+    assert(view.party1order.is_a?(Array))
+    # La paridad se conserva: abajo no es rival, arriba si (como en pantalla).
+    assert_equal(false, view.pbIsOpposing?(0))
+    assert_equal(true, view.pbIsOpposing?(1))
+    assert(view.pbParty(0).equal?(battle.party2), "el menu de equipo muestra el del invitado")
+    assert(view.pbParty(1).equal?(battle.party1))
+    # Todo lo demas se delega en el combate real.
+    assert_equal(battle.decision, view.decision)
+    assert_equal(battle.doublebattle, view.doublebattle)
+    assert(view.battle.equal?(battle))
+  end
+
+  def test_la_view_traduce_las_llamadas_con_indice
+    battle, _ = batalla_espejada
+    view = P2P::SceneMirror::View.new(battle)
+    # Mega para el de abajo (pantalla 0) => combatiente real 1.
+    view.pbRegisterMegaEvolution(0)
+    assert_equal(1, battle.megaEvolution[1][0], "el mega del invitado se registra en su indice real")
+    # Cambio valido para el de abajo: la comprobacion usa el indice real.
+    assert(view.pbCanSwitchLax?(0, 1, false), "el cambio se comprueba sobre el invitado")
+    assert(!view.pbCanSwitch?(0, 0, false), "el que ya esta en combate no vale")
+  end
+
+  def test_el_proxy_traduce_lo_que_el_motor_pide_a_la_escena
+    scene = RecordingScene.new(:pbChooseTarget => 0)
+    proxy = P2P::SceneMirror::Proxy.new(scene, true)
+    proxy.pbCommandMenu(1)
+    proxy.pbFightMenu(1)
+    proxy.pbSwitch(1, false, true)
+    proxy.pbSendOut(1, "poke")
+    proxy.pbRecall(1)
+    proxy.pbResetMoveIndex(1)
+    proxy.pbChooseTarget(1, 3)
+    esperados = [0, 0, 0, 0, 0, 0]
+    scene.calls.each do |call|
+      metodo = call[0]
+      next if metodo == :pbChooseTarget
+      assert_equal(esperados.shift, call[1], "#{metodo} llega espejado a la escena")
+    end
+    assert_equal(0, scene.calls.assoc(:pbChooseTarget)[1], "el objetivo se pide espejado")
+    # El objetivo que devuelve la escena es de pantalla: el motor recibe el real.
+    target = proxy.pbChooseTarget(1, 3)
+    assert_equal(1, target, "la respuesta del objetivo se traduce de vuelta")
+  end
+
+  def test_el_proxy_envuelve_los_combatientes_que_viajan_como_objeto
+    battle, _ = batalla_espejada
+    scene = RecordingScene.new
+    proxy = P2P::SceneMirror::Proxy.new(scene, true)
+    proxy.pbDamageAnimation(battle.battlers[1], 0)
+    proxy.pbChangePokemon(battle.battlers[1], "poke")
+    proxy.pbAnimation(1, battle.battlers[1], battle.battlers[0], 1)
+    dano = scene.calls[0]
+    assert_equal(0, dano[1].index, "el sprite se busca por el indice de pantalla")
+    assert(dano[1].battler.equal?(battle.battlers[1]), "los datos son del combatiente real")
+    cambio = scene.calls[1]
+    assert_equal(0, cambio[1].index)
+    anim = scene.calls[2]
+    assert_equal(0, anim[2].index, "animacion: el que ataca se ve abajo")
+    assert_equal(1, anim[3].index, "animacion: el objetivo se ve arriba")
+  end
+
+  def test_el_proxy_de_pantalla_invierte_para_pbstartbattle
+    battle, _ = batalla_espejada
+    scene = RecordingScene.new
+    proxy = P2P::SceneMirror::Proxy.new(scene, true)
+    proxy.pbStartBattle(battle)
+    entregado = scene.calls[0][1]
+    assert(entregado.is_a?(P2P::SceneMirror::View), "la escena recibe la View del combate")
+    assert_equal(0, entregado.battlers[0].index)
+    assert(entregado.battlers[0].battler.equal?(battle.battlers[1]))
+  end
+
+  def test_el_proxy_del_anfitrion_no_espeja_nada
+    scene = RecordingScene.new(:pbChooseTarget => 0)
+    proxy = P2P::SceneMirror::Proxy.new(scene, false)
+    proxy.pbCommandMenu(0)
+    proxy.pbSwitch(0, false, true)
+    proxy.pbChooseTarget(0, 3)
+    assert_equal(0, scene.calls[0][1])
+    assert_equal(0, scene.calls[1][1])
+    assert_equal(0, proxy.pbChooseTarget(0, 3))
+    assert(!proxy.mirror?)
+    proxy.pbStartBattle("combate")
+    assert_equal("combate", scene.calls.last[1], "sin espejo la escena recibe el combate real")
+  end
+
+  def test_el_envoltorio_de_battler_delega_todo
+    battle, _ = batalla_espejada
+    wrapper = P2P::SceneMirror::Battler.new(battle.battlers[1], 0)
+    assert_equal(0, wrapper.index, "en pantalla el indice es el del lado propio")
+    assert_equal("Delta", wrapper.name, "el nombre es el del combatiente real")
+    assert_equal(battle.battlers[1].hp, wrapper.hp)
+    assert_equal(battle.battlers[1].moves, wrapper.moves)
+    assert_equal(battle.battlers[1].isFainted?, wrapper.isFainted?)
+    assert(wrapper.respond_to?(:name))
+    assert(wrapper.respond_to?(:index))
+  end
+
+  def test_pbthis_dice_rival_y_propio_segun_la_pantalla
+    battle, _ = batalla_espejada
+    assert_equal("Delta", battle.battlers[1].pbThis,
+                 "el Pokemon del invitado se nombra pelado en su pantalla (abajo)")
+    assert_equal("Alfa rival", battle.battlers[0].pbThis,
+                 "el del anfitrion es el rival en la pantalla del invitado (arriba)")
+    assert_equal("Beta rival", battle.battlers[2].pbThis, "el aliado del anfitrion tambien es rival")
+    assert_equal("Epsilon", battle.battlers[3].pbThis, "el aliado del invitado va pelado")
+    # Sin espejo (anfitrion): los textos de siempre.
+    scene = FakeBattleScene.new([])
+    battle2 = FakeLinkBattle.new(scene, fake_team_a, fake_team_b,
+                                 FakeTrainer.new("Rojo"), FakeTrainer.new("Azul"))
+    battle2.battlers[0].pbInitialize(fake_team_a[0], 0)
+    battle2.battlers[1].pbInitialize(fake_team_b[0], 0)
+    battle2.p2p_setup(nil, :seed => 1, :local_index => 0)
+    assert_equal("Alfa", battle2.battlers[0].pbThis)
+    assert_equal("Delta rival", battle2.battlers[1].pbThis)
+    assert_nil(battle2.p2p_view_side(0), "el anfitrion no usa la perspectiva")
+    assert(battle2.p2p_mirror? == false)
+  end
+
+  def test_p2p_view_side_del_invitado
+    battle, _ = batalla_espejada
+    assert_equal(0, battle.p2p_view_side(1), "el combatiente del invitado: lado propio")
+    assert_equal(0, battle.p2p_view_side(3))
+    assert_equal(1, battle.p2p_view_side(0), "el del anfitrion: lado rival")
+    assert_equal(1, battle.p2p_view_side(2))
+  end
+
+  def test_el_motor_mantiene_la_orientacion_canonica_con_espejo
+    # El espejo no puede cambiar la simulacion: los indices del motor siguen
+    # siendo 0 anfitrion / 1 invitado y pbIsOpposing? el del juego.
+    battle, _ = batalla_espejada
+    assert_equal(0, battle.pbIsOpposing?(0) ? 1 : 0)
+    assert_equal(1, battle.pbIsOpposing?(1) ? 1 : 0)
+    assert_equal(1, battle.p2p_local, "el invitado sigue siendo el indice 1")
+    assert_equal(1, battle.p2p_local?(1) ? 1 : 0)
+    assert_equal(0, battle.p2p_local?(0) ? 1 : 0)
   end
 end
 
@@ -991,6 +1317,135 @@ class TestBattleLockstep < TinyTest::Case
     assert_equal(:win, @link_b.result[:outcome])
     assert(@battle_b.scene.messages.any? { |m| m.include?("se ha rendido") })
     assert(@battle_a.scene.messages.any? { |m| m.include?("rendirte") }, "debe confirmar")
+  end
+
+  # --- Perspectiva del invitado en la escena (Fase 4) -------------------------
+
+  def test_invitado_ve_su_lado_en_la_escena_falsa
+    make_links
+    make_ready
+    script = auto_replace([[:fight, 0], [:run, true]])
+    results = run_pair(script, auto_replace([[:fight, 0]] * 10),
+                       :battle_opts_b => { :mirror => true })
+    assert_equal(results[:a], results[:b], "el espejo no cambia el resultado")
+    assert_nil(@link_a.desync)
+    assert_nil(@link_b.desync)
+    ha = @link_a.local_hashes
+    hb = @link_b.local_hashes
+    assert(ha.size >= 2, "el combate debe durar al menos dos turnos")
+    ha.keys.each { |t| assert_equal(ha[t][0], hb[t][0], "hash distinto en el turno #{t}") }
+    assert_equal(@battle_a.events, @battle_b.events)
+    # La escena del invitado recibe TODO espejado: el indice 0 (abajo) es el
+    # suyo (real 1), aunque el motor siga trabajando con el 1 canonico.
+    proxy = @battle_b.scene
+    assert(proxy.is_a?(P2P::SceneMirror::Proxy), "el invitado juega con la escena espejada")
+    assert(proxy.mirror?)
+    interna = proxy.scene
+    assert_equal([0, 0], interna.command_calls, "el menu de accion se pide para el de abajo")
+    assert_equal([0, 0], interna.fight_calls, "la lista de movimientos sale para el de abajo")
+    # El anfitrion juega sin espejo y pide igualmente el 0 (su indice real).
+    assert(!@battle_a.scene.is_a?(P2P::SceneMirror::Proxy))
+    assert_equal([0, 0], @battle_a.scene.command_calls)
+    # Y su combate llega a la escena como View: abajo el invitado, arriba el
+    # anfitrion. (En el juego lo entrega pbStartBattleCore; aqui se hace a
+    # mano porque la batalla falsa no abre escena.)
+    proxy.pbStartBattle(@battle_b)
+    assert_equal(1, interna.start_battles.size, "la escena recibe el combate al empezar")
+    vista = interna.start_battles[0]
+    assert(vista.is_a?(P2P::SceneMirror::View))
+    assert_equal(0, vista.battlers[0].index)
+    assert(vista.battlers[0].battler.equal?(@battle_b.battlers[1]))
+    assert(vista.battlers[1].battler.equal?(@battle_b.battlers[0]))
+    assert_equal("Azul", vista.player.name)
+    assert_equal("Rojo", vista.opponent.name)
+    assert(vista.party1.equal?(@battle_b.party2))
+    # En la pantalla del invitado los textos invierten los papeles.
+    assert(@battle_b.battlers[0].pbThis.include?("rival"), "el del anfitrion es el rival")
+    assert(!@battle_b.battlers[1].pbThis.include?("rival"), "el suyo va pelado")
+  end
+
+  # --- Cancelar el turno con B (docs/combate.md) ------------------------------
+
+  def test_b_en_la_lista_de_movimientos_vuelve_al_menu_de_accion
+    make_links
+    make_ready
+    # Elige Luchar, vuelve con B y entonces confirma el golpe 1; se rinde
+    # despues para terminar rapido.
+    a = [[:back], [:fight, 0], [:run, true]]
+    b = auto_replace([[:fight, 0]] * 10)
+    run_pair(a, b)
+    assert_equal(P2P::BattleLink::FORFEIT, @link_a.result[:reason])
+    assert_equal([0, 0], @battle_a.scene.fight_calls,
+                 "dos pasadas por la lista de movimientos: B y la eleccion")
+    # Solo se manda UNA eleccion para el punto 1, y es la definitiva.
+    enviadas = @logs.select { |l| l.include?("eleccion 1 (b0)") }
+    assert_equal(1, enviadas.size, "B antes de confirmar no manda nada: #{enviadas.size}")
+    assert(@logs.any? { |l| l.include?("eleccion 1 (b0): kind=1 a=0") },
+           "la eleccion mandada es la del golpe confirmado")
+  end
+
+  def test_b_en_el_menu_de_accion_no_confirma_nada
+    make_links
+    make_ready
+    a = [[:cancel_menu], [:fight, 0], [:run, true]]
+    b = auto_replace([[:fight, 0]] * 10)
+    run_pair(a, b)
+    assert_equal(P2P::BattleLink::FORFEIT, @link_a.result[:reason])
+    assert_equal(3, @battle_a.scene.command_calls.size,
+                 "el menu se vuelve a pedir tras B (nada confirmado)")
+    enviadas = @logs.select { |l| l.include?("eleccion 1 (b0)") }
+    assert_equal(1, enviadas.size, "B en el menu de accion no manda eleccion")
+  end
+
+  def test_b_en_la_pantalla_de_equipo_vuelve_al_menu_de_accion
+    make_links
+    make_ready
+    a = [[:switch, -1], [:fight, 0], [:run, true]]
+    b = auto_replace([[:fight, 0]] * 10)
+    run_pair(a, b)
+    assert_equal(P2P::BattleLink::FORFEIT, @link_a.result[:reason])
+    assert_equal([0], @battle_a.scene.switch_calls,
+                 "una pasada por la pantalla de equipo, con B")
+    assert_equal(3, @battle_a.scene.command_calls.size,
+                 "el menu de accion se vuelve a pedir tras B (equipo, luchar, huir)")
+    enviadas = @logs.select { |l| l.include?("eleccion 1 (b0)") }
+    assert_equal(1, enviadas.size, "B en la pantalla de equipo no manda eleccion")
+    assert(@logs.none? { |l| l.include?("kind=2") }, "no se registro ningun cambio")
+  end
+
+  # --- Todos al mismo nivel ----------------------------------------------------
+
+  def test_todos_al_mismo_nivel_en_los_dos_lados
+    team_a = fake_team_a
+    team_b = fake_team_b
+    team_a.each_with_index { |p, i| p.level = 25 + i * 5 }
+    team_b.each_with_index { |p, i| p.level = 60 + i * 5 }
+    antes_a = team_a.map { |p| p.level }
+    antes_b = team_b.map { |p| p.level }
+    make_links(:team_a => team_a, :team_b => team_b)
+    assert(@link_a.challenge!(50))
+    pump_all
+    assert(@link_b.answer!(true))
+    pump_all(4)
+    assert_equal(50, @link_a.setup[:level])
+    assert_equal(50, @link_b.setup[:level])
+    script = auto_replace([[:fight, 0], [:run, true]])
+    results = run_pair(script, script, :battle_opts => { :level => 50 })
+    assert_equal(results[:a], results[:b])
+    assert_nil(@link_a.desync)
+    assert_nil(@link_b.desync)
+    ha = @link_a.local_hashes
+    hb = @link_b.local_hashes
+    assert(ha.size >= 2, "el combate debe durar al menos dos turnos")
+    ha.keys.each { |t| assert_equal(ha[t][0], hb[t][0], "hash distinto en el turno #{t}") }
+    # Solo las copias de la simulacion se ajustan.
+    assert_equal([50] * 3, @battle_a.party1.map { |p| p.level }, "copia del anfitrion ajustada")
+    assert_equal([50] * 3, @battle_a.party2.map { |p| p.level })
+    assert_equal([50] * 3, @battle_b.party1.map { |p| p.level }, "copia del invitado ajustada")
+    assert_equal([50] * 3, @battle_b.party2.map { |p| p.level })
+    # El equipo real de cada uno no se toca.
+    assert_equal(antes_a, team_a.map { |p| p.level }, "el equipo real del anfitrion no cambia")
+    assert_equal(antes_b, team_b.map { |p| p.level }, "el equipo real del invitado no cambia")
   end
 
   def test_tiempo_limite_pregunta_y_termina
@@ -1135,5 +1590,17 @@ class TestBattleSandbox < TinyTest::Case
       $game_switches = old_s
       $game_variables = old_v
     end
+  end
+
+  # El aviso de reto cuenta la eleccion de niveles que viajo en el reto.
+  def test_aviso_de_reto_dice_la_eleccion_de_nivel
+    texto = P2P::BattleGame.incoming_text("Azul", :level => 50)
+    assert_include(texto, "Azul te reta")
+    assert_include(texto, "todos a nivel 50")
+    assert_include(P2P::BattleGame.incoming_text("Azul", :level => 100), "nivel 100")
+    sin = P2P::BattleGame.incoming_text("Azul", :level => 0)
+    assert_include(sin, "sin EXP")
+    assert(!sin.include?("nivel"), "como estan no anuncia nivel")
+    assert_include(P2P::BattleGame.incoming_text("Azul", nil), "sin EXP")
   end
 end

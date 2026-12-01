@@ -161,6 +161,11 @@ module P2P
                        "Unirse por IP:puerto", "Volver"] unless const_defined?(:CONNECT_OPTIONS)
     HOST_OPTIONS = ["Pegar codigo de vuelta", "Crear sala nueva",
                     "Copiar mi codigo otra vez", "Cancelar"] unless const_defined?(:HOST_OPTIONS)
+    # Regla de niveles del combate (docs/combate.md): quien reta elige y la
+    # eleccion viaja en el reto. El nombre manda, nunca la posicion.
+    LEVEL_OPTIONS = ["Como estan", "Todos a nivel 50", "Todos a nivel 100"] unless const_defined?(:LEVEL_OPTIONS)
+    LEVEL_BY_NAME = { "Como estan" => 0, "Todos a nivel 50" => 50,
+                      "Todos a nivel 100" => 100 } unless const_defined?(:LEVEL_BY_NAME)
 
     attr_reader :status
 
@@ -289,12 +294,25 @@ module P2P
         return
       end
       link.release!
-      if link.challenge!
-        @status = "Reto enviado a #{link.peer_name}. Esperando respuesta...\n" +
-                  "Si acepta, el combate empieza solo."
+      nivel = p2p_ask_level
+      if link.challenge!(nivel)
+        @status = "Reto enviado a #{link.peer_name}" +
+                  (nivel.to_i > 0 ? " (todos a nivel #{nivel})" : "") +
+                  ". Esperando respuesta...\nSi acepta, el combate empieza solo."
       else
         @status = link.result ? link.result[:text].to_s : "no se pudo retar"
       end
+    end
+
+    # "Como estan" o "todos al mismo nivel" (50/100). Se elige por nombre y
+    # la eleccion viaja en el reto (BATTLE_CHALLENGE rules); el invitado la
+    # ve en el aviso de aceptacion. Sin elegir (no hay menus) queda 0.
+    def p2p_ask_level
+      return 0 unless @choose
+      nombre = P2P::MenuModel::LEVEL_OPTIONS[@choose.call(
+        "\302\277Como quereis combatir? (equipos curados, sin objetos)",
+        P2P::MenuModel::LEVEL_OPTIONS).to_i]
+      P2P::MenuModel::LEVEL_BY_NAME[nombre] || 0
     end
 
     # Anfitrion: crea la sala, ensena y copia el codigo y pide el de vuelta.

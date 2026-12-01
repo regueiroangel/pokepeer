@@ -306,7 +306,52 @@ module P2P
   # batalla), :battling, :over (termino; result dice como).
   class BattleLink
     FORMAT = "singles" unless const_defined?(:FORMAT)
+    # La regla "level" (Fase 4, docs/combate.md): 0 = como estan, o 50/100
+    # (todos al mismo nivel). 0 no viaja: las reglas quedan igual que en la
+    # beta 0.3.0-beta.2 y son compatibles en los dos sentidos.
+    LEVEL_VALUES = [50, 100] unless const_defined?(:LEVEL_VALUES)
     RULES = "heal=1;items=0;mega=1" unless const_defined?(:RULES)
+    REQUIRED_RULES = { "heal" => "1", "items" => "0", "mega" => "1" } unless const_defined?(:REQUIRED_RULES)
+
+    # Lee la cadena de reglas "clave=valor;..." del reto. Devuelve un Hash con
+    # "level" como entero (0, 50 o 100), o nil si no se entiende (reglas de
+    # otra version del mod). Un reto sin "level" vale 0 (como estan), igual
+    # que la beta 0.3.0-beta.2.
+    def self.parse_rules(text)
+      rules = {}
+      text.to_s.split(";").each do |par|
+        key, value = par.split("=", 2)
+        return nil if key.nil? || key.empty? || value.nil?
+        rules[key] = value
+      end
+      REQUIRED_RULES.each do |key, expected|
+        return nil unless rules[key] == expected
+      end
+      level = rules["level"].to_s
+      if level.empty? || level == "0"
+        rules["level"] = 0
+      else
+        return nil unless LEVEL_VALUES.include?(level.to_i) && level.to_i.to_s == level
+        rules["level"] = level.to_i
+      end
+      rules
+    end
+
+    # Ajusta el nivel de una COPIA del equipo para la simulacion (regla
+    # "todos al mismo nivel"). Nunca toca la partida de nadie: la batalla usa
+    # copias decodificadas del blob (BattleGame.run). En el juego, level= (123
+    # - PokeBattle_Pokemon.rb:762) recalcula la experiencia y calcStats
+    # (123:851) las estadisticas; con los PS ya curados quedan llenos.
+    def self.scale_party(party, level)
+      return party unless level.is_a?(Integer) && level > 0
+      party.each do |pkmn|
+        next unless pkmn
+        pkmn.level = level
+        pkmn.calcStats if pkmn.respond_to?(:calcStats)
+      end
+      party
+    end
+
 
     # Tiempos (segundos). La espera del turno no cuenta mientras el enlace
     # esta reconectando.
@@ -423,20 +468,25 @@ module P2P
 
     # --- Reto ----------------------------------------------------------------
 
-    def challenge!
+    def challenge!(level = nil)
       if connection != :ok
         return fail_now("no hay conexion con el otro jugador")
       end
       return fail_now("ya hay un combate en marcha") if busy?
+      level = level.to_i
+      level = 0 unless LEVEL_VALUES.include?(level)
       reset(:challenging)
+      @level = level
       @battle_id = (@nonce_source.call.to_i & 0x3FFFFFFF) | 1
       @nonce_mine = @nonce_source.call.to_i
       @challenger = :local
       @deadline = now + CHALLENGE_TIMEOUT
-      ok = transmit(Protocol::BATTLE_CHALLENGE, "format" => FORMAT, "rules" => RULES,
+      rules = level > 0 ? "#{RULES};level=#{level}" : RULES
+      ok = transmit(Protocol::BATTLE_CHALLENGE, "format" => FORMAT, "rules" => rules,
                 "nonce" => @nonce_mine, "mod" => P2P::MOD_VERSION)
       return fail_now("no se pudo enviar el reto") unless ok
-      log("reto #{@battle_id} enviado a #{peer_name}")
+      log("reto #{@battle_id} enviado a #{peer_name}" +
+          (level > 0 ? " (todos a nivel #{level})" : ""))
       true
     end
 
@@ -476,7 +526,8 @@ module P2P
     def setup
       return nil unless @state == :ready || @state == :battling
       { :battle_id => @battle_id, :seed => @seed, :role => role,
-        :local_index => local_index, :host_team => team_of(:host),
+        :local_index => local_index, :level => @level,
+        :host_team => team_of(:host),
         :guest_team => team_of(:guest) }
     end
 
@@ -702,8 +753,13 @@ module P2P
 
     def on_challenge(values)
       id = values["id"].to_i
-      if values["format"].to_s != FORMAT || values["rules"].to_s != RULES
-        reply_reject(id, "reglas distintas (#{values['format']}, #{values['rules']})")
+      rules = P2P::BattleLink.parse_rules(values["rules"])
+      if values["format"].to_s != FORMAT
+        reply_reject(id, "formato distinto (#{values['format']})")
+        return
+      end
+      unless rules
+        reply_reject(id, "reglas distintas (#{values['rules']}); actualiza PokePeer")
         return
       end
       if @state == :challenging && @challenger == :local
@@ -721,9 +777,11 @@ module P2P
       @battle_id = id
       @challenger = :remote
       @nonce_peer = values["nonce"].to_i
+      @level = rules["level"]
       @deadline = now + CHALLENGE_TIMEOUT
-      @incoming_info = { :name => peer_name, :format => FORMAT }
-      log("reto #{id} recibido de #{peer_name}")
+      @incoming_info = { :name => peer_name, :format => FORMAT, :level => @level }
+      log("reto #{id} recibido de #{peer_name}" +
+          (@level.to_i > 0 ? " (todos a nivel #{@level})" : ""))
     end
 
     def reply_reject(id, reason)
@@ -892,6 +950,7 @@ module P2P
       @battle_id = 0 if state == :idle
       @result = nil
       @seed = nil
+      @level = 0
       @nonce_mine = nil
       @nonce_peer = nil
       @challenger = nil
