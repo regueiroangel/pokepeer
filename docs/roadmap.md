@@ -18,7 +18,7 @@
 
 - [x] Loader externo `P2P/*.rb` (`src/p2p_loader.rb`, se inyecta antes de `Main`).
 - [x] Handshake: versión de protocolo, versión del juego (v2.18), hash de datos, nombre, trainer id, `trainertype` y género; `REJECT` con motivo.
-- [x] Heartbeat cada 1 s con `PING`/`PONG`; desconexión detectada antes de 5 s (timeout 4 s), sin hilos.
+- [x] Heartbeat con `PING`/`PONG` (cada 2 s desde 0.2.0-beta.3); desconexión detectada antes de 5 s (timeout 4,5 s), sin hilos. Enlace directo: reconexión automática durante 25 s.
 - [x] Menu mínimo con F7 (F8 está ocupado por el turbo): crear sala / unirse por IP:puerto / salir; bombeo desde `Scene_Map#update`.
 - [x] Logs en `P2P/p2p.log`.
 - [x] Codec binario con lista blanca y sin `Marshal` (TRADE_*/BATTLE_* solo constantes).

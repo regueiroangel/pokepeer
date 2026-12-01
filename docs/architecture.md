@@ -29,9 +29,10 @@ Añadir **intercambios** y **batallas link** a Pokémon Z sin servidor central d
 
 - Handshake: protocolo, versión del juego (**v2.18**), hash de datos, nombre, trainer ID, `trainertype`, género.
 - `HELLO` -> `WELCOME`/`REJECT` con motivo claro; validación también en `WELCOME`.
-- Heartbeat cada 1 s (`PING`/`PONG`); desconexión a los 4 s, sin hilos.
+- Heartbeat cada 2 s (`PING`/`PONG`); desconexión a los 4,5 s, sin hilos. En el enlace directo, si el enlace está reconectando la sesión queda en pausa (sin latido ni timeout).
+- Protocolo 2: `HELLO`/`WELCOME` llevan la versión del mod (`P2P::MOD_VERSION`, en `protocol.rb`); con otro protocolo se rechaza mostrando las dos versiones.
 - `src/p2p/transport.rb` abstrae la conexión (`send_frame`, `poll`, `closed?`) y proporciona un transporte falso para tests.
-- `src/p2p/runtime.rb` + `src/p2p/menu.rb` + `src/p2p_loader.rb`: crear sala / unirse / salir y log en `P2P/p2p.log`. El menú se abre desde la recepcionista de los Centros Pokémon (`src/p2p/npc.rb`, engancha `Interpreter#command_101`); F7/Ctrl+O solo con `$DEBUG` (F8 es del turbo).
+- `src/p2p/runtime.rb` + `src/p2p/menu.rb` + `src/p2p_loader.rb`: crear sala / unirse / salir y log en `P2P/p2p.log`. El menú se abre desde la recepcionista de los Centros Pokémon (`src/p2p/npc.rb`, engancha `Interpreter#command_101`) o, si no está (interruptor 759), desde el Tablón de Misiones; F7/Ctrl+O solo con `$DEBUG` (F8 es del turbo).
 - `src/p2p_preload.rb` es la entrada principal desde `mkxp.json`. Engancha `Graphics.update` y espera, sin hilos, a que existan `Scene_Map`, `Input` y las clases de ventana para instalar. No restaura `Graphics.update` porque el juego lo reenvuelve en `062 - Transitions.rb:11` y `229 - TurboNuevo.rb:40/54` (turbo).
 - Código de sala opcional: **no implementado** en Fase 1.
 

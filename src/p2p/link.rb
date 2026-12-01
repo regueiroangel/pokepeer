@@ -687,8 +687,10 @@ module P2P
         # Solo se contesta si lo pide (antes dos PUNCH podian contestarse
         # entre si para siempre con mas de 125 ms de latencia).
         if (flags & RECONNECTING) != 0 && @state == :connected
-          log("el otro jugador no nos oye; esperando a que reconecte") unless @peer_reconnecting_until
-          @peer_reconnect_since = now unless @peer_reconnecting_until
+          if @peer_reconnecting_until.nil? || now >= @peer_reconnecting_until
+            log("el otro jugador no nos oye; esperando a que reconecte")
+            @peer_reconnect_since = now
+          end
           @peer_reconnecting_until = now + PEER_RECONNECT_HOLD
         end
         if (flags & WANT_REPLY) != 0 &&
