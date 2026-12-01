@@ -47,7 +47,7 @@ Detalle en `docs/intercambio.md`.
 - [x] Animación `PokemonTradeScene` sin `pbStartTrade`: OT/ID reales, `obtainMode` 2, Pokédex y evolución por intercambio.
 - [x] Guardado con copia previa en `P2P\copias`.
 - [x] Tests: códec, trozos (también sobre el enlace con pérdida y desorden), máquina de estados, cancelaciones y caídas en cada fase, flujo completo y APIs reales.
-- [ ] Prueba con dos instancias en el mismo PC (ver `docs/intercambio.md`, «Pruebas»).
+- [~] Prueba dentro del juego: el códec con una partida real (hecho; destapó el fallo de `2 ** 40`). Falta el intercambio completo entre dos instancias (`tools/README.md`).
 - [ ] Prueba entre dos PCs por Internet.
 - [ ] Huevos y Pokémon oscuros (ahora se rechazan).
 
