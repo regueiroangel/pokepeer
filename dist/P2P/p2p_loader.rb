@@ -104,6 +104,30 @@ module P2P
       return nil
     end
 
+    # Tecla del menu. Input.trigger?(Input::F7) es valido en mkxp-z 1.3.0
+    # (src/input.cpp:602 y :611-623), pero se prueban tambien triggerex?
+    # (scancode y vkey 0x76) y Ctrl+O por si una build o el entorno lo
+    # intercepta (aportacion de main, 885178f).
+    def self.menu_triggered?
+      begin
+        return true if Input.respond_to?(:triggerex?) && Input.triggerex?(:F7)
+      rescue Exception
+      end
+      begin
+        return true if Input.respond_to?(:triggerex?) && Input.triggerex?(0x76)
+        if Input.respond_to?(:pressex?) && Input.respond_to?(:triggerex?) &&
+           Input.pressex?(0x11) && Input.triggerex?(:O)
+          return true
+        end
+      rescue Exception
+      end
+      begin
+        return true if defined?(Input::F7) && Input.trigger?(Input::F7)
+      rescue Exception
+      end
+      return false
+    end
+
     def self.open_menu(scene)
       return false unless defined?(P2POnlineMenu)
       reason = menu_blocked_reason(scene)
@@ -111,7 +135,9 @@ module P2P
         boot_log("F7 ignorado: #{reason}")
         return false
       end
+      boot_log("menu Online abierto por tecla")
       $scene = P2POnlineMenu.new(scene)
+      boot_log("menu Online creado")
       return true
     end
 
@@ -159,7 +185,7 @@ module P2P
             define_method(:update) do
               p2p_update_without_online
               begin
-                if Input.trigger?(Input::F7)
+                if P2P::Loader.menu_triggered?
                   P2P::Loader.open_menu(self)
                 end
               rescue Exception => error
@@ -168,7 +194,7 @@ module P2P
               end
             end
           end
-          boot_log("Scene_Map#update parcheado (F7 = menu Online)")
+          boot_log("Scene_Map#update parcheado (F7 o Ctrl+O = menu Online)")
         else
           boot_log("Scene_Map no disponible; update no parcheado")
         end

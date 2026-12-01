@@ -1,8 +1,19 @@
 # Estado de PokePeer — Fases 1 y 1.5
 
-**Fecha:** 30/11/2026.
+**Fecha:** 30/11/2026 (actualizado el 1/12/2026).
 **Juego objetivo:** Pokémon Z **v2.18** (la versión oficial actual; el repo decía v2.19 por error y ya está corregido).
-**Rama:** `goal/f15` (parte de `main` 36e8952). Sin push. No se empieza la batalla ni el trade.
+**Rama:** `main`. Todo integrado y publicado.
+
+---
+
+## Actualización 1-dic-2026
+
+- Fase 1 y 1.5 integradas en `main`; `test/run_all.rb` en **80 tests, 0 fallos**.
+- Dos releases publicadas: **v0.1.0** (rota) y **v0.1.1** (instalador corregido). Usar siempre la última.
+- **Bug encontrado y corregido en el instalador**: el bloque PowerShell buscaba la marca `P2PPSBEGIN` con `IndexOf` y la encontraba dentro de su propio comando, así que no insertaba nada en `mkxp.json`. Con eso, F7 no hacía nada y no se creaba `P2P/p2p.log`.
+- Añadidos F7/Ctrl+O, refresco del menú y ajustes de sesión.
+- **Sigue sin verificar en Windows**: que el preload se ejecute y que el menú abra. Primer dato a mirar: si existe `P2P/p2p.log` tras arrancar.
+- Diseño de conexión sin IP en `docs/conexion-universal.md`; encargo para Claude Code en `docs/brief-claude.md`.
 
 ---
 
