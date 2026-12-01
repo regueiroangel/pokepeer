@@ -2,6 +2,28 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar]
+
+### Añadido
+- **Combate link individual** (Fase 3): con la sesión conectada, **Combatir** en el menú Online reta al otro jugador. Al otro le sale en el mapa «X te reta a un combate individual… ¿Aceptas?». Si acepta, los equipos viajan por la base común (`PokemonCodec` + `Session#send_bulk`) y empieza un combate de entrenador contra entrenador con la escena del propio juego. Diseño en [`docs/combate.md`](docs/combate.md).
+  - **Lockstep determinista:** los dos juegos simulan la misma batalla (anfitrión abajo, invitado arriba en los dos) con un PRNG propio (xorshift32) sembrado con los dos lados; `pbRandom`, `pbAIRandom` y los `rand` sueltos del código de batalla (Huevo Mágico, `084:10158`) salen de él, y el `rand` global que mueven las animaciones ya no afecta.
+  - **Elecciones por la red** (`BATTLE_CHOICE`): luchar, megaevolucionar, cambiar, sustitutos tras debilitarse y cambios a mitad de turno (Ida y Vuelta, Botón Escape…). La IA nunca decide por el otro.
+  - **Desincronización:** hash del estado al empezar cada turno (`BATTLE_HASH`); si difiere, el combate se para en los dos con un mensaje y `P2P\p2p.log` dice el turno, qué parte difiere y su contenido.
+  - **Rendirse** con «Huir» (con confirmación; el otro gana), **tiempo límite** de espera (aviso a los 60 s, a los 120 s seguir esperando o terminar), **pausa** mientras el enlace reconecta y fin limpio si la conexión se pierde.
+  - **Sin tocar la partida:** sin EXP, dinero, Pokérus ni evolución; los equipos se curan y se copian (el tuyo vuelve exactamente igual); interruptores y variables se restauran al salir; no se pueden usar objetos de la mochila ni capturar.
+  - `BATTLE_END` con el resultado y el hash final: cada lado comprueba que coincide con su simulación.
+- `Runtime.register_extension`: las funciones de juego reciben cada sesión nueva y se bombean en cada frame.
+
+### Limitaciones conocidas
+- El **invitado se ve arriba** (como «rival») y los textos son los del anfitrión: espejar la escena queda para la Fase 4.
+- Solo individuales y sin objetos de la mochila.
+- Sin probar todavía con dos instancias reales del juego (ver `docs/combate.md`).
+
+### Pruebas
+- `test/test_battle.rb`: PRNG, mensajes, equipo con el códec real, hash, reto y **dos simulaciones en lockstep** sobre `Session` reales (mismo hash cada turno, desync, rendición, tiempo límite, reconexión, conexión perdida, equipo intacto).
+- `test/test_battle_game.rb`: integración en subproceso con clases falsas del juego (reto en el mapa → combate completo → partida intacta; menú «Combatir»).
+- `test/test_api_real.rb`: 43 líneas reales de Pokémon Z que usa el combate.
+
 ## [0.2.0-beta.4] - 2026-12-01
 
 Versión **0.2.0-beta.4** (`P2P::MOD_VERSION`). Mismo protocolo (2) que beta.3, pero los dos jugadores deben tener la misma versión: con beta.3 la conexión se rechaza y el mensaje dice la versión de cada uno.
