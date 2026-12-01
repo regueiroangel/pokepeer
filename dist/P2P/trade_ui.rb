@@ -261,7 +261,7 @@ module P2P
       end
 
       # Animacion del juego y evolucion por intercambio (la hace la propia
-      # escena en pbEndScreen, 147 - PScreen_Trading.rb:142-151). Si
+      # escena en pbEndScreen, 147 - PScreen_Trading.rb:143-152). Si
       # evoluciona, se guarda otra vez.
       def animate(given, received)
         species = received.instance_variable_get("@species")
@@ -305,7 +305,7 @@ module P2P
     # Juego real. Referencias:
     #   $Trainer.party / seen / owned            113 - PokeBattle_Trainer.rb
     #   $PokemonStorage[caja, i], maxBoxes,
-    #     maxPokemon, pbStoreCaught               145 - PScreen_Storage.rb:131-190
+    #     maxPokemon, pbStoreCaught               145 - PScreen_Storage.rb:47-190
     #   pbSeenForm                                172 - PSystem_Utilities NUEVO.rb:1902
     #   pbSave y nombre del archivo por la
     #     ranura $game_variables[99]              143 - PScreen_Save.rb:160-198
@@ -435,7 +435,7 @@ module P2P
     #   PokemonScreen#pbChooseAblePokemon   134 - PScreen_Party.rb:1146
     #   Kernel.pbMessage (con opciones)      053 - Messages.rb:996
     #   PokemonSummary#pbStartScreen         135 - PScreen_Summary.rb:1159
-    #   PokemonTradeScene                    147 - PScreen_Trading.rb:28/142/153
+    #   PokemonTradeScene                    147 - PScreen_Trading.rb:28/143/157
     #   pbFadeOutIn / pbFadeOutInWithMusic   051 - SpriteWindow.rb:1235,
     #                                        172 - PSystem_Utilities NUEVO.rb:878
     # =========================================================================
