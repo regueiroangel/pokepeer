@@ -2,6 +2,20 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar]
+
+### Corregido
+- **Ctrl+V no pegaba el código del amigo.** La caja de texto del juego (`Kernel.pbMessageFreeText` → `Window_TextEntry_Keyboard`, `054 - TextEntry.rb:754-785`) solo lee `Input.gets`, que en mkxp-z 1.3.0 son eventos `SDL_TEXTINPUT`; Ctrl+V no genera ninguno. El único camino era el pre-relleno al abrir la caja, y solo si el portapapeles tenía **exactamente** el código. Ahora, mientras está abierta una caja de PokePeer, **Ctrl+V** y **Mayús+Insert** leen el portapapeles y ponen el código limpio. El resto de cajas del juego no cambian.
+- **El código dentro de un mensaje no se aceptaba.** Se busca el código aunque venga con el mensaje de WhatsApp/Discord alrededor, comillas, espacios duros, caracteres invisibles, `\r\n` o partido en dos líneas (`LinkCode.scan`). Vale tanto al pegar como al escribirlo.
+- **Portapapeles:** se lee primero con `Input.clipboard` de mkxp-z (Unicode, sin Win32API), después `CF_UNICODETEXT` y por último `CF_TEXT`; tamaño por `GlobalSize` y sin el tope de 256 caracteres. Handles y punteros sin signo de MiniFFI se pasan siempre como número. Cada fallo queda en `P2P\p2p.log` con el paso que falló.
+- **Mensajes claros** al pegar: portapapeles vacío o ilegible, ningún código en lo copiado, **tu propio código** (el juego recuerda los que ha generado) y código del tipo equivocado (de sala cuando se espera el de vuelta, o al revés). Enter con la caja vacía usa el código del portapapeles si es el del amigo.
+- **La caja deja escribir** aunque otra pantalla del juego haya apagado la entrada de texto (`Input.text_input = false` al cerrar el buscador de la mochila, `234 - DP Scripting Utilities.rb:84`): se activa mientras está abierta y se restaura después.
+- **«Online» que no hacía nada:** si el menú no podía abrirse (pedido caducado, escena sin definir o error al crear el menu), antes solo quedaba en el log; ahora se dice en pantalla. Si el menú se cierra por un error, también. Si la lista de la recepcionista ya trae «Online» (p. ej. guardada así en una partida), se sigue atendiendo en vez de ignorarla.
+- **Sala abierta sin salida:** con la sala esperando el código de vuelta, **Crear sala online** ahora pregunta: pegar el código de vuelta, crear una sala nueva, copiar otra vez tu código o cancelar.
+
+### Pruebas
+- 167 tests en verde (eran 141): `test/test_pegar.rb` (caja que imita la del juego sin Ctrl+V, Win32API sin signo con `CF_UNICODETEXT`, mensajes con Unicode/espacios/saltos, propio código, tipo equivocado, `Input.text_input`), ciclo guardar → cargar con `Marshal` de la lista de la recepcionista, y avisos en pantalla del loader y del menú.
+
 ## [0.2.0-beta.3] - 2026-12-01
 
 Versión **0.2.0-beta.3** (`P2P::MOD_VERSION`). No es compatible con beta.1/2: los dos jugadores tienen que actualizar (el mensaje de rechazo dice la versión de cada uno).

@@ -23,7 +23,7 @@ Contenido cifrado de cada paquete (`link.rb`, constantes de `Link`):
 | `ACK` | `[ack 4]` | Acuse suelto, solo si en 150 ms no sale ningún `DATA` donde meterlo (o al instante si llega algo repetido o desordenado) |
 | `BYE` | `[motivo]` | Cierre: el jugador cerró, o la reconexión se agotó |
 
-**Código:** 20 bytes en 32 caracteres Crockford base32, con el formato `XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX`. Contiene la versión del formato del enlace y el tipo (4 bits cada uno), la IP y el puerto públicos, la IP y el puerto locales, un secreto de 6 bytes y un CRC-8. Acepta minúsculas, espacios y O/I/L confundidas con 0/1; un carácter mal copiado lo detecta el CRC. Un código de otra versión (los de 0.2.0-beta.1/2 son la versión 0) se rechaza al pegarlo con las dos versiones en el mensaje, porque los paquetes ya no se entenderían.
+**Código:** 20 bytes en 32 caracteres Crockford base32, con el formato `XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX`. Contiene la versión del formato del enlace y el tipo (4 bits cada uno), la IP y el puerto públicos, la IP y el puerto locales, un secreto de 6 bytes y un CRC-8. Acepta minúsculas, espacios y O/I/L confundidas con 0/1, y se encuentra aunque venga dentro de un mensaje copiado del chat (`LinkCode.scan`: comillas, espacios duros, invisibles, saltos de línea, partido en dos líneas); un carácter mal copiado lo detecta el CRC. En la caja del juego se pega con **Ctrl+V** o Mayús+Insert (la caja original no lo soporta: `054 - TextEntry.rb:754-785` solo lee `Input.gets`, y Ctrl+V no produce `SDL_TEXTINPUT` en mkxp-z). Un código de otra versión (los de 0.2.0-beta.1/2 son la versión 0) se rechaza al pegarlo con las dos versiones en el mensaje, porque los paquetes ya no se entenderían.
 
 ## Rendimiento
 
@@ -124,7 +124,7 @@ Un keepalive (`PUNCH` sin respuesta si en 2,5 s no ha salido nada) evita falsos 
 ## Qué falta por probar (en Windows, dentro del juego)
 
 1. Que `sendto`/`recvfrom` con las firmas `lpllpl`/`lpllpp` de `Win32API` funcionen en mkxp-z 1.3.0. Siguen el mismo patrón que el juego (`006 - Sockets.rb`), pero no se han ejecutado en Windows.
-2. El portapapeles (`OpenClipboard`/`GetClipboardData`/`SetClipboardData`) desde el hilo de Ruby de mkxp-z. Si falla, el código se ve en pantalla y se puede teclear.
+2. El portapapeles: `Input.clipboard` de mkxp-z y, si no, `CF_UNICODETEXT`/`CF_TEXT` con `OpenClipboard`/`GetClipboardData`/`GlobalLock`. Si falla, el motivo queda en `P2P\p2p.log`, el juego lo dice al cerrar la caja y el código se ve en pantalla y se puede teclear.
 3. El aviso del firewall de Windows al abrir el socket UDP, y si el tráfico pasa aunque se pulse «Cancelar».
 4. `Kernel.pbMessage` y `Kernel.pbMessageFreeText` con un código de 39 caracteres (ancho de la ventana).
 5. **Dos PCs en redes distintas.** Es la prueba que de verdad importa: hay que apuntar la línea `NAT: …` de los dos `p2p.log`.
