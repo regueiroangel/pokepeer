@@ -183,6 +183,8 @@ module P2P
       if info.nil? || info[:kind] != P2P::LinkCode::HOST
         return link_error("codigo de sala no valido (copialo entero)")
       end
+      version = P2P::LinkCode.version_error(info)
+      return link_error(version) if version
       reset_all
       log("unirse online: abriendo enlace")
       begin

@@ -57,6 +57,9 @@ module P2P
     def initialize(fd)
       @fd = fd
       @closed = false
+      # Buffers reutilizados: recv_from se llama en cada frame.
+      @buf = "\0" * 2048
+      @from = "\0" * 16
       r = Win32::IOCTLSOCKET.call(@fd, Win32::FIONBIO, [1].pack("l"))
       raise ConnectionError, "ioctlsocket UDP fallo: #{Win32.last_error}" if r != 0
     end
@@ -86,9 +89,9 @@ module P2P
     # unreachable" aparece como WSAECONNRESET en recvfrom: se ignora.
     def recv_from
       return nil if @closed
+      buf = @buf
+      from = @from
       8.times do
-        buf = "\0" * 2048
-        from = "\0" * 16
         fromlen = [16].pack("l")
         n = Win32::RECVFROM.call(@fd, buf, 2048, 0, from, fromlen)
         if n < 0
@@ -96,6 +99,8 @@ module P2P
           next if err == Win32::WSAECONNRESET || err == Win32::WSAEMSGSIZE
           return nil
         end
+        # Nunca mandamos tanto (MAX_FRAME); asi buf[0, n] siempre copia.
+        next if n >= 2048
         return [Crypto.binary(buf[0, n]), from[4, 4].unpack("C4").join("."),
                 from[2, 2].unpack("n")[0]]
       end
@@ -155,12 +160,16 @@ module P2P
   end
 
   # Codigos para pasar por chat: 20 bytes -> 32 caracteres Crockford base32.
-  #   [tipo 1][ip publica 4][puerto publico 2][ip local 4][puerto local 2]
-  #   [secreto 6][crc8 1]
+  #   [version 4 bits | tipo 4 bits][ip publica 4][puerto publico 2]
+  #   [ip local 4][puerto local 2][secreto 6][crc8 1]
+  # La version es la del formato de los paquetes del enlace: dos versiones
+  # distintas no se entenderian, asi que se rechaza al pegar el codigo con
+  # un mensaje claro. Los codigos de 0.2.0-beta.1/2 son la version 0.
   module LinkCode
     ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
     HOST = 1
     GUEST = 2
+    VERSION = 1
 
     def self.crc8(bytes)
       crc = 0
@@ -172,7 +181,7 @@ module P2P
     end
 
     def self.encode(kind, public_ip, public_port, local_ip, local_port, secret)
-      bytes = [kind] + ip_bytes(public_ip) + [public_port].pack("n").unpack("C2") +
+      bytes = [(VERSION << 4) | kind] + ip_bytes(public_ip) + [public_port].pack("n").unpack("C2") +
               ip_bytes(local_ip) + [local_port].pack("n").unpack("C2") +
               Crypto.binary(secret).unpack("C*")[0, 6]
       bytes << crc8(bytes)
@@ -187,7 +196,8 @@ module P2P
       groups.join("-")
     end
 
-    # Hash con :kind, :public, :local, :secret o nil si no es valido.
+    # Hash con :kind, :version, :public, :local, :secret o nil si no es
+    # valido. No mira la version: eso lo hace version_error.
     def self.decode(text)
       clean = text.to_s.upcase.tr("OIL", "011").gsub(/[^0-9A-Z]/, "")
       return nil unless clean.size == 32
@@ -200,13 +210,23 @@ module P2P
       bytes = []
       20.times { |i| bytes.unshift((value >> (8 * i)) & 0xff) }
       return nil unless crc8(bytes[0, 19]) == bytes[19]
-      return nil unless bytes[0] == HOST || bytes[0] == GUEST
+      kind = bytes[0] & 0x0f
+      return nil unless kind == HOST || kind == GUEST
       {
-        :kind => bytes[0],
+        :kind => kind,
+        :version => bytes[0] >> 4,
         :public => [bytes[1, 4].join("."), (bytes[5] << 8) | bytes[6]],
         :local => [bytes[7, 4].join("."), (bytes[11] << 8) | bytes[12]],
         :secret => Crypto.binary(bytes[13, 6].pack("C*"))
       }
+    end
+
+    # Motivo legible si el codigo es de otra version del enlace, o nil.
+    def self.version_error(info)
+      return nil if info.nil? || info[:version] == VERSION
+      mine = defined?(P2P::MOD_VERSION) ? " (tu PokePeer: #{P2P::MOD_VERSION})" : ""
+      "ese codigo es de otra version de PokePeer (enlace v#{info[:version]}, " +
+        "el tuyo v#{VERSION})#{mine}. Usad los dos la misma version"
     end
 
     def self.ip_bytes(ip)
@@ -272,6 +292,14 @@ module P2P
     ACK   = 3
     BYE   = 4
     HEADER = 7            # "PZ" + tipo + seq(4)
+    # Contenido cifrado de cada tipo:
+    #   PUNCH [flags 1]                 DATA [ack 4][id 4][frame]
+    #   ACK   [ack 4]                   BYE  [motivo 1]
+    # ack = primer id que todavia no ha llegado (acuse acumulativo). Va
+    # dentro de cada DATA; el ACK suelto solo sale si en ACK_DELAY no hay
+    # ningun DATA en el que meterlo.
+    WANT_REPLY = 1        # flag de PUNCH: contesta (punching/reconexion)
+    ACK_DELAY = 0.15      # < RTO: el otro no retransmite por esperar al acuse
     MAX_FRAME = 1100      # cabe en un datagrama sin fragmentar
     STUN_RETRY = 0.5
     STUN_GIVE_UP = 4.0
@@ -336,7 +364,9 @@ module P2P
       case @state
       when :stun then stun_step(now)
       when :punching then punch_step(now)
-      when :connected then retransmit(now)
+      when :connected
+        retransmit(now)
+        flush_ack(now) unless closed?
       end
     end
 
@@ -345,6 +375,10 @@ module P2P
       info = LinkCode.decode(text)
       if info.nil? || info[:kind] != LinkCode::GUEST
         @last_error = "codigo de vuelta no valido (revisa que este completo)"
+        return false
+      end
+      if LinkCode.version_error(info)
+        @last_error = LinkCode.version_error(info)
         return false
       end
       if info[:secret] == @secret
@@ -515,7 +549,7 @@ module P2P
       end
       return if @last_punch && now - @last_punch < PUNCH_EVERY
       @last_punch = now
-      @candidates.each { |ip, port| send_packet(PUNCH, "", [ip, port]) }
+      @candidates.each { |ip, port| send_packet(PUNCH, [WANT_REPLY].pack("C"), [ip, port]) }
     end
 
     # --- paquetes ------------------------------------------------------------
@@ -532,6 +566,8 @@ module P2P
       header = "PZ" + [type, seq].pack("CV")
       packet = Crypto.binary(header) + Crypto.seal(@send_key, nonce(seq), payload, header)
       @stats[:sent] += 1
+      @ack_due = nil if type == DATA || type == ACK
+      @last_tx = @clock.call
       @socket.send_to(addr[0], addr[1], packet)
     end
 
@@ -584,14 +620,21 @@ module P2P
       if @state == :punching
         @state = :connected
         log("conectado en #{((now - @punch_started) * 1000).to_i} ms; enlace cifrado")
-        send_packet(PUNCH, "")
+        # Aviso sin pedir respuesta: si se pierde, el otro sigue pidiendo.
+        send_packet(PUNCH, "\0")
         retransmit(now)
       end
       case type
       when PUNCH
-        send_packet(PUNCH, "") if @last_punch_reply.nil? || now - @last_punch_reply > PUNCH_EVERY
-        @last_punch_reply = now
-      when DATA then on_data(plain)
+        # Solo se contesta si lo pide (antes dos PUNCH podian contestarse
+        # entre si para siempre con mas de 125 ms de latencia).
+        flags = plain.size > 0 ? plain[0, 1].unpack("C")[0] : 0
+        if (flags & WANT_REPLY) != 0 &&
+           (@last_punch_reply.nil? || now - @last_punch_reply >= PUNCH_EVERY)
+          @last_punch_reply = now
+          send_packet(PUNCH, "\0", [ip, port])
+        end
+      when DATA then on_data(plain, now)
       when ACK then on_ack(plain)
       when BYE
         @last_error = "el otro jugador cerro el enlace"
@@ -602,16 +645,30 @@ module P2P
 
     # --- entrega fiable y ordenada ---------------------------------------------
 
-    def on_data(plain)
-      return if plain.size < 4
-      id = plain[0, 4].unpack("V")[0]
+    def on_data(plain, now)
+      return if plain.size < 8
+      on_ack(plain)
+      id = plain[4, 4].unpack("V")[0]
+      expected = (id == @recv_next)
       if id >= @recv_next && id < @recv_next + 256
-        @recv_buffer[id] ||= plain[4, plain.size - 4]
+        @recv_buffer[id] ||= plain[8, plain.size - 8]
         while @recv_buffer.has_key?(@recv_next)
           @delivered << @recv_buffer.delete(@recv_next)
           @recv_next += 1
         end
       end
+      if expected
+        # Lo normal: el acuse viaja en el siguiente DATA (p. ej. el PONG que
+        # contesta a este PING) o, si no sale ninguno, en ACK_DELAY.
+        @ack_due ||= now + ACK_DELAY
+      else
+        # Repetido o desordenado: el otro esta retransmitiendo o hay un
+        # hueco. Acuse inmediato para que deje de reenviar.
+        send_ack
+      end
+    end
+
+    def send_ack
       send_packet(ACK, [@recv_next].pack("V"))
     end
 
@@ -621,7 +678,12 @@ module P2P
       @unacked.keys.each { |id| @unacked.delete(id) if id < upto }
     end
 
+    def flush_ack(now)
+      send_ack if @ack_due && now >= @ack_due
+    end
+
     def retransmit(now)
+      return if @unacked.empty?
       @unacked.keys.sort.each do |id|
         entry = @unacked[id]
         next if entry[1] >= 0 && now - entry[1] < RTO
@@ -632,7 +694,7 @@ module P2P
         @stats[:retx] += 1 if entry[2] > 0
         entry[1] = now
         entry[2] += 1
-        send_packet(DATA, entry[0])
+        send_packet(DATA, [@recv_next].pack("V") + entry[0])
       end
     end
   end

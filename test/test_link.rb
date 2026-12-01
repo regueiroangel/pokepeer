@@ -168,6 +168,59 @@ module FakeNet
   end
 end
 
+# ChaCha20-Poly1305 de referencia: la version directa (palabras de 32 bits y
+# Bignum) que habia antes de optimizar crypto.rb. La optimizada debe dar
+# exactamente lo mismo.
+module RefCrypto
+  M = 0xffffffff
+  def self.rotl(v, c); ((v << c) & M) | (v >> (32 - c)); end
+  def self.qr(x, a, b, c, d)
+    x[a] = (x[a] + x[b]) & M; x[d] = rotl(x[d] ^ x[a], 16)
+    x[c] = (x[c] + x[d]) & M; x[b] = rotl(x[b] ^ x[c], 12)
+    x[a] = (x[a] + x[b]) & M; x[d] = rotl(x[d] ^ x[a], 8)
+    x[c] = (x[c] + x[d]) & M; x[b] = rotl(x[b] ^ x[c], 7)
+  end
+  def self.block(key, counter, nonce)
+    s = [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574] + key.unpack("V8") +
+        [counter & M] + nonce.unpack("V3")
+    x = s.dup
+    10.times do
+      qr(x, 0, 4, 8, 12); qr(x, 1, 5, 9, 13); qr(x, 2, 6, 10, 14); qr(x, 3, 7, 11, 15)
+      qr(x, 0, 5, 10, 15); qr(x, 1, 6, 11, 12); qr(x, 2, 7, 8, 13); qr(x, 3, 4, 9, 14)
+    end
+    out = []
+    16.times { |i| out << ((x[i] + s[i]) & M) }
+    out.pack("V16")
+  end
+  def self.le(str); v = 0; str.unpack("C*").reverse.each { |b| v = (v << 8) | b }; v; end
+  def self.poly1305(key, msg)
+    r = le(key[0, 16]) & 0x0ffffffc0ffffffc0ffffffc0fffffff
+    s = le(key[16, 16]); p = (1 << 130) - 5; acc = 0; i = 0
+    while i < msg.size
+      acc = ((acc + le(msg[i, 16] + "\001")) * r) % p
+      i += 16
+    end
+    acc = (acc + s) & ((1 << 128) - 1)
+    out = []
+    16.times { |k| out << ((acc >> (8 * k)) & 0xff) }
+    out.pack("C*")
+  end
+  def self.seal(key, nonce, plain, aad)
+    otk = block(key, 0, nonce)[0, 32]
+    stream = ""
+    counter = 1
+    while stream.size < plain.size
+      stream << block(key, counter, nonce)
+      counter += 1
+    end
+    c = []
+    plain.unpack("C*").each_with_index { |b, i| c << (b ^ stream[i, 1].unpack("C")[0]) }
+    c = c.pack("C*")
+    pad = proc { |x| x.size % 16 == 0 ? "" : "\0" * (16 - x.size % 16) }
+    c + poly1305(otk, aad + pad.call(aad) + c + pad.call(c) + [aad.size, 0, c.size, 0].pack("V4"))
+  end
+end
+
 class LinkClock
   def initialize; @now = 5000.0; end
   def call; @now; end
@@ -256,6 +309,56 @@ class TestLink < TinyTest::Case
     assert_nil(P2P::Crypto.open(key, nonce, sealed, aad + "x"), "otra cabecera no debe pasar")
   end
 
+  def random_bytes(n)
+    out = ""
+    n.times { out << rand(256).chr }
+    FakeWinsock.binary(out)
+  end
+
+  # crypto.rb optimizado (mitades de 16 bits, Poly1305 por plegado) debe dar
+  # lo mismo que la version directa en entradas aleatorias y casos limite.
+  def test_crypto_optimizado_identico_a_la_referencia
+    srand(99)
+    120.times do |i|
+      key = random_bytes(32)
+      nonce = random_bytes(12)
+      plain = random_bytes((i * 7) % 260)
+      aad = random_bytes(i % 20)
+      counter = i.even? ? rand(1 << 16) : (1 << 32) - 1 - rand(1000)
+      assert_equal(RefCrypto.block(key, counter, nonce), P2P::Crypto.block(key, counter, nonce),
+        "bloque distinto (contador #{counter})")
+      sealed = P2P::Crypto.seal(key, nonce, plain, aad)
+      assert_equal(RefCrypto.seal(key, nonce, plain, aad), sealed, "seal distinto (#{plain.size} B)")
+      assert_equal(plain, P2P::Crypto.open(key, nonce, sealed, aad))
+    end
+    # Poly1305 con todo a 0xff: el acumulador pasa cerca de 2**130-5.
+    k = FakeWinsock.binary("\377" * 32)
+    [0, 1, 15, 16, 17, 33, 64, 100].each do |n|
+      m = FakeWinsock.binary("\377" * n)
+      assert_equal(RefCrypto.poly1305(k, m), P2P::Crypto.poly1305(k, m), "Poly1305 limite #{n} B")
+    end
+  end
+
+  # En el Ruby de 32 bits del juego (Fixnum hasta 2**30-1) ChaCha20 no debe
+  # crear ni un Bignum. En 64 bits o Ruby >= 2.4 no aplica.
+  def test_chacha20_sin_bignum_en_32_bits
+    return unless (2 ** 30).class != (2 ** 29).class
+    key = random_bytes(32)
+    nonce = random_bytes(12)
+    data = random_bytes(200)
+    P2P::Crypto.chacha20(key, 1, nonce, data)
+    contar = proc { n = 0; ObjectSpace.each_object(Object.const_get(:Bignum)) { n += 1 }; n }
+    GC.disable
+    begin
+      antes = contar.call
+      5.times { P2P::Crypto.chacha20(key, 1, nonce, data) }
+      despues = contar.call
+    ensure
+      GC.enable
+    end
+    assert_equal(antes, despues, "ChaCha20 creo #{despues - antes} Bignum")
+  end
+
   # --- codigos ---------------------------------------------------------------
 
   def test_codigo_ida_y_vuelta_y_tolerancias
@@ -292,7 +395,7 @@ class TestLink < TinyTest::Case
     sclock = FakeClock.new
     hs = P2P::Session.new(host, { "name" => "Ana" }, :role => :host, :clock => sclock).start
     gs = P2P::Session.new(guest, { "name" => "Luis" }, :role => :guest, :clock => sclock).start
-    40.times do
+    60.times do
       step([host, guest])
       sclock.advance(0.05)
       hs.update
@@ -400,6 +503,91 @@ class TestLink < TinyTest::Case
     guest.close
     step([host])
     assert(host.closed?, "el anfitrion deberia ver el cierre")
+  end
+
+  def test_codigo_de_otra_version_se_rechaza_con_mensaje
+    a = FakeNet.machine("A", "192.168.18.10", "88.1.1.1")
+    host = new_link(:host, a)
+    assert(until_true([host], 3) { host.code })
+    actual = P2P::LinkCode.decode(host.code)
+    assert_equal(P2P::LinkCode::VERSION, actual[:version])
+    # Codigo de vuelta con el formato de 0.2.0-beta.1/2 (version 0).
+    viejo = P2P::LinkCode.encode(P2P::LinkCode::GUEST, "95.2.2.2", 50001, "10.0.0.20", 40001, "zyxwvu")
+    viejo = recodificar_version(viejo, 0)
+    assert_equal(0, P2P::LinkCode.decode(viejo)[:version])
+    assert_equal(false, host.accept_peer_code(viejo))
+    assert_include(host.last_error, "otra version de PokePeer")
+    assert_include(host.last_error, "v0")
+  end
+
+  def recodificar_version(code, version)
+    clean = code.delete("-")
+    value = 0
+    clean.each_byte { |c| value = (value << 5) | P2P::LinkCode::ALPHABET.index(c.chr) }
+    bytes = []
+    20.times { |i| bytes.unshift((value >> (8 * i)) & 0xff) }
+    bytes[0] = (version << 4) | (bytes[0] & 0x0f)
+    bytes[19] = P2P::LinkCode.crc8(bytes[0, 19])
+    value = 0
+    bytes.each { |b| value = (value << 8) | b }
+    chars = ""
+    32.times { |i| chars = P2P::LinkCode::ALPHABET[(value >> (5 * i)) & 31, 1] + chars }
+    (0...8).map { |i| chars[i * 4, 4] }.join("-")
+  end
+
+  # Tipos de los paquetes que manda un enlace ("PZ" + tipo + seq).
+  def espiar_tipos(link)
+    tipos = []
+    fd = guest_fd(link)
+    original = Win32API.handlers["sendto"]
+    Win32API.define("sendto") do |sfd, data, len, flags, addr, alen|
+      tipos << data[2, 1].unpack("C")[0] if sfd == fd && data[0, 2] == "PZ"
+      original.call(sfd, data, len, flags, addr, alen)
+    end
+    tipos
+  end
+
+  # El acuse viaja dentro del DATA de respuesta; ACK suelto solo si no sale
+  # ningun DATA en ACK_DELAY.
+  def test_acuse_dentro_de_los_datos_y_ack_suelto_retrasado
+    host, guest = pair
+    assert(until_true([host, guest], 5) { host.connected? && guest.connected? })
+    tipos = espiar_tipos(host)
+    guest.send_frame("ping")
+    step([host, guest], 0.01)
+    assert_equal(["ping"], host.poll)
+    host.send_frame("pong")          # contesta enseguida: el acuse va dentro
+    step([host, guest], 0.01)
+    assert_equal(["pong"], guest.poll)
+    assert_equal(0, guest.instance_variable_get(:@unacked).size, "el DATA del anfitrion no llevaba el acuse")
+    assert_equal([P2P::Link::DATA], tipos, "no deberia haber ACK suelto")
+    # Sin nada que contestar: un ACK suelto, pero no antes de ACK_DELAY.
+    tipos.clear
+    guest.send_frame("otro")
+    step([host, guest], 0.01)
+    assert_equal([], tipos)
+    step([host, guest], P2P::Link::ACK_DELAY)
+    assert_equal([P2P::Link::ACK], tipos)
+    step([host, guest], 0.01)
+    assert_equal(0, guest.instance_variable_get(:@unacked).size)
+  end
+
+  # Antes: 1 latido/s y un ACK por cada DATA, unos 7,9 paquetes/s por jugador.
+  def test_sesion_parada_manda_pocos_paquetes
+    host, guest = pair
+    assert(until_true([host, guest], 5) { host.connected? && guest.connected? })
+    hs = P2P::Session.new(host, { "name" => "Ana" }, :role => :host, :clock => @clock).start
+    gs = P2P::Session.new(guest, { "name" => "Luis" }, :role => :guest, :clock => @clock).start
+    100.times { step([host, guest]); hs.update; gs.update }
+    assert(hs.connected? && gs.connected?)
+    enviados = host.stats[:sent]
+    recibidos = host.stats[:received]
+    segundos = 30
+    (segundos * 20).times { step([host, guest]); hs.update; gs.update }
+    assert(hs.connected? && gs.connected?, "la sesion se corto")
+    por_segundo = (host.stats[:sent] - enviados + host.stats[:received] - recibidos) / segundos.to_f
+    assert(por_segundo <= 3.0, "demasiados paquetes: #{por_segundo}/s")
+    assert(hs.latency, "sin latencia medida")
   end
 
   # --- runtime: flujo completo de dos jugadores --------------------------------

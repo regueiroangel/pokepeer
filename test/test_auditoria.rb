@@ -34,10 +34,10 @@ class TestAuditoria < TinyTest::Case
     reloj = [1000.0]
     sesion = P2P::Session.new(a, {}, :role => :host, :clock => proc { reloj[0] })
     sesion.start
-    reloj[0] += 4.123
+    reloj[0] += 4.623
     sesion.update
     assert_equal(:disconnected, sesion.state)
-    assert_include(sesion.last_error, "4.12")
+    assert_include(sesion.last_error, "4.62")
   end
 
   def test_suite_de_logica_con_ruby_187_real

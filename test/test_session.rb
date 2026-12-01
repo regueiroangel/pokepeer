@@ -55,7 +55,7 @@ class TestSession < TinyTest::Case
   end
 
   def test_intervalos_de_heartbeat_y_timeout
-    assert_equal(1.0, P2P::Session::HEARTBEAT)
+    assert_equal(2.0, P2P::Session::HEARTBEAT)
     assert(P2P::Session::TIMEOUT < 5.0)
   end
 
@@ -77,12 +77,12 @@ class TestSession < TinyTest::Case
     assert(logs.any? { |line| line.include?("handshake OK") })
   end
 
-  def test_heartbeat_ping_pong_cada_segundo
+  def test_heartbeat_ping_pong_en_cada_latido
     a, b, host, guest, clock, logs = make_pair
     host.start
     guest.start
     pump(host, guest)
-    clock.advance(1.1)
+    clock.advance(P2P::Session::HEARTBEAT + 0.1)
     pump(host, guest, 3)
     assert(host.stats[:pings] >= 1)
     assert(guest.stats[:pongs] >= 1)
@@ -188,7 +188,7 @@ class TestSession < TinyTest::Case
     assert_equal(:connected, guest.state)
     assert_equal("Guest", host.peer["name"])
 
-    clock.advance(1.1)
+    clock.advance(P2P::Session::HEARTBEAT + 0.1)
     pump(host, guest, 3)
     assert(host.stats[:pongs] >= 1)
     assert(guest.stats[:pongs] >= 1)
