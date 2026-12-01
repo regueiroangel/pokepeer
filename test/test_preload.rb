@@ -88,12 +88,13 @@ begin
   # 053 - Messages.rb:996 Kernel.pbMessage(message,commands=nil,cmdIfCancel=0,...)
   module Kernel
     class << self
-      attr_accessor :ultimas_opciones, :eleccion
+      attr_accessor :ultimas_opciones, :eleccion, :mensajes
     end
     def self.pbMessageFreeText(message, currenttext, passwordbox, maxlength, width = 240, &block)
       "127.0.0.1:45690"
     end
     def self.pbMessage(message, commands = nil, cmdIfCancel = 0, skin = nil, defaultCmd = 0, &block)
+      (@mensajes ||= []) << message.to_s
       @ultimas_opciones = commands ? commands.dup : nil
       return 0 unless commands
       return eleccion ? eleccion.call(commands) : 0
@@ -438,9 +439,39 @@ begin
   P2P::Loader.request_menu("recepcionista")
   (P2P::Loader::PENDING_FRAMES + 1).times { scene.update }
   check(!P2P::Loader.menu_pending?, "el pedido no caduco")
+  check(Kernel.mensajes.last.to_s.include?("No se pudo abrir el menu Online (hay un evento en curso)"),
+        "un pedido caducado no dijo nada en pantalla: #{Kernel.mensajes.inspect}")
   $evento = false
   scene.update
   check($scene.equal?(scene), "un pedido caducado abrio el menu")
+
+  # Fallo 2: si crear la escena lanza, antes el rescue de Scene_Map#update
+  # se lo tragaba y "Online" no hacia nada. Ahora se dice en pantalla.
+  class P2POnlineMenu
+    alias_method :p2p_test_initialize, :initialize
+    def initialize(*args)
+      raise ArgumentError, "ventana rota" if $romper_menu
+      p2p_test_initialize(*args)
+    end
+  end
+  $romper_menu = true
+  Kernel.mensajes = []
+  $scene = scene
+  P2P::Loader.request_menu("la recepcionista")
+  scene.update
+  check($scene.equal?(scene), "con la escena rota no deberia cambiar $scene")
+  check(!P2P::Loader.menu_pending?, "el pedido roto se quedo colgado")
+  check(Kernel.mensajes.size == 1 && Kernel.mensajes[0].include?("No se pudo abrir el menu Online") &&
+        Kernel.mensajes[0].include?("ventana rota"),
+        "el fallo al crear el menu no se dijo en pantalla: #{Kernel.mensajes.inspect}")
+  log = File.read(File.join(ROOT, "P2P", "p2p.log"))
+  check(log.include?("menu Online NO creado: ArgumentError: ventana rota"), "falta el detalle en el log")
+  # Y en cuanto se arregla, la siguiente vez abre.
+  $romper_menu = false
+  P2P::Loader.request_menu("la recepcionista")
+  scene.update
+  check($scene.is_a?(P2POnlineMenu), "tras un fallo el menu ya no se abre nunca")
+  $scene = scene
 
   puts "OK #{MODE}"
   exit 0

@@ -224,6 +224,25 @@ class TestMenuApi < TinyTest::Case
     assert_equal(false, @runtime.calls.include?(:leave))
   end
 
+  # Fallo 2: si el bucle del menu lanza, antes volvia al mapa sin decir
+  # nada (parecia que "Online" no hacia nada). Ahora lo explica.
+  def test_error_en_el_menu_se_explica_en_pantalla
+    mensajes = []
+    had = Kernel.respond_to?(:pbMessage)
+    (class << Kernel; self; end).send(:define_method, :pbMessage) { |*a| mensajes << a[0]; 0 }
+    scene = P2POnlineMenu.new(@previous)
+    $scene = scene
+    def @runtime.status; raise NoMethodError, "estado roto"; end
+    begin
+      scene.main
+    ensure
+      (class << Kernel; self; end).send(:remove_method, :pbMessage) unless had
+    end
+    assert($scene.equal?(@previous))
+    assert_equal(1, mensajes.size, "no se explico el error: #{mensajes.inspect}")
+    assert_include(mensajes[0], "estado roto")
+  end
+
   # F7 queda solo para depuracion: el acceso normal es la recepcionista del
   # Centro Pokemon (npc.rb). El parche de Scene_Map#update solo mira la tecla
   # con $DEBUG y nunca usa F8 (turbo).

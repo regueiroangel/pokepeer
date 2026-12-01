@@ -2,9 +2,161 @@
 # El modelo es logica pura y se prueba en Linux; la escena RGSS solo se define
 # cuando el juego ya cargo Window_Command / Scene_Map.
 module P2P
+  # Pegar con Ctrl+V en la caja de texto del juego.
+  #
+  # Kernel.pbMessageFreeText (054 - TextEntry.rb:816) abre
+  # Window_TextEntry_Keyboard, cuyo update (054 - TextEntry.rb:754-785) solo
+  # atiende flechas, retroceso, Intro/Esc y el texto de Input.gets. En
+  # mkxp-z 1.3.0 Input.gets es el buffer de eventos SDL_TEXTINPUT
+  # (src/eventthread.cpp:269-271, binding/input-binding.cpp:252) y Ctrl+V no
+  # genera ningun SDL_TEXTINPUT: pegar no hacia nada. Mientras esta abierta
+  # una caja nuestra (active?) se engancha ese update para que Ctrl+V o
+  # Mayus+Insert lean el portapapeles y pongan el codigo ya limpio.
+  # Las demas cajas del juego (motes, regalo misterioso...) no cambian.
+  module Paste
+    class << self
+      attr_reader :kind, :note
+      # Objeto con pressex?/triggerex? (por defecto ::Input; los tests lo
+      # sustituyen).
+      attr_accessor :keys
+    end
+
+    # Abre una sesion de pegado para una caja que espera un codigo de tipo
+    # kind (LinkCode::HOST o GUEST). runtime da pick_code/own_code?.
+    def self.start(kind, clipboard, runtime = nil, log = nil)
+      @kind = kind
+      @clipboard = clipboard
+      @runtime = runtime
+      @log = log
+      @note = nil
+      @pastes = 0
+    end
+
+    # Cierra la sesion y devuelve [nota, veces_que_se_pego].
+    def self.finish
+      result = [@note, @pastes || 0]
+      @kind = nil
+      @clipboard = nil
+      @runtime = nil
+      @note = nil
+      result
+    end
+
+    def self.active?
+      !@kind.nil?
+    end
+
+    def self.log(message)
+      @log.call("pegar: " + message.to_s) if @log
+    rescue Exception
+    end
+
+    # Elige el codigo del tipo esperado en text. [codigo, nil] o
+    # [nil, motivo]. Usa Runtime#pick_code si existe (mismos mensajes que al
+    # aceptar el codigo).
+    def self.pick(text, kind, runtime = nil)
+      if text.nil?
+        return [nil, "no se pudo leer el portapapeles" +
+                (P2P::Clipboard.last_error ? " (#{P2P::Clipboard.last_error})" : "") +
+                ". Copia otra vez el codigo de tu amigo"]
+      end
+      if text.to_s.strip.empty?
+        return [nil, "el portapapeles esta vacio. Copia otra vez el codigo de tu amigo " +
+                     "(entero) y vuelve a pulsar Ctrl+V"]
+      end
+      if runtime && runtime.respond_to?(:pick_code)
+        code, info, problem = runtime.pick_code(text, kind)
+        return [code, nil] if code
+        if P2P::LinkCode.scan(text).empty?
+          return [nil, "lo copiado no tiene ningun codigo de PokePeer " +
+                       "(#{text.to_s.size} caracteres). Copia el codigo entero: " +
+                       "8 grupos de 4 letras y cifras"]
+        end
+        return [nil, problem]
+      end
+      found = P2P::LinkCode.scan(text)
+      found.each { |code, info| return [code, nil] if info[:kind] == kind }
+      return [nil, "lo copiado no tiene ningun codigo de PokePeer"] if found.empty?
+      [nil, "ese codigo no es del tipo que se pide aqui"]
+    end
+
+    # Lee el portapapeles y lo pone en la caja. Devuelve el codigo o nil.
+    def self.paste_into(window)
+      @pastes = (@pastes || 0) + 1
+      text = @clipboard ? @clipboard.read : nil
+      code, problem = pick(text, @kind, @runtime)
+      if code
+        apply(window, code)
+        @note = nil
+        log("Ctrl+V: codigo pegado (#{code[0, 4]}-...)")
+        return code
+      end
+      @note = "Ctrl+V: " + problem.to_s
+      log(@note + " | leido: " + (text.nil? ? "nil" : P2P::LinkCode.preview(text)))
+      nil
+    rescue Exception => error
+      @note = "Ctrl+V: error al pegar (#{error.class})"
+      log("ERROR al pegar: #{error.class}: #{error.message} | " +
+          (error.backtrace || []).first(4).join(" | "))
+      nil
+    end
+
+    # Sustituye el texto de la caja y deja el cursor al final
+    # (CharacterEntryHelper#text= no mueve el cursor, 054 - TextEntry.rb:72).
+    def self.apply(window, code)
+      window.text = code
+      helper = window.instance_variable_get("@helper")
+      helper.cursor = code.length if helper && helper.respond_to?(:cursor=)
+      code
+    end
+
+    # Ctrl+V o Mayus+Insert. En mkxp-z 1.3.0 pressex?/triggerex? con entero
+    # son codigos virtuales de Windows: 0x11 = Input::Ctrl, 0x10 = Shift
+    # (src/input.cpp:751-757), 0x56 = V y 0x2D = Insert (src/input.cpp:107 y
+    # :88). El juego usa la misma forma (054 - TextEntry.rb:616).
+    def self.key_triggered?(input = nil)
+      input ||= @keys || (defined?(::Input) ? ::Input : nil)
+      return false unless input && input.respond_to?(:pressex?) && input.respond_to?(:triggerex?)
+      return true if ex(input, :pressex?, 0x11) && ex(input, :triggerex?, 0x56)
+      return true if ex(input, :pressex?, 0x10) && ex(input, :triggerex?, 0x2D)
+      false
+    end
+
+    def self.ex(input, name, key)
+      !!input.send(name, key)
+    rescue Exception
+      false
+    end
+
+    # Engancha Window_TextEntry_Keyboard#update una sola vez. Fuera de una
+    # caja nuestra llama al update original sin tocar nada.
+    def self.install_hook(klass = nil)
+      klass ||= (defined?(::Window_TextEntry_Keyboard) ? ::Window_TextEntry_Keyboard : nil)
+      return false unless klass && klass.method_defined?(:update)
+      return true if klass.method_defined?(:p2p_update_without_paste)
+      klass.class_eval do
+        alias_method :p2p_update_without_paste, :update
+        define_method(:update) do
+          if P2P::Paste.active? && P2P::Paste.key_triggered?
+            P2P::Paste.paste_into(self)
+          else
+            p2p_update_without_paste
+          end
+        end
+      end
+      log("Window_TextEntry_Keyboard#update enganchado (Ctrl+V)")
+      true
+    rescue Exception => error
+      log("no se pudo enganchar Ctrl+V: #{error.class}: #{error.message}")
+      false
+    end
+  end
+
   class MenuModel
     COMMANDS = ["Crear sala online", "Unirse online", "Crear sala LAN",
                 "Unirse por IP:puerto", "Salir"] unless const_defined?(:COMMANDS)
+    HOST_OPTIONS = ["Pegar codigo de vuelta", "Crear sala nueva",
+                    "Copiar mi codigo otra vez", "Cancelar"] unless const_defined?(:HOST_OPTIONS)
 
     attr_reader :status
 
@@ -13,12 +165,16 @@ module P2P
     #   :show      proc { |mensaje| }  (dialogo que el jugador debe leer)
     #   :clipboard objeto con read / write (P2P::Clipboard en el juego)
     #   :on_message proc { |estado| }  (notificacion, opcional)
+    #   :choose    proc { |mensaje, opciones| indice } (opcional)
+    #   :log       proc { |linea| } para P2P\p2p.log (opcional)
     def initialize(runtime, opts = {})
       @runtime = runtime
       @prompt = opts[:prompt] || proc { "" }
       @show = opts[:show] || proc { |message| }
       @clipboard = opts[:clipboard]
       @on_message = opts[:on_message] || proc { |message| }
+      @log = opts[:log] || proc { |message| }
+      @choose = opts[:choose]
       @status = ""
     end
 
@@ -53,8 +209,30 @@ module P2P
 
     # Anfitrion: crea la sala, ensena y copia el codigo y pide el de vuelta.
     # Si ya hay una sala esperando, solo pide el codigo de vuelta.
+    # Si la sala ya esta abierta se pregunta que hacer: antes solo se podia
+    # pegar el codigo de vuelta y, si pegar fallaba, "Crear sala online" no
+    # dejaba hacer nada mas (ni ver el codigo ni crear otra sala).
     def online_host
-      if !(@runtime.respond_to?(:link_waiting_code?) && @runtime.link_waiting_code?)
+      waiting = @runtime.respond_to?(:link_waiting_code?) && @runtime.link_waiting_code?
+      if waiting && @choose
+        mine = @runtime.link ? @runtime.link.code.to_s : ""
+        option = @choose.call("Tu sala sigue abierta. Tu codigo:\n#{mine}",
+                              HOST_OPTIONS).to_i
+        case option
+        when 1
+          waiting = false
+        when 2
+          copied = clipboard_write(mine)
+          @status = "Sala abierta. Tu codigo" + (copied ? " (copiado otra vez)" : "") +
+                    ":\n#{mine}"
+          return
+        when 0
+        else
+          @status = "Sala abierta. Tu codigo:\n#{mine}"
+          return
+        end
+      end
+      if !waiting
         code = @runtime.link_host
         unless code
           @status = @runtime.last_error.to_s
@@ -66,8 +244,8 @@ module P2P
                    "Despues pega aqui el codigo que te devuelva.")
       end
       code = @runtime.link ? @runtime.link.code : ""
-      text = @prompt.call("Codigo de vuelta de tu amigo",
-                          clipboard_code(P2P::LinkCode::GUEST)).to_s.strip
+      text = ask_code("Codigo de vuelta de tu amigo (Ctrl+V para pegar)",
+                      P2P::LinkCode::GUEST)
       if text.empty?
         @status = "Sala abierta. Tu codigo:\n#{code}\n" +
                   "Con el codigo de vuelta, elige otra vez Crear sala online."
@@ -80,8 +258,8 @@ module P2P
 
     # Invitado: pega el codigo del anfitrion y recibe el codigo de vuelta.
     def online_join
-      text = @prompt.call("Codigo de sala de tu amigo",
-                          clipboard_code(P2P::LinkCode::HOST)).to_s.strip
+      text = ask_code("Codigo de sala de tu amigo (Ctrl+V para pegar)",
+                      P2P::LinkCode::HOST)
       if text.empty?
         @status = "codigo vacio"
         return
@@ -105,13 +283,40 @@ module P2P
       false
     end
 
-    # Texto del portapapeles si es un codigo del tipo esperado.
+    # Codigo del tipo esperado que haya en el portapapeles (solo o dentro
+    # de un mensaje), ya limpio, o "". Nunca el propio.
     def clipboard_code(kind)
       return "" unless @clipboard
-      text = @clipboard.read.to_s.strip
-      info = P2P::LinkCode.decode(text)
-      (info && info[:kind] == kind) ? text : ""
-    rescue Exception
+      text = @clipboard.read
+      return "" if text.nil? || text.to_s.strip.empty?
+      code, problem = P2P::Paste.pick(text, kind, @runtime)
+      code ? code : ""
+    rescue Exception => error
+      @log.call("portapapeles: error leyendo: #{error.class}: #{error.message}")
+      ""
+    end
+
+    # Pide un codigo. La caja sale rellena si el portapapeles ya tiene el
+    # codigo del amigo; mientras esta abierta, Ctrl+V lo pega (Paste). Si
+    # se acepta vacia pero el portapapeles tiene el codigo (copiado con la
+    # caja abierta y Ctrl+V sin efecto), se usa ese. Si se pego y fallo,
+    # se explica por que.
+    def ask_code(message, kind)
+      prefill = clipboard_code(kind)
+      P2P::Paste.start(kind, @clipboard, @runtime, @log)
+      text = ""
+      begin
+        text = @prompt.call(message, prefill, kind).to_s.strip
+      ensure
+        note, pastes = P2P::Paste.finish
+      end
+      return text unless text.empty?
+      late = clipboard_code(kind)
+      unless late.empty?
+        @log.call("pegar: caja vacia; se usa el codigo del portapapeles (#{late[0, 4]}-...)")
+        return late
+      end
+      @show.call(note) if note
       ""
     end
   end
@@ -139,15 +344,23 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       @previous = $scene if @previous.nil? && defined?($scene)
       @runtime = P2P::Runtime.instance
       prompt = proc do |message, prefill|
-        # Firma real: pbMessageFreeText(message,currenttext,passwordbox,maxlength,width=240)
-        Kernel.pbMessageFreeText(message.to_s, prefill.to_s, false, 48,
-                                 Graphics.width - 64)
+        p2p_free_text(message, prefill)
       end
       # 053 - Messages.rb:996 Kernel.pbMessage(message, ...)
       show = proc do |message|
         Kernel.pbMessage(message) if Kernel.respond_to?(:pbMessage)
       end
+      # Misma funcion con opciones: devuelve el indice; cancelar = ultima.
+      choose = proc do |message, options|
+        Kernel.respond_to?(:pbMessage) ?
+          Kernel.pbMessage(message, options, options.length) : 0
+      end
+      log = proc { |message| p2p_menu_log(message) }
+      if defined?(P2P::Clipboard) && P2P::Clipboard.respond_to?(:log=)
+        P2P::Clipboard.log = log
+      end
       @model = P2P::MenuModel.new(@runtime, :prompt => prompt, :show => show,
+                                  :log => log, :choose => choose,
                                   :clipboard => (defined?(P2P::Clipboard) ? P2P::Clipboard : nil))
       # Sin ancho fijo: Window_CommandPokemon calcula el ancho por el texto
       # (051 - SpriteWindow.rb:3235-3240). Con 220 fijos se cortaba.
@@ -190,6 +403,13 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       rescue Exception => error
         p2p_menu_log("main ERROR #{error.class}: #{error.message}")
         p2p_menu_log((error.backtrace || []).first(8).join(" | "))
+        # Antes volvia al mapa sin decir nada: parecia que "Online" no hacia
+        # nada. Ahora se explica en pantalla.
+        begin
+          Kernel.pbMessage("El menu Online se cerro por un error " +
+                           "(#{error.class}: #{error.message}). Detalles en P2P/p2p.log.") if Kernel.respond_to?(:pbMessage)
+        rescue Exception
+        end
         return_to_previous if $scene.equal?(self)
       ensure
         Graphics.freeze
@@ -258,6 +478,42 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
     end
 
     private
+
+    # Caja de texto del juego. Firma real:
+    # pbMessageFreeText(message,currenttext,passwordbox,maxlength,width=240)
+    # (054 - TextEntry.rb:816). Ademas:
+    #   * Ctrl+V: engancha Window_TextEntry_Keyboard (P2P::Paste).
+    #   * Input.text_input = true mientras esta abierta: si esta en false,
+    #     mkxp-z para la entrada de texto de SDL (src/eventthread.cpp:468-475)
+    #     y Input.gets (054 - TextEntry.rb:780) no recibe nada, ni teclear.
+    #     El buscador de la mochila lo deja en false al cerrar
+    #     (234 - DP Scripting Utilities.rb:80-84; lo usa 237 - BagSearcher.rb:17),
+    #     y desde ahi la caja salia pero no se podia escribir. Se restaura
+    #     el valor anterior al cerrar.
+    #   * 48 caracteres: el codigo con guiones mide 39.
+    def p2p_free_text(message, prefill)
+      P2P::Paste.install_hook
+      previous = nil
+      changed = false
+      begin
+        if Input.respond_to?(:text_input=)
+          previous = Input.respond_to?(:text_input) ? Input.text_input : nil
+          Input.text_input = true
+          changed = true
+        end
+      rescue Exception => error
+        p2p_menu_log("Input.text_input no disponible: #{error.class}: #{error.message}")
+      end
+      begin
+        Kernel.pbMessageFreeText(message.to_s, prefill.to_s, false, 48,
+                                 Graphics.width - 64)
+      ensure
+        begin
+          Input.text_input = previous if changed && !previous.nil?
+        rescue Exception
+        end
+      end
+    end
 
     def p2p_menu_log(message)
       P2P::Loader.boot_log("P2POnlineMenu: " + message.to_s) if defined?(P2P::Loader)

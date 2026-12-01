@@ -197,9 +197,11 @@ module P2P
     end
 
     # Hash con :kind, :version, :public, :local, :secret o nil si no es
-    # valido. No mira la version: eso lo hace version_error.
+    # valido. No mira la version: eso lo hace version_error. El texto debe
+    # ser solo el codigo (se toleran guiones, espacios, minusculas y O/I/L);
+    # para un mensaje con mas cosas alrededor usar scan.
     def self.decode(text)
-      clean = text.to_s.upcase.tr("OIL", "011").gsub(/[^0-9A-Z]/, "")
+      clean = Crypto.binary(text).upcase.tr("OIL", "011").gsub(/[^0-9A-Z]/, "")
       return nil unless clean.size == 32
       value = 0
       clean.each_byte do |c|
@@ -221,6 +223,60 @@ module P2P
       }
     end
 
+    # 32 caracteres limpios -> "XXXX-XXXX-...-XXXX".
+    def self.format(clean)
+      groups = []
+      8.times { |i| groups << clean[i * 4, 4] }
+      groups.join("-")
+    end
+
+    # Busca codigos PokePeer dentro de un texto cualquiera: lo que se copia
+    # de WhatsApp/Discord/navegador puede traer el mensaje entero, comillas,
+    # saltos de linea (\r\n), espacios duros, caracteres invisibles
+    # (zero-width) o el codigo partido en varias lineas. Todo lo que no es
+    # letra o cifra ASCII (incluidos los bytes >= 0x80 de UTF-8) separa
+    # trozos; se prueban grupos de trozos seguidos que sumen 32 caracteres y
+    # el CRC decide. Devuelve [[codigo_formateado, info], ...] sin repetidos,
+    # en el orden en que aparecen.
+    def self.scan(text)
+      pieces = Crypto.binary(text).upcase.tr("OIL", "011").split(/[^0-9A-Z]+/)
+      pieces = pieces.reject { |piece| piece.empty? }
+      found = []
+      seen = {}
+      pieces.size.times do |first|
+        joined = ""
+        index = first
+        while index < pieces.size && joined.size < 32
+          joined += pieces[index]
+          index += 1
+        end
+        candidates = []
+        if joined.size == 32
+          candidates << joined
+        elsif joined.size > 32 && joined.size <= 40
+          # Pegado a una palabra ("codigo:ABCD..." sin espacio) o con algo
+          # detras: se prueba el principio y el final.
+          candidates << joined[0, 32]
+          candidates << joined[joined.size - 32, 32]
+        end
+        candidates.each do |clean|
+          next if seen[clean]
+          info = decode(clean)
+          next unless info
+          seen[clean] = true
+          found << [format(clean), info]
+        end
+      end
+      found
+    end
+
+    # Resumen seguro para el log: tamano y primeros caracteres visibles.
+    def self.preview(text)
+      shown = Crypto.binary(text).gsub(/[^ -~]/, "?")
+      shown = shown[0, 40] + "..." if shown.size > 40
+      shown.inspect
+    end
+
     # Motivo legible si el codigo es de otra version del enlace, o nil.
     def self.version_error(info)
       return nil if info.nil? || info[:version] == VERSION
@@ -235,53 +291,198 @@ module P2P
     end
   end
 
-  # Portapapeles de Windows (CF_TEXT). Si algo falla devuelve nil/false y el
-  # jugador copia o escribe el codigo a mano.
+  # Portapapeles. Si algo falla devuelve nil/false, deja el motivo en
+  # last_error y lo apunta en P2P\p2p.log (log), y el jugador puede copiar o
+  # escribir el codigo a mano.
+  #
+  # Lectura, por orden:
+  #   1. Input.clipboard de mkxp-z 1.3.0 (binding/input-binding.cpp:350,
+  #      src/input.cpp:1233 SDL_GetClipboardText): UTF-8 desde
+  #      CF_UNICODETEXT, sin tocar Win32API.
+  #   2. Win32 CF_UNICODETEXT (13): lo que ponen WhatsApp, Discord y los
+  #      navegadores. Se pasa a ASCII; lo demas queda como separador.
+  #   3. Win32 CF_TEXT (1).
+  # Win32API de mkxp-z 1.3.0 es MiniFFI (binding/miniffi-binding.cpp):
+  # devuelve los enteros SIN signo (:331 ULONG2NUM) y un argumento "p" que no
+  # sea Fixnum se toma como String (:250-258), asi que un puntero >= 2^30
+  # (Bignum en el Ruby de 32 bits) pasado como "p" lanzaria TypeError. Por
+  # eso handles y punteros van siempre como "l" (:271-273 NUM2ULONG) y solo
+  # se comparan con 0.
   module Clipboard
-    def self.api(dll, name, proto, ret)
-      @apis ||= {}
-      @apis[name + proto] ||= Win32API.new(dll, name, proto, ret)
+    CF_TEXT = 1
+    CF_UNICODETEXT = 13
+    MAX_BYTES = 8192
+
+    class << self
+      # proc { |linea| } para P2P\p2p.log (lo pone el menu).
+      attr_accessor :log
+      # Motivo del ultimo fallo (o nil).
+      attr_accessor :last_error
+      # Objeto con clipboard/clipboard= (por defecto ::Input de mkxp-z).
+      attr_writer :input
+      # Clase tipo Win32API (por defecto ::Win32API).
+      attr_writer :api_class
     end
 
-    def self.read
-      return nil if api("user32", "OpenClipboard", "l", "l").call(0) == 0
+    def self.input
+      return @input if @input
+      return ::Input if defined?(::Input)
+      nil
+    end
+
+    def self.api_class
+      return @api_class if @api_class
+      return ::Win32API if defined?(::Win32API)
+      nil
+    end
+
+    def self.note(message)
+      @last_error = message
       begin
-        handle = api("user32", "GetClipboardData", "l", "l").call(1)
-        return nil if handle == 0
-        ptr = api("kernel32", "GlobalLock", "l", "l").call(handle)
-        return nil if ptr == 0
+        @log.call("portapapeles: " + message.to_s) if @log
+      rescue Exception
+      end
+      nil
+    end
+
+    def self.api(dll, name, proto, ret)
+      @apis ||= {}
+      klass = api_class
+      raise "Win32API no disponible" unless klass
+      key = klass.object_id.to_s + name + proto
+      @apis[key] ||= klass.new(dll, name, proto, ret)
+    end
+
+    # Texto del portapapeles (String, puede ser "") o nil si no se pudo leer.
+    def self.read
+      @last_error = nil
+      problems = []
+      text = read_input(problems)
+      return text if text && !text.strip.empty?
+      [CF_UNICODETEXT, CF_TEXT].each do |format|
         begin
-          len = api("kernel32", "lstrlenA", "l", "l").call(ptr)
-          len = 256 if len > 256
-          buf = "\0" * len
-          api("kernel32", "RtlMoveMemory", "pll", "l").call(buf, ptr, len) if len > 0
-          return buf
+          other = read_win32(format, problems)
+        rescue Exception => error
+          problems << "Win32 formato #{format}: #{error.class}: #{error.message}"
+          other = nil
+        end
+        return other if other && !other.strip.empty?
+        text ||= other
+      end
+      note("no se pudo leer o esta vacio (" + problems.join("; ") + ")") if text.nil? || text.strip.empty?
+      text
+    end
+
+    def self.read_input(problems)
+      source = input
+      return nil unless source && source.respond_to?(:clipboard)
+      value = source.clipboard
+      if value.nil?
+        problems << "Input.clipboard devolvio nil"
+        return nil
+      end
+      value = Crypto.binary(value)
+      problems << "Input.clipboard vacio" if value.strip.empty?
+      value
+    rescue Exception => error
+      problems << "Input.clipboard: #{error.class}: #{error.message}"
+      nil
+    end
+
+    # Lee un formato con OpenClipboard/GetClipboardData/GlobalLock. El tamano
+    # sale de GlobalSize (no de lstrlen, que podria leer fuera del bloque).
+    def self.read_win32(format, problems)
+      return nil unless api_class
+      opened = false
+      3.times do
+        if api("user32", "OpenClipboard", "l", "l").call(0) != 0
+          opened = true
+          break
+        end
+      end
+      unless opened
+        problems << "OpenClipboard fallo (otra aplicacion lo tiene abierto)"
+        return nil
+      end
+      begin
+        if api("user32", "IsClipboardFormatAvailable", "l", "l").call(format) == 0
+          problems << "sin formato #{format}"
+          return nil
+        end
+        handle = api("user32", "GetClipboardData", "l", "l").call(format)
+        if handle == 0
+          problems << "GetClipboardData(#{format}) devolvio 0"
+          return nil
+        end
+        ptr = api("kernel32", "GlobalLock", "l", "l").call(handle)
+        if ptr == 0
+          problems << "GlobalLock(#{format}) devolvio 0"
+          return nil
+        end
+        begin
+          size = api("kernel32", "GlobalSize", "l", "l").call(handle)
+          size = MAX_BYTES if size <= 0 || size > MAX_BYTES
+          buf = "\0" * size
+          api("kernel32", "RtlMoveMemory", "pll", "l").call(buf, ptr, size)
+          return format == CF_UNICODETEXT ? utf16_to_ascii(buf) : cut_at_nul(buf)
         ensure
           api("kernel32", "GlobalUnlock", "l", "l").call(handle)
         end
       ensure
         api("user32", "CloseClipboard", "", "l").call
       end
-    rescue Exception
-      nil
+    end
+
+    def self.cut_at_nul(buf)
+      buf = Crypto.binary(buf)
+      nul = buf.index("\0")
+      nul ? buf[0, nul] : buf
+    end
+
+    # UTF-16LE hasta el primer 0 -> ASCII. Lo que no es ASCII (espacio
+    # duro, zero-width, tildes, emojis) pasa a ser un espacio: para buscar
+    # el codigo es un separador.
+    def self.utf16_to_ascii(buf)
+      units = Crypto.binary(buf).unpack("v*")
+      out = ""
+      units.each do |unit|
+        break if unit == 0
+        out << (unit < 0x80 ? unit.chr : " ")
+      end
+      out
     end
 
     def self.write(text)
-      data = text.to_s + "\0"
+      @last_error = nil
+      data = text.to_s
+      source = input
+      if source && source.respond_to?(:clipboard=)
+        begin
+          source.clipboard = data
+          return true
+        rescue Exception => error
+          note("Input.clipboard= fallo: #{error.class}: #{error.message}")
+        end
+      end
+      return false unless api_class
+      data += "\0"
       handle = api("kernel32", "GlobalAlloc", "ll", "l").call(0x0002, data.size)
-      return false if handle == 0
+      return note("GlobalAlloc fallo") || false if handle == 0
       ptr = api("kernel32", "GlobalLock", "l", "l").call(handle)
-      return false if ptr == 0
+      return note("GlobalLock fallo al escribir") || false if ptr == 0
       api("kernel32", "RtlMoveMemory", "lpl", "l").call(ptr, data, data.size)
       api("kernel32", "GlobalUnlock", "l", "l").call(handle)
-      return false if api("user32", "OpenClipboard", "l", "l").call(0) == 0
+      return note("OpenClipboard fallo al escribir") || false if api("user32", "OpenClipboard", "l", "l").call(0) == 0
       begin
         api("user32", "EmptyClipboard", "", "l").call
-        api("user32", "SetClipboardData", "ll", "l").call(1, handle) != 0
+        ok = api("user32", "SetClipboardData", "ll", "l").call(CF_TEXT, handle) != 0
+        note("SetClipboardData fallo") unless ok
+        ok
       ensure
         api("user32", "CloseClipboard", "", "l").call
       end
-    rescue Exception
+    rescue Exception => error
+      note("no se pudo escribir: #{error.class}: #{error.message}")
       false
     end
   end
