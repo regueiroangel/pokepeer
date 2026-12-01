@@ -38,7 +38,13 @@ PowerShell 7 no es el 5.1 de Windows: la regla de parseo de `if` y de comillas s
 | 14 | Menor (latente) | `src/p2p/core.rb:280`, `332` | `MAX_INPUT_BUFFER = MAX_FRAME` se comprueba **antes** de partir frames: un frame legal de `MAX_FRAME` bytes (4 + 1 MiB en el buffer) cierra la conexión. Hoy ningún mensaje se acerca; con trades/batallas sí podría. | `TestAuditoria#test_frame_de_tamano_maximo_no_cierra_la_conexion`. | Tope `MAX_FRAME + 4` comprobado después de `split_frames` |
 | 15 | Menor | `src/p2p/runtime.rb:98-101`, `114-116` | «Crear sala» con una sesión activa la abandona sin cerrarla; «Unirse» con una sala abierta deja el servidor escuchando. Sockets vivos sin dueño. | Lectura directa (no hay `close` de la sesión/servidor previos). | `host` cierra la sesión previa; `join` cierra sesión y sala previas |
 
-### Revisado y **no** listado como fallo (no demostrable o no aplica)
+### Hallazgo posterior, tras la primera prueba en Windows (01/12/2026)
+
+| # | Sev. | Dónde | Qué falla y por qué | Cómo se reproduce | Parche |
+|---|---|---|---|---|---|
+| 16 | **Bloqueante** | `src/p2p/core.rb:11-24` (todas las llamadas a ws2_32) | El `Win32API` de mkxp-z 1.3.0 es MiniFFI y devuelve los enteros **sin signo**: `return ULONG2NUM(ret)` (`binding/miniffi-binding.cpp:330-332`). El `-1` de Winsock (error, `WSAEWOULDBLOCK`) llega como `4294967295` y todas las comprobaciones `< 0` fallan. En el Ruby de 32 bits del juego además es un Bignum: `buf[0, n]` lanza `RangeError` en cada frame. En el juego: «Crear sala online» se colgaba unos 8 s y fallaba sin enviar STUN; la sesión TCP (LAN/IP) también estaba rota. Los tests no lo veían porque el `Win32API` falso devolvía `-1` con signo. | `P2P_UNSIGNED=1` (el falso imita a MiniFFI) con **Ruby 1.8.7 de 32 bits real**: antes, `51 tests, 10 fallos` (`RangeError: bignum too big to convert into 'long'`, `link_host fallo: sin respuesta de STUN`, sesión TCP desconectada); después, `61 tests, 0 fallos`. | `P2P::Win32::Api` envuelve cada función y convierte el resultado a entero con signo (`Win32.signed`) |
+
+ (no demostrable o no aplica)
 
 - **Doble disparo de F7:** `Input.trigger?` es verdadero un solo frame y no hay ningún segundo llamador de `Scene_Map#update` en el mismo frame (`pbUpdateSceneMap` usa `miniupdate`, `053 - Messages.rb:142-148`). Aun así el parche solo abre el menú si `$scene` es ese mismo mapa (probe: «un segundo update con F7 creo otro menu» no ocurre).
 - **Ctrl+O:** no existe en el código; solo F7.

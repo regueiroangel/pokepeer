@@ -5,6 +5,7 @@
 #   P2P_RUBY18=/ruta/ruby1.8.7  -> repite la suite de logica con Ruby 1.8.7 real
 #   P2P_PWSH=/ruta/pwsh         -> ejecuta el bloque PowerShell real de los .bat
 require "fileutils"
+require "rbconfig"
 
 class TestAuditoria < TinyTest::Case
   ROOT = $P2P_ROOT
@@ -51,6 +52,37 @@ class TestAuditoria < TinyTest::Case
     salida = `#{ruby18} -I#{File.join(ROOT, 'test')} -e "#{codigo}" 2>&1`
     assert($?.exitstatus == 0, "la suite falla con Ruby 1.8.7:\n#{salida}")
     assert_include(salida, "TODO EN VERDE")
+  end
+
+  # --- MiniFFI devuelve sin signo ----------------------------------------------
+
+  # mkxp-z 1.3.0: Win32API es MiniFFI y devuelve ULONG2NUM(ret). El -1 de
+  # Winsock llega como 4294967295; core.rb/link.rb comprobaban "< 0".
+  def test_winsock_sin_signo_como_minifi
+    tests = ["test_core.rb", "test_transport.rb", "test_session.rb",
+             "test_runtime_menu.rb", "test_link.rb"]
+    codigo = "require 'test_helper'; " +
+             tests.map { |t| "load '#{File.join(ROOT, 'test', t)}'" }.join("; ") +
+             "; TinyTest.run"
+    ruby = defined?(RbConfig) ? RbConfig.ruby : "ruby"
+    salida = `P2P_UNSIGNED=1 #{ruby.inspect} -I#{File.join(ROOT, 'test')} -e "#{codigo}" 2>&1`
+    assert($?.exitstatus == 0, "con Win32API sin signo falla:\n#{salida[-2000, 2000] || salida}")
+  end
+
+  def test_recv_from_sin_datos_con_minifi_devuelve_nil
+    antes = ENV["P2P_UNSIGNED"]
+    ENV["P2P_UNSIGNED"] = "1"
+    begin
+      Win32API.define("recvfrom") { |*a| FakeWinsock.last_error = 10035; -1 }
+      sock = P2P::UdpSocket.new(77)
+      assert_nil(sock.recv_from, "recvfrom = 4294967295 (sin datos) no debe parecer un paquete")
+      Win32API.define("recv") { |*a| FakeWinsock.last_error = 10035; -1 }
+      assert_equal(:wouldblock, P2P::Socket.new(78).recv_nonblock)
+      Win32API.define("send") { |*a| FakeWinsock.last_error = 10035; -1 }
+      assert_equal(:wouldblock, P2P::Socket.new(79).send_nonblock("x"))
+    ensure
+      ENV["P2P_UNSIGNED"] = antes
+    end
   end
 
   # --- Sesion -------------------------------------------------------------

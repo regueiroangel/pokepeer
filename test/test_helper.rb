@@ -28,9 +28,16 @@ class Win32API
       @name = name
     end
 
+    # Con P2P_UNSIGNED=1 imita a MiniFFI de mkxp-z 1.3.0, que devuelve los
+    # enteros SIN signo (binding/miniffi-binding.cpp: ULONG2NUM(ret)):
+    # el -1 de Winsock llega como 4294967295.
     def call(*args)
       handler = Win32API.handlers[@name]
-      return handler ? handler.call(*args) : 0
+      result = handler ? handler.call(*args) : 0
+      if ENV["P2P_UNSIGNED"] == "1" && result.is_a?(Integer) && result < 0
+        result += 2 ** 32
+      end
+      result
     end
   end
 end

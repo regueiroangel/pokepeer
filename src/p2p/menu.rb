@@ -129,6 +129,7 @@ end
 if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
    defined?(Scene_Map) && defined?(Input)
   class P2POnlineMenu
+    STATUS_HEIGHT = 192
     attr_reader :previous
 
     def initialize(previous = nil)
@@ -147,13 +148,25 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       end
       @model = P2P::MenuModel.new(@runtime, :prompt => prompt, :show => show,
                                   :clipboard => (defined?(P2P::Clipboard) ? P2P::Clipboard : nil))
-      @command = Window_CommandPokemon.new(P2P::MenuModel::COMMANDS, 220)
-      @command.x = Graphics.width - 220
-      @command.y = 64
-      @status = Window_UnformattedTextPokemon.new("")
-      @status.x = 0
-      @status.y = Graphics.height - 96
-      @status.width = Graphics.width
+      # Sin ancho fijo: Window_CommandPokemon calcula el ancho por el texto
+      # (051 - SpriteWindow.rb:3235-3240). Con 220 fijos se cortaba.
+      @command = Window_CommandPokemon.new(P2P::MenuModel::COMMANDS)
+      ancho = @command.width.to_i > 0 ? @command.width.to_i : 220
+      @command.x = [Graphics.width - ancho, 0].max
+      @command.y = 32
+      # Window_UnformattedTextPokemon.new("") se ajusta al texto vacio (33x33)
+      # y no crece despues: el estado salia en una barra vacia. Se crea con
+      # tamano fijo para 5 lineas en la parte de abajo.
+      alto = STATUS_HEIGHT
+      if Window_UnformattedTextPokemon.respond_to?(:newWithSize)
+        @status = Window_UnformattedTextPokemon.newWithSize("", 0,
+          Graphics.height - alto, Graphics.width, alto)
+      else
+        @status = Window_UnformattedTextPokemon.new("")
+        @status.x = 0
+        @status.y = Graphics.height - alto
+        @status.width = Graphics.width
+      end
       refresh
       p2p_menu_log("init ok")
     end
@@ -193,7 +206,21 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       if Input.trigger?(Input::B)
         return_to_previous
       elsif Input.trigger?(Input::C)
-        result = @model.choose(@command.index)
+        index = @command.index
+        if index == 0 || index == 1
+          # STUN tarda 1-4 s: que se vea que esta trabajando.
+          @status.text = "Online - PokePeer\nPreparando la conexion..." if @status
+          Graphics.update
+        end
+        begin
+          p2p_menu_log("opcion #{index}")
+          result = @model.choose(index)
+        rescue Exception => error
+          p2p_menu_log("opcion #{index} ERROR #{error.class}: #{error.message} | " +
+                       (error.backtrace || []).first(6).join(" | "))
+          @status.text = "Online - PokePeer\nError: #{error.message}" if @status
+          return
+        end
         if result == :exit
           return_to_previous
         else
