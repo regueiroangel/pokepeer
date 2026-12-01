@@ -28,7 +28,8 @@ Si te sale un aviso de SmartScreen o de tu antivirus, elige **Permitir / Ejecuta
 
 Entra en cualquier **Centro Pokemon** y habla con la **recepcionista** de pelo castano rojizo (mostrador de la izquierda, junto a las flores; es la que ofrece "Recordar movimiento"). Entre sus opciones aparece **Online**: eligela y salen las opciones del menu (Crear sala online, Unirse online, Crear sala LAN, Unirse por IP:puerto, Salir). Al salir vuelves al Centro.
 
-- La recepcionista no esta en el tramo de la historia en el que desaparecen los NPC; en ese tramo no se puede abrir el menu.
+- **Si no hay nadie en el Centro** (hay un tramo de la historia en el que desaparecen los NPC, tambien la recepcionista y el anciano del PC): lee el **Tablon de Misiones** (en la pared del fondo, a la izquierda de donde estaria la recepcionista). Despues del texto el juego pregunta si quieres abrir el menu Online. Si dices que no, ves los encargos como siempre. Funciona en todos los Centros menos uno (mapa 463).
+- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.2.0-beta.3`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
 - **F7 ya no abre el menu en una partida normal.** Solo funciona con el juego en modo depuracion (`$DEBUG`), para pruebas; tambien Ctrl+O. **F8 es del turbo.**
 
 ## Jugar por Internet con codigo (nuevo, sin instalar nada mas)
@@ -39,13 +40,17 @@ Conexion directa entre los dos PCs, cifrada, sin abrir puertos, sin escribir IPs
 2. **Anfitrion:** elige **Crear sala online**. Sale tu codigo (ya copiado al portapapeles), por ejemplo `K7QM-2DXA-9PRT-...`. Pegaselo a tu amigo por chat. El juego se queda pidiendo el **codigo de vuelta**: deja esa ventana abierta.
 3. **Invitado:** copia el codigo del anfitrion y elige **Unirse online**. El codigo aparece ya pegado: pulsa Enter. Sale **tu codigo de vuelta** (ya copiado): mandaselo al anfitrion.
 4. **Anfitrion:** copia el codigo de vuelta, vuelve al juego y pulsa Enter (aparece ya pegado).
-5. En unos segundos el menu muestra `estado: connected` y el nombre del otro entrenador.
+5. En unos segundos el menu muestra `Estado: conectado (enlace directo)`, el nombre del otro entrenador, la latencia en ms y su version de PokePeer.
 
 Si el anfitrion cierra la ventana del codigo de vuelta sin pegarlo, la sala sigue abierta: elige otra vez **Crear sala online** y te lo vuelve a pedir.
 
 Si Windows pregunta si permites a `Game.exe` comunicarse en redes, pulsa **Permitir** (red privada).
 
 **Cuando no conecta:** depende del tipo de red de los dos (algunas redes moviles 4G/5G y algunos routers no lo permiten). El menu dira `no se pudo conectar en 30s (NAT o firewall)`. En `P2P\p2p.log` hay una linea `NAT: ...` de cada jugador: mandadla junto con el resto del log. Alternativa: LAN o Tailscale (abajo).
+
+**Si la conexion se corta un momento** (el WiFi parpadea, el router cambia de puerto): el menu dice `Estado: reconectando... (Ns de 25)` y el juego lo intenta solo durante 25 segundos con los mismos codigos. Si vuelve, todo sigue como estaba. Si no, se cierra con un mensaje claro y hay que hacer **codigos nuevos** (hace falta siempre si alguno de los dos ha cambiado de red, por ejemplo de WiFi a datos moviles).
+
+Un codigo de otra version de PokePeer se rechaza al pegarlo, diciendo las dos versiones: instalad los dos la misma.
 
 **Prueba en un solo PC:** copia el juego en dos carpetas, instala el kit en las dos y abre los dos `Game.exe`. Haz el paso 2 en uno y el 3 en el otro: conectan por la IP local.
 
@@ -54,7 +59,9 @@ Si Windows pregunta si permites a `Game.exe` comunicarse en redes, pulsa **Permi
 1. Abre `Game.exe`, carga tu partida, habla con la recepcionista de un Centro Pokemon y elige **Online**.
 2. En el PC que hace de servidor elige **Crear sala LAN**. Escucha en el puerto **45690**.
 3. En el otro PC elige **Unirse por IP:puerto** y escribe la direccion con ese puerto, por ejemplo `192.168.1.10:45690`.
-4. Cuando conecten, el menu muestra `estado: connected` y el nombre del otro entrenador. Todo queda registrado en `P2P\p2p.log`.
+4. Cuando conecten, el menu muestra `Estado: conectado (LAN/IP)`, el nombre del otro entrenador y la latencia. Todo queda registrado en `P2P\p2p.log`.
+
+Por IP no hay reconexion automatica: si la conexion se corta mas de 4,5 segundos, la sesion se cierra y hay que volver a unirse.
 
 Para salir limpiamente, vuelve a hablar con la recepcionista, elige **Online** y despues **Salir** en ambos juegos.
 
@@ -86,6 +93,7 @@ Si algo no conecta, revisa que el host tenga la sala creada y que ambos PCs siga
   - Comprueba que `P2P\p2p_preload.rb` y los demas `.rb` estan junto a `Game.exe`.
   - Si `P2P\p2p.log` no existe despues de abrir el juego, mkxp no ejecuto el preload. Usa la via alternativa de inyeccion en `Scripts.rxdata` que explica el README del repositorio (esa via si requiere Ruby).
 - **Se rechaza la conexion / dice version o hash distinto.**
+  - `versiones distintas de PokePeer`: el mensaje dice la version del anfitrion y la del invitado. Instalad los dos el mismo kit.
   - Los dos deben tener **Pokemon Z v2.18** y la **misma instalacion** (mismos datos). Copia la carpeta del juego completa en ambos PCs.
 - **No conecta en LAN.**
   - Usa la IPv4 real (`ipconfig`), no `127.0.0.1` ni la IP de Tailscale.
@@ -113,7 +121,7 @@ Puedes ejecutar ambos `.bat` las veces que quieras: no duplican la entrada ni so
 
 - `instalar.bat` y `desinstalar.bat`.
 - `P2P\core.rb`, `P2P\crypto.rb`, `P2P\link.rb`, `P2P\protocol.rb`, `P2P\transport.rb`, `P2P\session.rb`, `P2P\runtime.rb`, `P2P\menu.rb`, `P2P\npc.rb`, `P2P\p2p_loader.rb` y `P2P\p2p_preload.rb`: solo codigo Ruby de PokePeer.
-- La opcion Online de la recepcionista se anade en memoria mientras juegas: no se modifica ningun mapa ni `Scripts.rxdata`.
+- La opcion Online de la recepcionista (y la pregunta del Tablon de Misiones cuando no hay nadie) se anade en memoria mientras juegas: no se modifica ningun mapa ni `Scripts.rxdata`.
 - No se toca el `preload.rb` propio del juego: sigue como estaba.
 
 ## Lo que NO incluye el kit

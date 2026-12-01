@@ -42,11 +42,13 @@ versión e instalación** que tu amigo (si los datos difieren, la conexión se r
 1. **Descarga el kit** (`.zip`) desde [Releases](../../releases) y descomprímelo en cualquier carpeta.
 2. **Instala:** doble clic en `instalar.bat` y arrastra la carpeta del juego sobre la ventana. Verás `INSTALADO`. (Hace una copia de seguridad de `mkxp.json`.)
 3. **Abre `Game.exe`**, carga tu partida y entra en cualquier **Centro Pokémon**.
-4. Habla con la **recepcionista** de pelo castaño rojizo (la del mostrador de la izquierda, junto a las flores; la que ofrece «Recordar movimiento»). Entre sus opciones aparece **Online**: elígela y se abre el menú **Online**.
+4. Habla con la **recepcionista** de pelo castaño rojizo (la del mostrador de la izquierda, junto a las flores; la que ofrece «Recordar movimiento»). Entre sus opciones aparece **Online**: elígela y se abre el menú **Online**. Si no hay nadie en el Centro (un tramo de la historia vacía los Centros), lee el **Tablón de Misiones**: después del texto pregunta si quieres abrir el menú Online.
 5. **Anfitrión:** elige **Crear sala online**. Tu código se copia solo: pégaselo a tu amigo por WhatsApp, Discord, etc.
 6. **Invitado:** copia ese código y elige **Unirse online**; aparece ya pegado, pulsa Enter. Te sale **tu código de vuelta**: mándaselo al anfitrión, que lo pega y pulsa Enter.
 
-En unos segundos el menú dice `estado: connected` con el nombre del otro entrenador.
+En unos segundos el menú dice `Estado: conectado (enlace directo)` con el nombre del otro entrenador, la latencia y su versión de PokePeer. La primera línea de la ventana muestra **tu versión** de PokePeer: los dos tenéis que tener la misma (si no, el rechazo dice cuál tiene cada uno).
+
+Si la conexión se corta un momento (Wi-Fi que parpadea), el menú dice `reconectando...` y lo reintenta solo durante 25 s; si vuelve, todo sigue. Si alguno cambia de red (por ejemplo de Wi-Fi a datos), hacen falta códigos nuevos.
 
 > **Tu código lleva tu IP pública** (y un secreto de un solo uso). Compártelo solo
 > con la persona con la que vas a jugar.
@@ -68,7 +70,8 @@ servidores propios:
 - **STUN público** (Google y Cloudflare) solo sirve para que cada juego descubra su IP y puerto públicos. Por ahí no pasa nada de la partida.
 - **Hole punching UDP:** los dos juegos se envían paquetes a la vez; así cada router abre un «agujero» para el otro y la conexión queda establecida.
 - **Cifrado:** cada paquete va cifrado y autenticado con **ChaCha20-Poly1305** (implementado en Ruby puro y validado con los vectores del RFC 8439). Las claves salen de **los dos** secretos: con solo un código no se puede entrar.
-- **Entrega fiable:** sobre UDP hay acuses y retransmisión, y encima la sesión del juego (`HELLO` / `WELCOME` / latido).
+- **Entrega fiable:** sobre UDP hay acuses (dentro de los propios paquetes de datos) y retransmisión, y encima la sesión del juego (`HELLO` / `WELCOME` / latido cada 2 s).
+- **Reconexión:** si en 3,5 s no llega nada, el enlace pasa a «reconectando» y durante 25 s reintenta con las mismas claves hacia la última dirección y las del código, sin perder ni duplicar mensajes.
 
 ```mermaid
 sequenceDiagram
@@ -93,6 +96,7 @@ Detalle técnico y pruebas: [`docs/enlace-directo.md`](docs/enlace-directo.md).
 - **Sin relay:** si los dos jugadores tienen un NAT «difícil» (algunas redes 4G/5G, CG-NAT o ciertos routers), no conecta. El menú avisa tras 30 s. Alternativas: LAN o [Tailscale](https://tailscale.com/download) con **Crear sala LAN**.
 - **Aún no hay intercambio ni combate.** Hoy solo hay sesión: conectar, ver al otro entrenador y mantener la conexión.
 - **Falta probar dos PCs en Windows reales.** El menú abre en Windows (confirmado), pero la conexión entre dos PCs distintos no se ha confirmado todavía.
+- **Reconexión limitada:** solo en el enlace por código y si al menos uno conserva su dirección; por LAN/IP un corte de más de 4,5 s cierra la sesión.
 - **Criptografía propia sin auditar,** y sin secreto hacia adelante. Más en [`SECURITY.md`](SECURITY.md).
 - Solo Windows y solo **Pokémon Z v2.18**. Android no está soportado.
 

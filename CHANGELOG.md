@@ -4,14 +4,31 @@ Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado e
 
 ## [Sin publicar]
 
+Será **0.2.0-beta.3** (`P2P::MOD_VERSION`). No es compatible con beta.1/2: los dos jugadores tienen que actualizar (el mensaje de rechazo dice la versión de cada uno).
+
+### Añadido
+- **Reconexión automática en el enlace por código:** si dejan de llegar paquetes 3,5 s, el menú dice «reconectando…» y durante 25 s se reintenta con las mismas claves hacia la última dirección y las del código. Si vuelve, todo sigue sin perder ni duplicar mensajes; si no, se cierra con un mensaje claro. Si alguno cambia de red hacen falta códigos nuevos. Por LAN/IP no hay reconexión (documentado).
+- **Menú con más información:** la primera línea muestra la versión de PokePeer; debajo, estado (conectado/reconectando, enlace directo o LAN/IP), nombre e ID del otro entrenador, latencia en ms y su versión de PokePeer.
+- **Acceso de respaldo sin recepcionista:** mientras el interruptor 759 «NPCS desaparecidos» vacía los Centros (también se va el anciano del PC), al leer el **Tablón de Misiones** se pregunta si abrir el menú Online. Sin ese interruptor el tablón no cambia. Queda en `P2P\p2p.log`.
+- `tools/bench_crypto.rb` y `tools/bench_session.rb`.
+
 ### Cambiado
+- **Rendimiento (menos tirones):** ChaCha20 en mitades de 16 bits (sin Bignum en el Ruby de 32 bits del juego) y Poly1305 más ligero: cifrar un paquete pasa de 5,1 a 2,3 ms, con el mismo resultado byte a byte.
+- **Menos paquetes:** latido cada 2 s (timeout 4,5 s, la caída se sigue detectando en menos de 5 s) y acuses dentro de los paquetes de datos. En una sesión parada, de 7,9 a 2,5 paquetes/s y de ~33 a ~6,5 ms de CPU por segundo.
+- **Protocolo 2:** `HELLO`/`WELCOME` llevan la versión del mod; con otra versión se rechaza diciendo «versiones distintas de PokePeer: anfitrión X, invitado Y». El código del enlace lleva la versión de su formato y uno de otra versión se rechaza al pegarlo.
+
+### Corregido
+- Dos `PUNCH` podían contestarse entre sí para siempre con más de 125 ms de latencia.
+
+### Cambiado (recepcionista)
 - **El menú Online se abre hablando con la recepcionista de los Centros Pokémon** (sprite `campesinaw`, la de «Recordar movimiento / Niveles de los líderes / Exportar equipo», en los 23 Centros de v2.18). Entre sus opciones aparece **Online**, que abre el menú de siempre; al salir se vuelve al Centro. Sus otras opciones funcionan igual.
 - La opción se añade en memoria enganchando `Interpreter#command_101`: no se modifica ningún mapa, `Scripts.rxdata` ni asset. El menú se abre en el siguiente frame del mapa, con el evento ya terminado y las mismas guardas que antes.
 - **F7 / Ctrl+O ya no abren el menú en una partida normal**; solo con `$DEBUG` (modo prueba), para depurar.
 - `P2P\p2p.log` registra el enganche, cuándo se ofrece y se elige «Online» y si el menú se abre o se descarta (y por qué).
 
 ### Pruebas
-- 119 tests en verde (nuevo `test_npc.rb`; `test_preload.rb` cubre el recorrido completo NPC → menú y F7 solo con `$DEBUG`).
+- 141 tests en verde (eran 119): crypto idéntico a la referencia y sin Bignum en 32 bits, acuses dentro de los datos, reconexión (corte breve, corte largo, sin perder ni duplicar, cambio de puerto, corte de un solo sentido), versiones en el handshake y el Tablón de Misiones con stubs y en el recorrido completo de `test_preload.rb`.
+- La suite de red pasa también con Ruby 1.8.7 de 32 bits y `Win32API` sin signo (92 tests).
 
 ## [0.2.0-beta.2] - 2026-12-01
 
