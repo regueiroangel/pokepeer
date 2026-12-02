@@ -2,7 +2,7 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [PokePeer Desktop 0.1.0-beta.2] - 2026-12-02
+## [0.5.0-beta.2] - 2026-12-02
 
 ### Cambiado
 - Diseño nuevo, plano y sobre el negro de OpenCode: los juegos se ven como portadas verticales y el inicio pierde los textos de relleno.
