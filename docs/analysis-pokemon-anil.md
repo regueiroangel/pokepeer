@@ -98,24 +98,25 @@ La integración está en la línea principal desde **0.5.0-beta.1**. No se ha mo
 
 ---
 
-## 5. Integración con v0.5.0-beta.1
+## 5. Integración con v0.5.0-beta.2
 
-Tras fusionar `main`, el fork incluye también intercambio, combate lockstep,
-combate aleatorio, pantalla Online animada, Ctrl+V, reconexión y cancelar
-elección. Lo específico de v21 está concentrado en `src/p2p/game.rb` (perfil) y
-`src/p2p/anil.rb` (codec y adaptadores de interfaz).
+Tras fusionar `main`, el fork incluye intercambio, combate lockstep, pantalla
+Online animada, Ctrl+V, reconexión y cancelar elección. Lo específico de v21 está
+concentrado en `src/p2p/game.rb` (perfil), `src/p2p/anil.rb` (codec y adaptadores
+de interfaz) y `src/p2p/battle_anil.rb` (combate).
 
 **Intercambio en Añil:** adaptado. `src/p2p/anil.rb` sustituye el códec por
 `PAK1`, usa `$player`/`$player.party`, cambia la revisión a
 `P2P::Game.call(:pbMessage, ...)`, guarda con `Game.save` (la ranura activa de
-Multi Save) y hace la copia previa con `SaveData.get_full_path`. El menú de Añil
-ya no ofrece **Combatir**.
+Multi Save) y hace la copia previa con `SaveData.get_full_path`.
 
-**Combate link en Añil:** desactivado. `battle_engine.rb` depende de
-`PokeBattle_Battle` de Essentials v16, inexistente en v21; el loader no engancha
-el motor ni `Scene_Map#update`. El combate aleatorio tampoco está portado:
-`random_team.rb` usa APIs de v16 (`PBMoveData`, `pbGetEvolvedFormData`,
-`PBEggGroups`, `PBItems`).
+**Combate normal en Añil:** adaptado. `battle_engine.rb` crea alias de
+`Battle`/`Battle::Battler`/`Battle::Move`/`Battle::Scene`, usa las elecciones con
+símbolos (`:UseMove`, `:SwitchOut`, `:None`) y `battle_anil.rb` aporta el menú,
+la conversión de elecciones, el cambio de Pokémon y la ventana de espera de v21.
+El **modo aleatorio** todavía no está portado (`random_team.rb` usa APIs de v16:
+`PBMoveData`, `pbGetEvolvedFormData`, `PBEggGroups`, `PBItems`) y la escena del
+invitado no se espeja. Falta la prueba real entre dos instancias de Añil.
 
 ## 6. Anexo: rutas
 

@@ -58,6 +58,55 @@ module P2P
       (index.to_i & 1) == @p2p_local
     end
 
+    # --- Compatibilidad v16 / v21 -------------------------------------------
+    # El motor de Z usa PokeBattle_Battle; el de Anil (Essentials v21) usa
+    # Battle. Estos ayudantes esconden las diferencias de nombres y de
+    # representacion de las elecciones (:None frente a 0).
+    def p2p_v21?
+      defined?(::Battle) && self.is_a?(::Battle) ? true : false
+    end
+
+    def p2p_clear_choice(i)
+      if p2p_v21?
+        pbClearChoice(i)
+      else
+        @choices[i][0] = 0
+        @choices[i][1] = 0
+        @choices[i][2] = nil
+        @choices[i][3] = -1
+      end
+    end
+
+    def p2p_choice_none?(i)
+      p2p_v21? ? (@choices[i][0] == :None) : (@choices[i][0] == 0)
+    end
+
+    def p2p_fainted?(i)
+      b = @battlers[i]
+      return true unless b
+      b.respond_to?(:fainted?) ? b.fainted? : b.isFainted?
+    end
+
+    def p2p_is_double_battler?(i)
+      p2p_v21? ? false : pbIsDoubleBattler?(i)
+    end
+
+    def p2p_double_battle?
+      p2p_v21? ? !singleBattle? : @doublebattle
+    end
+
+    def p2p_side(i)
+      p2p_v21? ? (opposes?(i) ? 1 : 0) : (pbIsOpposing?(i) ? 1 : 0)
+    end
+
+    def p2p_owner(i)
+      p2p_v21? ? pbGetOwnerIndexFromBattlerIndex(i) : pbGetOwnerIndex(i)
+    end
+
+    def p2p_turn_count
+      p2p_v21? ? (@turnCount || 0).to_i : (@turncount || 0).to_i
+    end
+
     def p2p_remote_name
       name = @p2p_names[1 - @p2p_local].to_s
       name.empty? ? "el otro jugador" : name
@@ -122,15 +171,12 @@ module P2P
 
     def pbCommandPhase
       @scene.pbBeginCommandPhase
-      @scene.pbResetCommandIndices
+      @scene.pbResetCommandIndices if @scene.respond_to?(:pbResetCommandIndices)
       skip = p2p_effect(:SkipTurn)
       for i in 0...4
         @battlers[i].effects[skip] = false if skip
-        if pbCanShowCommands?(i) || @battlers[i].isFainted?
-          @choices[i][0] = 0
-          @choices[i][1] = 0
-          @choices[i][2] = nil
-          @choices[i][3] = -1
+        if pbCanShowCommands?(i) || p2p_fainted?(i)
+          p2p_clear_choice(i)
         end
       end
       for i in 0...2
@@ -147,12 +193,9 @@ module P2P
         # Mismo orden y mismas llamadas en los dos juegos: el menu ya dejo
         # su eleccion en @choices, se borra y se registra igual que la remota.
         needed.each do |i|
-          @choices[i][0] = 0
-          @choices[i][1] = 0
-          @choices[i][2] = nil
-          @choices[i][3] = -1
-          side = pbIsOpposing?(i) ? 1 : 0
-          owner = pbGetOwnerIndex(i)
+          p2p_clear_choice(i)
+          side = p2p_side(i)
+          owner = p2p_owner(i)
           @megaEvolution[side][owner] = -1 if @megaEvolution[side][owner] == i
         end
         needed.each { |i| p2p_apply_choice(i, picks[i]) }
@@ -176,7 +219,7 @@ module P2P
       local = needed.select { |i| p2p_local?(i) }
       remote = needed.reject { |i| p2p_local?(i) }
       rev = 0
-      p2p_turn_begin(@turncount.to_i)
+      p2p_turn_begin(p2p_turn_count)
       begin
         loop do
           rev += 1
@@ -259,12 +302,9 @@ module P2P
     # Deja como antes del menu lo que registro (movimiento y mega).
     def p2p_clear_local(local)
       local.each do |i|
-        @choices[i][0] = 0
-        @choices[i][1] = 0
-        @choices[i][2] = nil
-        @choices[i][3] = -1
-        side = pbIsOpposing?(i) ? 1 : 0
-        owner = pbGetOwnerIndex(i)
+        p2p_clear_choice(i)
+        side = p2p_side(i)
+        owner = p2p_owner(i)
         @megaEvolution[side][owner] = -1 if @megaEvolution[side][owner] == i
       end
     end
@@ -274,9 +314,9 @@ module P2P
     end
 
     def p2p_needs_command?(i)
-      return false if !@doublebattle && pbIsDoubleBattler?(i)
-      return false if @choices[i][0] != 0
-      return false if @battlers[i].isFainted?
+      return false if !p2p_double_battle? && p2p_is_double_battler?(i)
+      return false unless p2p_choice_none?(i)
+      return false if p2p_fainted?(i)
       pbCanShowCommands?(i)
     end
 
@@ -291,14 +331,14 @@ module P2P
             loop do
               index = @scene.pbFightMenu(i)
               if index < 0
-                side = pbIsOpposing?(i) ? 1 : 0
-                owner = pbGetOwnerIndex(i)
+                side = p2p_side(i)
+                owner = p2p_owner(i)
                 @megaEvolution[side][owner] = -1 if @megaEvolution[side][owner] == i
                 break
               end
               next unless pbRegisterMove(i, index)
               target = -1
-              if @doublebattle && defined?(PBTargets)
+              if p2p_double_battle? && defined?(PBTargets)
                 thismove = @battlers[i].moves[index]
                 kind = @battlers[i].pbTarget(thismove)
                 if kind == PBTargets::SingleNonUser
@@ -309,8 +349,8 @@ module P2P
                   next if target < 0 || (target & 1) == 1
                 end
               end
-              side = pbIsOpposing?(i) ? 1 : 0
-              owner = pbGetOwnerIndex(i)
+              side = p2p_side(i)
+              owner = p2p_owner(i)
               mega = (@megaEvolution[side][owner] == i) ? 1 : 0
               return { :kind => P2P::BattleLink::MOVE, :a => index, :b => target, :c => mega }
             end
@@ -346,7 +386,7 @@ module P2P
         unless choice[:a] >= 0 && choice[:a] < 4 && pbRegisterMove(i, choice[:a], false)
           p2p_desync("el movimiento #{choice[:a]} de #{@battlers[i].pbThis} no se puede elegir aqui")
         end
-        pbRegisterTarget(i, choice[:b]) if @doublebattle && choice[:b] >= 0
+        pbRegisterTarget(i, choice[:b]) if p2p_double_battle? && choice[:b] >= 0
         if choice[:c] == 1
           if p2p_can_mega?(i)
             pbRegisterMegaEvolution(i)
@@ -370,9 +410,9 @@ module P2P
     def p2p_can_mega?(i)
       battler = @battlers[i]
       has = (battler.hasMega? rescue false)
-      already = (battler.isMega? rescue false)
-      side = pbIsOpposing?(i) ? 1 : 0
-      owner = pbGetOwnerIndex(i)
+      already = battler.respond_to?(:mega?) ? (battler.mega? rescue false) : (battler.isMega? rescue false)
+      side = p2p_side(i)
+      owner = p2p_owner(i)
       has && !already && @megaEvolution[side][owner] == -1
     end
 
@@ -422,8 +462,8 @@ module P2P
         seq = p2p_next_seq
         needed = []
         for index in 0...4
-          next if !@doublebattle && pbIsDoubleBattler?(index)
-          next if @battlers[index] && !@battlers[index].isFainted?
+          next if !p2p_double_battle? && p2p_is_double_battler?(index)
+          next if @battlers[index] && !p2p_fainted?(index)
           next if !pbCanChooseNonActive?(index)
           needed << index
         end
@@ -549,7 +589,7 @@ module P2P
 
     def p2p_send_turn_hash
       total, summary, list = P2P::BattleDigest.compute(self, @p2p_rng)
-      turn = @turncount.to_i
+      turn = p2p_turn_count
       @p2p_link.send_hash(turn, total, summary, list)
       p2p_log("turno #{turn}: hash #{total} (PRNG #{@p2p_rng.count} tiradas)")
     end
@@ -1163,23 +1203,42 @@ module P2P
     # PokeBattle_Battle (085), se reintenta desde map_update.
     def self.install
       return true if @installed
+      # Essentials v21: Battle / Battle::Battler / Battle::Move / Battle::Scene.
+      # Se crean los alias que usa el resto del motor para no duplicar codigo.
+      if !defined?(::PokeBattle_Battle) && defined?(::Battle)
+        Object.const_set(:PokeBattle_Battle, ::Battle)
+        Object.const_set(:PokeBattle_Battler, ::Battle::Battler) if defined?(::Battle::Battler)
+        Object.const_set(:PokeBattle_Move, ::Battle::Move) if defined?(::Battle::Move)
+        Object.const_set(:PokeBattle_Scene, ::Battle::Scene) if defined?(::Battle::Scene)
+      end
       return false unless defined?(PokeBattle_Battle)
       unless defined?(::P2PLinkBattle)
         Object.const_set(:P2PLinkBattle, Class.new(PokeBattle_Battle))
         ::P2PLinkBattle.send(:include, P2P::LinkBattle)
+        if defined?(P2P::AnilBattle) && defined?(::Battle) &&
+           PokeBattle_Battle.equal?(::Battle)
+          ::P2PLinkBattle.send(:include, P2P::AnilBattle)
+        end
       end
       [:PokeBattle_Battle, :PokeBattle_Battler, :PokeBattle_Move].each do |name|
         next unless Object.const_defined?(name)
         klass = Object.const_get(name)
         klass.send(:include, P2P::BattleRandHook) unless klass.include?(P2P::BattleRandHook)
       end
-      # Textos en perspectiva (pbThis) para el invitado espejado.
-      if Object.const_defined?(:PokeBattle_Battler)
+      v21 = defined?(::Battle) && defined?(::Battle::Battler) &&
+            PokeBattle_Battle.equal?(::Battle)
+      if !v21 && Object.const_defined?(:PokeBattle_Battler)
+        # Textos en perspectiva (pbThis) para el invitado espejado: solo v16.
         P2P::BattlerPerspective.install(Object.const_get(:PokeBattle_Battler))
       end
-      patch_scene
+      if v21 && defined?(P2P::AnilBattle)
+        P2P::AnilBattle.patch_scene
+      else
+        patch_scene
+      end
       @installed = true
-      log("instalado (P2PLinkBattle, rand del combate, pbThis en perspectiva y espera en la escena)")
+      log("instalado (P2PLinkBattle, rand del combate, " +
+          (v21 ? "adaptador v21" : "pbThis en perspectiva") + " y espera en la escena)")
       true
     rescue Exception => error
       log("FALLO al instalar: #{error.class}: #{error.message}")
@@ -1348,7 +1407,13 @@ module P2P
     # ventana de progreso, y se acepta con el.
     def self.ask_incoming(link)
       info = link.incoming_info || {}
-      yes = Kernel.pbConfirmMessage(incoming_text(link.peer_name, info)) ? true : false
+      question = incoming_text(link.peer_name, info)
+      answer = if defined?(P2P::Game) && P2P::Game.respond_to?(:call)
+                 P2P::Game.call(:pbConfirmMessage, question)
+               else
+                 Kernel.pbConfirmMessage(question)
+               end
+      yes = answer ? true : false
       unless link.answer!(yes)
         # El reto caduco o lo retiraron mientras se preguntaba.
         if link.result && !link.result.equal?(@told)
@@ -1593,35 +1658,64 @@ module P2P
       host_trainer = trainer_for(host_info)
       guest_trainer = trainer_for(guest_info)
       remote_trainer = setup[:local_index] == 0 ? guest_trainer : host_trainer
-      scene = pbNewBattleScene
-      # Invitado: ve el combate desde su lado (abajo) con un Proxy que
-      # espeja posiciones, textos y ordenes. La simulacion no cambia.
-      mirror = setup[:local_index] == 1
-      scene = P2P::SceneMirror::Proxy.new(scene, mirror) if mirror
-      # Battleback como en un combate NPC: el entorno de ESTE mapa, solo
-      # para el fondo (088:1621 pbBackdrop). La simulacion sigue con None.
-      environment = local_environment
-      if scene.respond_to?(:p2p_environment=)
-        scene.p2p_environment = environment if environment
+      v21 = defined?(::Battle) && defined?(::Battle::Battler) &&
+            defined?(::PokeBattle_Battle) && ::PokeBattle_Battle.equal?(::Battle)
+      mirror = false
+      environment = nil
+      if v21
+        scene = if defined?(::BattleCreationHelperMethods) &&
+                   ::BattleCreationHelperMethods.respond_to?(:create_battle_scene)
+                  ::BattleCreationHelperMethods.create_battle_scene
+                else
+                  ::Battle::Scene.new
+                end
+        battle = ::P2PLinkBattle.new(scene, host_party, guest_party,
+                                    [host_trainer], [guest_trainer])
+        battle.p2p_setup(link, :seed => setup[:seed], :local_index => setup[:local_index],
+                         :names => { 0 => host_trainer.name, 1 => guest_trainer.name },
+                         :mirror => false, :hud => false, :free_mega => false)
+        battle.instance_variable_set(:@internalBattle, false)
+        battle.instance_variable_set(:@expGain, false)
+        battle.instance_variable_set(:@moneyGain, false)
+        battle.instance_variable_set(:@switchStyle, false)
+        battle.instance_variable_set(:@doublebattle, false)
+        battle.instance_variable_set(:@items, [])
+        battle.instance_variable_set(:@ally_items, [])
+        battle.instance_variable_set(:@showAnims, defined?($PokemonSystem) &&
+                                                  $PokemonSystem.battlescene == 0)
+        battle.instance_variable_set(:@environment, :None)
+        log("escena v21 (Battle::Scene); fondo y espejo del invitado no adaptados")
+      else
+        scene = pbNewBattleScene
+        # Invitado: ve el combate desde su lado (abajo) con un Proxy que
+        # espeja posiciones, textos y ordenes. La simulacion no cambia.
+        mirror = setup[:local_index] == 1
+        scene = P2P::SceneMirror::Proxy.new(scene, mirror) if mirror
+        # Battleback como en un combate NPC: el entorno de ESTE mapa, solo
+        # para el fondo (088:1621 pbBackdrop). La simulacion sigue con None.
+        environment = local_environment
+        if scene.respond_to?(:p2p_environment=)
+          scene.p2p_environment = environment if environment
+        end
+        log("escena #{mirror ? 'espejada (invitado abajo)' : 'canonica (anfitrion abajo)'}; " +
+            "entorno local para el fondo #{environment.inspect}")
+        battle = ::P2PLinkBattle.new(scene, host_party, guest_party, host_trainer, guest_trainer)
+        battle.p2p_setup(link, :seed => setup[:seed], :local_index => setup[:local_index],
+                         :names => { 0 => host_trainer.name, 1 => guest_trainer.name },
+                         :mirror => mirror, :free_mega => setup[:random])
+        battle.internalbattle = false
+        battle.doublebattle = false
+        battle.shiftStyle = false
+        battle.endspeech = ""
+        battle.items = []
+        begin
+          battle.battlescene = ($PokemonSystem.battlescene == 0)
+        rescue Exception
+        end
+        battle.environment = PBEnvironment::None if defined?(PBEnvironment)
+        battle.weather = 0
+        battle.weatherduration = 0
       end
-      log("escena #{mirror ? 'espejada (invitado abajo)' : 'canonica (anfitrion abajo)'}; " +
-          "entorno local para el fondo #{environment.inspect}")
-      battle = ::P2PLinkBattle.new(scene, host_party, guest_party, host_trainer, guest_trainer)
-      battle.p2p_setup(link, :seed => setup[:seed], :local_index => setup[:local_index],
-                       :names => { 0 => host_trainer.name, 1 => guest_trainer.name },
-                       :mirror => mirror, :free_mega => setup[:random])
-      battle.internalbattle = false
-      battle.doublebattle = false
-      battle.shiftStyle = false
-      battle.endspeech = ""
-      battle.items = []
-      begin
-        battle.battlescene = ($PokemonSystem.battlescene == 0)
-      rescue Exception
-      end
-      battle.environment = PBEnvironment::None if defined?(PBEnvironment)
-      battle.weather = 0
-      battle.weatherduration = 0
       bgm = nil
       begin
         bgm = pbGetTrainerBattleBGM(remote_trainer)
@@ -1640,11 +1734,15 @@ module P2P
       sandbox(extra_off) do
         P2P::BattleRng.current = battle.p2p_rng
         PBTypes.setInverse(false) if defined?(PBTypes) && PBTypes.respond_to?(:setInverse)
-        pbBattleAnimation(bgm, remote_trainer.trainertype, remote_trainer.name) {
-          pbSceneStandby {
-            decision = battle.pbStartBattle(true)
+        if v21
+          pbBattleAnimation(bgm, 1, [remote_trainer]) {
+            pbSceneStandby { decision = battle.pbStartBattle }
           }
-        }
+        else
+          pbBattleAnimation(bgm, remote_trainer.trainertype, remote_trainer.name) {
+            pbSceneStandby { decision = battle.pbStartBattle(true) }
+          }
+        end
       end
       log("terminado: decision #{decision}, #{link.result ? link.result[:text] : 'sin resultado'}" +
           " (PRNG #{battle.p2p_rng.count} tiradas)")
@@ -1674,7 +1772,11 @@ module P2P
       info ||= {}
       name = info["name"].to_s
       name = "Entrenador" if name.empty?
-      trainer = PokeBattle_Trainer.new(name, info["trainertype"].to_i)
+      if defined?(::NPCTrainer) && defined?(::Battle) && !defined?(::PokeBattle_Trainer)
+        trainer = ::NPCTrainer.new(name, :PLAYER)
+      else
+        trainer = PokeBattle_Trainer.new(name, info["trainertype"].to_i)
+      end
       trainer.id = info["trainer_id"].to_i if trainer.respond_to?(:id=)
       trainer.party = [] if trainer.respond_to?(:party=)
       trainer
@@ -1687,6 +1789,13 @@ module P2P
     def self.sandbox(extra_off = [])
       saved_switches = $game_switches
       saved_variables = $game_variables
+      random_was = nil
+      if defined?($PokemonGlobal) && $PokemonGlobal &&
+         $PokemonGlobal.respond_to?(:random_enabled) &&
+         $PokemonGlobal.respond_to?(:random_enabled=)
+        random_was = $PokemonGlobal.random_enabled
+        $PokemonGlobal.random_enabled = false
+      end
       begin
         $game_switches = copy(saved_switches)
         $game_variables = copy(saved_variables)
@@ -1705,6 +1814,10 @@ module P2P
       ensure
         $game_switches = saved_switches
         $game_variables = saved_variables
+        if !random_was.nil? && defined?($PokemonGlobal) && $PokemonGlobal &&
+           $PokemonGlobal.respond_to?(:random_enabled=)
+          $PokemonGlobal.random_enabled = random_was
+        end
       end
     end
 

@@ -5,12 +5,12 @@
 <h1 align="center">PokePeer</h1>
 
 <p align="center">
-  <b>Intercambia online en <i>Pokémon Z</i> y <i>Pokémon Añil</i>; combate en <i>Pokémon Z</i>. Solo dos códigos por chat.</b><br>
+  <b>Intercambia y combate online en <i>Pokémon Z</i> y <i>Pokémon Añil</i> pasándoos solo dos códigos por chat.</b><br>
   Sin servidores, sin abrir puertos y sin escribir IPs.
 </p>
 
 <p align="center">
-  <a href="https://github.com/regueiroangel/pokepeer/releases"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.5.0--beta.1-blue"></a>
+  <a href="https://github.com/regueiroangel/pokepeer/releases"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.5.0--beta.2-blue"></a>
   <img alt="Estado: beta" src="https://img.shields.io/badge/estado-beta%20experimental-orange">
   <img alt="Plataforma: Windows" src="https://img.shields.io/badge/plataforma-Windows%2010%2F11-informational">
   <img alt="Ruby 1.8.7" src="https://img.shields.io/badge/Ruby-1.8.7-red">
@@ -123,14 +123,14 @@ Detalle técnico: [`enlace-directo`](docs/enlace-directo.md), [`intercambio`](do
 
 ## Estado
 
-**Beta experimental.** Última versión: **v0.5.0-beta.1**.
+**Beta experimental.** Última versión: **v0.5.0-beta.2**.
 
 | Función | Estado |
 |---|---|
 | Sesión (handshake, latido, reconexión) y kit sin Ruby | Hecho |
 | Conexión por códigos (STUN, hole punching, cifrado) | Hecho; falta confirmar entre dos PCs en redes distintas |
 | Intercambio de Pokémon | Hecho en Z; adaptado a Añil v4.14 (v21), pendiente la prueba real entre dos instancias |
-| Combate individual (con espejo de escena para el invitado) | Hecho en Z; no disponible en Añil (motor de batalla distinto) |
+| Combate individual | Hecho en Z (con espejo de escena para el invitado); adaptado a Añil v4.14 (v21), sin espejo y pendiente la prueba real |
 | Pantalla Online con fondo animado | Hecho |
 | Combate Aleatorio (6 Pokémon al azar a nivel 50) | Hecho en Z; no disponible en Añil |
 | Objetos en batalla, combates dobles, anti-trampas | Pendiente |
@@ -141,7 +141,7 @@ Detalle técnico: [`enlace-directo`](docs/enlace-directo.md), [`intercambio`](do
 - La reconexión automática solo vale para el enlace por código; por LAN/IP un corte de más de 4,5 s cierra la sesión, y el modo LAN/IP no va cifrado.
 - **Criptografía propia sin auditar** y sin secreto hacia adelante. No protege de un rival con el juego modificado.
 - Solo Windows: **Pokémon Z v2.18** o **Pokémon Añil v4.14** (no conectan entre sí). Android no está soportado.
-- En Añil el **combate link** está desactivado (motor de batalla distinto); intercambio, sala, códigos y pantalla Online están adaptados. El intercambio usa la ranura activa de Multi Save y `Game.save`; falta confirmarlo entre dos instancias reales.
+- En Añil el **combate normal** está adaptado a la API `Battle` de v21, pero **el modo aleatorio no** y la escena del invitado no se espeja (los dos ven al anfitrión abajo). Intercambio y combate usan la ranura activa de Multi Save y `Game.save`; falta confirmarlos entre dos instancias reales.
 
 ## Para desarrolladores
 

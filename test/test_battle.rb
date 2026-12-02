@@ -377,11 +377,11 @@ class FakeEssentialsBattle
         next
       end
       choice = @choices[b.index]
-      if choice[0] == 2
+      if choice[0] == 2 || choice[0] == :SwitchOut
         pbRecallAndReplace(b.index, choice[1], choice[1])
         next
       end
-      next unless choice[0] == 1
+      next unless choice[0] == 1 || choice[0] == :UseMove
       target = @battlers[1 - b.index]
       next if target.isFainted?
       move = choice[1] >= 0 ? b.moves[choice[1]] : nil

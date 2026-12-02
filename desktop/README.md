@@ -12,7 +12,7 @@ exactamente lo mismo que `instalar.bat`.
 | Juego | Kit que instala | Funciones del mod | Versión probada |
 |---|---|---|---|
 | Pokémon Z | `dist/P2P` de este árbol | Intercambios, combates y combate aleatorio | 2.19 |
-| Pokémon Añil | `desktop/payloads/anil` (rama `feat/pokemon-anil`) | Intercambios (sin combates todavía) | 4.1.1 |
+| Pokémon Añil | `desktop/payloads/anil` | Intercambios y combate normal (sin modo aleatorio ni espejo de escena) | 4.1.1 |
 
 Con otra versión del juego la instalación funciona igual, pero la aplicación avisa
 de que no está comprobada.

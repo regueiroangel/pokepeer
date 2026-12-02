@@ -33,7 +33,8 @@ raise "save_slot no usa la ranura" if adapter.save_slot == 0
 raise "save_file no usa Multi Save" unless adapter.save_file == "SAVES/Partida 1.rxdata"
 raise "save! fallo" unless adapter.save! == true
 raise "Game.save no se llamo sin argumentos: #{Game.calls.inspect}" unless Game.calls == [[]]
-raise "el menu de Anil no debe ofrecer Combatir" if P2P::MenuModel::COMMANDS.include?("Combatir")
+raise "el menu de Anil debe ofrecer Combatir" unless P2P::MenuModel::COMMANDS.include?("Combatir")
+raise "el modo aleatorio aun no esta portado a v21" if P2P::MenuModel::LEVEL_OPTIONS.include?("Aleatorio")
 
 # La revision usa P2P::Game.call(:pbMessage, ...), no Kernel.pbMessage.
 module P2P::Trade

@@ -2,6 +2,20 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.5.0-beta.2] - 2026-12-02
+
+### Añadido
+- **Combate normal en Pokémon Añil v4.14 (Essentials v21).** `src/p2p/battle_anil.rb` adapta la fase de comandos, las elecciones (`:UseMove`, `:SwitchOut`, `:None`), el cambio de Pokémon y la ventana de espera a `Battle`/`Battle::Scene`. El modo aleatorio sigue sin estar disponible en Añil y se oculta del menú.
+- `battle_anil.rb` se carga en el loader y se sincroniza en `dist/P2P` y en el payload del escritorio.
+
+### Corregido
+- La confirmación de un reto entrante en Añil usa `P2P::Game.call(:pbConfirmMessage, ...)`, no `Kernel`.
+- `BattleNet` obtiene el equipo local con `P2P::Game.party` (en Añil es `$player`, no `$Trainer`).
+- El combate desactiva `$PokemonGlobal.random_enabled` durante la simulación para que las dos partidas vean las mismas habilidades y tipos.
+
+### Pruebas
+- 406 tests en verde, incluido un lockstep v21 con elecciones con símbolos y la instalación sobre `Battle`/`Battle::Scene`.
+
 ## [0.5.0-beta.1] - 2026-12-02
 
 **Integración de Pokémon Añil v4.14 (Essentials v21.1).** Primera versión que

@@ -94,11 +94,13 @@ module P2P
       nil
     end
 
-    # Solo el motor de Essentials v16 tiene PokeBattle_Battle con el que
-    # funciona battle_engine.rb. En v21 el combate queda desactivado y se
-    # registra en el log; el resto de funciones siguen disponibles.
+    # v16 usa PokeBattle_Battle. En v21 battle_engine.rb se adapta con
+    # battle_anil.rb a Battle / Battle::Battler. Solo se anuncia si las
+    # clases del juego ya estan cargadas.
     def self.battle_supported?
-      !modern?
+      return true if !modern?
+      !!(defined?(::Battle) && defined?(::Battle::Battler) &&
+         defined?(P2P::AnilBattle))
     end
 
     def self.trade_supported?

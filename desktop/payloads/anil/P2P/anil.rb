@@ -266,10 +266,11 @@ module P2P
 
     def self.install_adapters
       return false unless active?
-      # El motor de batalla de v21 no es el de v16: en Anil no se ofrece
-      # Combatir (battle_challenge tambien lo comprueba por si acaso).
-      if defined?(P2P::MenuModel) && defined?(P2P::MenuModel::COMMANDS)
-        P2P::MenuModel::COMMANDS.delete("Combatir")
+      # El modo aleatorio aun genera equipos con APIs de v16; en Anil se
+      # ofrecen los modos normales. Combatir si esta disponible (battle_anil.rb).
+      if defined?(P2P::MenuModel)
+        P2P::MenuModel::LEVEL_OPTIONS.delete("Aleatorio") if defined?(P2P::MenuModel::LEVEL_OPTIONS)
+        P2P::MenuModel::LEVEL_BY_NAME.delete("Aleatorio") if defined?(P2P::MenuModel::LEVEL_BY_NAME)
       end
       codec = defined?(P2P::PokemonCodec) ? P2P::PokemonCodec : nil
       if codec
