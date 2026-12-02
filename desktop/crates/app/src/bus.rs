@@ -12,6 +12,7 @@ use pokepeer_core::update::{Release, UpdateError};
 use rune::Waker;
 
 pub enum Msg {
+    ArtReady,
     ScanProgress { folders: usize, current: String },
     ScanFound(Found),
     ScanDone,
@@ -60,16 +61,10 @@ impl Bus {
         }
     }
 
-    /// Un despertador que sirve aunque la ventana aun no exista.
-    pub fn waker(&self) -> Waker {
-        let slot = self.post.waker.clone();
-        Arc::new(move || {
-            if let Ok(guard) = slot.lock()
-                && let Some(wake) = guard.as_ref()
-            {
-                wake();
-            }
-        })
+    /// Avisa de que hay una imagen nueva, para que la vista se rehaga.
+    pub fn art_waker(&self) -> Waker {
+        let post = self.post.clone();
+        Arc::new(move || post.send(Msg::ArtReady))
     }
 
     pub fn next(&self) -> Option<Msg> {

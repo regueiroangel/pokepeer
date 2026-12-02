@@ -89,6 +89,7 @@ son betas (`desktop-v0.1.0-beta.N`) y se publican como *pre-release*.
 crates/core   Logica sin interfaz: juegos, instalador, deteccion, ajustes, actualizaciones
 crates/app    Interfaz Rune
 payloads/     Kits que no salen de dist/P2P
+assets/       Portadas incluidas en la aplicacion
 ```
 
 ```sh
@@ -133,7 +134,8 @@ cargo run -p pokepeer-core --example diagnostico -- quitar "D:\copia\Pokemon Z"
 
 1. Crea `crates/core/src/games/<juego>.rs` con un `Game`: cómo reconocerlo, su
    kit, su arte (rutas **dentro de la copia del jugador**: el repositorio no
-   admite assets de ningún juego), cómo abrir el menú y qué funciones tiene.
+   admite assets de los juegos, salvo la portada anotada en `assets/ORIGEN.md`),
+   cómo abrir el menú y qué funciones tiene.
 2. Súmalo a `games::all()`.
 3. Si su kit no sale de `dist/P2P`, ponlo en `payloads/` y añádelo en `build.rs`.
 

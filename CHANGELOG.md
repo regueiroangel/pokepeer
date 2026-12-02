@@ -2,6 +2,15 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [PokePeer Desktop 0.1.0-beta.2] - 2026-12-02
+
+### Cambiado
+- Diseño nuevo, plano y sobre el negro de OpenCode: los juegos se ven como portadas verticales y el inicio pierde los textos de relleno.
+- Pokémon Añil muestra su portada aunque no esté instalado (arte de terceros, ver [`desktop/assets/ORIGEN.md`](desktop/assets/ORIGEN.md)).
+
+### Corregido
+- Las ilustraciones se muestran en cuanto terminan de cargar, sin esperar a otro cambio en pantalla.
+
 ## [PokePeer Desktop 0.1.0-beta.1] - 2026-12-02
 
 Primera beta del instalador con ventana para varios juegos (Windows y Linux). No cambia el mod ni su versión.

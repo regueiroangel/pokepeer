@@ -1,6 +1,5 @@
-//! Ilustraciones. El arte de cada juego se lee de la copia del jugador (el
-//! repositorio no contiene assets de ningun juego); el unico arte propio es el
-//! logo de PokePeer.
+//! Ilustraciones: la portada incluida de un juego (`assets/`, arte de terceros) o,
+//! si no la hay, el arte leido de la copia del jugador.
 
 use std::path::{Path, PathBuf};
 
@@ -19,6 +18,7 @@ pub struct GameArt {
 pub struct Art {
     cache: ImageCache,
     pub brand: Image,
+    covers: Vec<Option<Image>>,
     games: Vec<GameArt>,
 }
 
@@ -30,7 +30,17 @@ impl Art {
             // Las capturas sin ventana necesitan la imagen ya decodificada.
             let _ = brand.wait();
         }
-        Art { cache, brand, games: (0..count).map(|_| GameArt::default()).collect() }
+        let covers: Vec<Option<Image>> = games::all().iter().map(|g| g.cover.map(|bytes| cache.load(bytes))).collect();
+        if wait {
+            for image in covers.iter().flatten() {
+                let _ = image.wait();
+            }
+        }
+        Art { cache, brand, covers, games: (0..count).map(|_| GameArt::default()).collect() }
+    }
+
+    pub fn cover(&self, i: usize) -> Option<&Image> {
+        self.covers.get(i)?.as_ref()
     }
 
     pub fn game(&self, i: usize) -> Option<&GameArt> {

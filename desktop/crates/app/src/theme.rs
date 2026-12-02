@@ -8,10 +8,6 @@ fn rgb(value: u32) -> Color {
     rune::color::hex(&format!("#{value:06x}")).unwrap_or(Color::WHITE)
 }
 
-pub fn from_rgb([r, g, b]: [u8; 3]) -> Color {
-    rgb(u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b))
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
     Good,
@@ -33,7 +29,6 @@ pub struct Look {
     pub faint: Color,
     pub accent: Color,
     pub on_accent: Color,
-    pub shadow: Color,
     pub hover: Color,
     good: Color,
     warn: Color,
@@ -44,30 +39,30 @@ pub struct Look {
 impl Look {
     pub fn new(dark: bool) -> Look {
         let pick = |d: u32, l: u32| rgb(if dark { d } else { l });
-        let bg = pick(0x0f1118, 0xf3f4f8);
-        let text = pick(0xf2f3f8, 0x171a26);
-        let accent = pick(0xe8414f, 0xd6293a);
-        let mut kit = Kit::from_palette(PaletteSeed { bg, fg: text, accent });
-        let card = pick(0x191d29, 0xffffff);
+        // El negro de OpenCode: un solo fondo, plano.
+        let bg = pick(0x121212, 0xffffff);
+        let text = pick(0xededed, 0x161616);
+        let accent = text;
+        let mut kit = Kit::from_palette(PaletteSeed { bg, fg: text, accent: pick(0x6e6e6e, 0x8a8a8a) });
+        let card = bg;
         kit.c.layer_01 = card;
         Look {
             kit,
             bg,
-            side: pick(0x141722, 0xffffff),
+            side: bg,
             card,
-            raised: pick(0x232838, 0xeceef5),
-            line: if dark { Color::WHITE.alpha(0.075) } else { rgb(0x171a26).alpha(0.10) },
+            raised: pick(0x232323, 0xf0f0f0),
+            line: text.alpha(0.12),
             text,
-            muted: pick(0xabb1c4, 0x4f566b),
-            faint: pick(0x7d849a, 0x767d92),
+            muted: pick(0xa0a0a0, 0x5c5c5c),
+            faint: pick(0x808080, 0x777777),
             accent,
-            on_accent: Color::WHITE,
-            shadow: Color::BLACK.alpha(if dark { 0.32 } else { 0.08 }),
-            hover: if dark { Color::WHITE.alpha(0.06) } else { rgb(0x171a26).alpha(0.05) },
+            on_accent: bg,
+            hover: text.alpha(0.06),
             good: pick(0x42d195, 0x12804f),
             warn: pick(0xf6bb52, 0x9a6200),
             bad: pick(0xff7b72, 0xc22f2f),
-            info: pick(0x69adff, 0x1f68c9),
+            info: pick(0xa0a0a0, 0x5c5c5c),
         }
     }
 

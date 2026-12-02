@@ -39,6 +39,8 @@ pub struct Game {
     pub logos: &'static [&'static str],
     /// El fondo tiene figuras a los lados: el logo va en el centro.
     pub logo_centered: bool,
+    /// Portada vertical incluida en la aplicacion, si la hay.
+    pub cover: Option<&'static [u8]>,
     /// Color de acento (RGB) para la interfaz.
     pub accent: [u8; 3],
     /// Devuelve true si la carpeta es de este juego.

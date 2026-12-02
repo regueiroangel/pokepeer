@@ -23,6 +23,7 @@ pub const GAME: Game = Game {
     backgrounds: &["Graphics/Titles/armaTitulo.png", "Graphics/Titles/custom_background.png"],
     logos: &["Graphics/Titles/pokelogo.png"],
     logo_centered: false,
+    cover: None,
     accent: [0xf2, 0xb5, 0x35],
     matches,
     read_version,

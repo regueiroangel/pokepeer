@@ -12,7 +12,7 @@ use rune::{Color, Current, Cursor, Cx, El, Icon, ScrollSpec, SurfaceFit, Transit
 use crate::art::ready;
 use crate::icons;
 use crate::state::{AppUpdate, Page, State, Task};
-use crate::theme::{Look, Tone, from_rgb, type_};
+use crate::theme::{Look, Tone, type_};
 use crate::widgets::{badge, button, dot, line, para};
 
 pub const SIDEBAR: f32 = 232.0;
@@ -99,26 +99,17 @@ fn sidebar(s: &State, look: &Look) -> El {
         item
     };
 
-    let mut brand = row().w_full().px(6.0).gap(11.0).items_center();
+    let mut brand = row().w_full().px(18.0).h(76.0).gap(11.0).items_center();
     if let Some(logo) = ready(Some(&s.art.brand)) {
-        brand = brand.child(el().size(36.0, 36.0).pixels_fit(logo.pixels(), SurfaceFit::Fit));
+        brand = brand.child(el().size(32.0, 32.0).pixels_fit(logo.pixels(), SurfaceFit::Fit));
     }
-    brand = brand.child(
-        col()
-            .child(text("PokePeer").font(type_::TITLE).color(look.text))
-            .child(text("Instala PokePeer").font(type_::SMALL).color(look.faint)),
-    );
-
-    let mut bar = col()
-        .w(SIDEBAR)
-        .h_full()
+    let head = brand.child(text("PokePeer").font(type_::TITLE).color(look.text));
+    let bar = col().w(SIDEBAR).h_full().fill(look.side).border_sides([0.0, 1.0, 0.0, 0.0], look.line).child(head);
+    let mut menu = col()
+        .w_full()
+        .grow(1.0)
         .padding(14.0)
-        .pt(18.0)
         .gap(4.0)
-        .fill(look.side)
-        .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
-        .child(brand)
-        .child(el().h(18.0))
         .child(nav("nav-home", "Inicio", &icons::HOME, Page::Home))
         .child(nav("nav-settings", "Ajustes", &icons::SETTINGS, Page::Settings))
         .child(el().grow(1.0));
@@ -126,7 +117,7 @@ fn sidebar(s: &State, look: &Look) -> El {
     if let Some(update) = &s.updates.app {
         let ready_to_restart = s.updates.app_state == AppUpdate::Ready;
         let label = if ready_to_restart { "Reinicia para estrenarla" } else { "Nueva versión de PokePeer" };
-        bar = bar.child(
+        menu = menu.child(
             row()
                 .key("sidebar-update")
                 .role("button")
@@ -151,52 +142,31 @@ fn sidebar(s: &State, look: &Look) -> El {
         );
     }
 
-    bar
+    bar.child(menu)
 }
 
-/// Cabecera ilustrada de un juego, con el arte de la copia del jugador.
-pub fn artwork(s: &State, look: &Look, i: usize, height: f32, corners: [f32; 4]) -> El {
+/// Portada de un juego, en vertical (3:4).
+pub fn artwork(s: &State, look: &Look, i: usize, width: f32) -> El {
     let slot = &s.games[i];
-    let accent = from_rgb(slot.def.accent);
-    let mut stage = el()
-        .w_full()
-        .h(height)
-        .clip_corners(corners)
-        .linear_gradient(135.0, [(0.0, accent.mix(look.card, 0.35)), (1.0, accent.mix(Color::BLACK, 0.72))]);
+    let height = width * 4.0 / 3.0;
+    let full = || el().absolute(0.0, 0.0).w_full().h_full();
+    let mut stage = el().size(width, height).clip_rounded(12.0).fill(look.raised);
     let art = s.art.game(i);
     let background = art.and_then(|a| ready(a.background.as_ref()));
     let logo = art.and_then(|a| ready(a.logo.as_ref()));
-    if let Some(image) = background {
-        stage = stage.child(el().absolute(0.0, 0.0).w_full().h_full().pixels_fit(image.pixels(), SurfaceFit::Fill));
-    }
-    if let Some(image) = logo {
-        let framed = el().size(height * 1.18, height - 12.0).pixels_fit(image.pixels(), SurfaceFit::Fit);
-        if slot.def.logo_centered {
-            // El logo de Anil trae hueco debajo: se baja un poco para centrarlo.
-            stage = stage
-                .child(row().absolute(0.0, 0.0).w_full().h_full().justify_center().pt(height * 0.14).child(framed));
-        } else {
-            stage = stage
-                .child(
-                    el().absolute(0.0, 0.0)
-                        .w_full()
-                        .h_full()
-                        .linear_gradient(90.0, [(0.0, Color::BLACK.alpha(0.55)), (0.7, Color::BLACK.alpha(0.0))]),
-                )
-                .child(framed.absolute(10.0, 6.0));
+    if let Some(cover) = ready(s.art.cover(i)) {
+        stage = stage.child(full().pixels_fit(cover.pixels(), SurfaceFit::Fill));
+    } else if let Some(image) = background {
+        stage = stage.child(full().pixels_fit(image.pixels(), SurfaceFit::Fill));
+        if let Some(logo) = logo {
+            stage = stage.child(
+                el().absolute(width * 0.04, height * 0.04)
+                    .size(width * 0.92, height * 0.5)
+                    .pixels_fit(logo.pixels(), SurfaceFit::Fit),
+            );
         }
     } else {
-        // Sin la copia del juego: rotulo propio.
-        stage = stage.child(
-            col()
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .center()
-                .gap(2.0)
-                .child(text("Pokémon").font(type_::HEADING).color(Color::WHITE.alpha(0.82)))
-                .child(text(slot.def.short).font(rune::TextStyle::new(height * 0.34, 600.0)).color(Color::WHITE)),
-        );
+        stage = stage.child(full().center().child(text(slot.def.name).font(type_::TITLE).color(look.muted)));
     }
     let (label, tone) = match &slot.task {
         Some(Task::Installing { .. }) => ("Instalando…", Tone::Info),
@@ -204,7 +174,16 @@ pub fn artwork(s: &State, look: &Look, i: usize, height: f32, corners: [f32; 4])
         Some(Task::Downloading) => ("Descargando…", Tone::Info),
         _ => slot.status().badge(),
     };
-    stage.child(row().absolute(0.0, 0.0).w_full().padding(12.0).justify_end().child(badge(look, label, tone)))
+    stage.child(
+        col()
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .padding(10.0)
+            .justify_end()
+            .items_start()
+            .child(badge(look, label, tone)),
+    )
 }
 
 fn toast(look: &Look, message: &str, tone: Tone) -> El {

@@ -8,21 +8,26 @@ use super::artwork;
 use crate::icons;
 use crate::state::{AppUpdate, Page, State, Status, Task};
 use crate::theme::{Look, Tone, type_};
-use crate::widgets::{Button, button, card, line, notice, page_header, para, progress};
+use crate::widgets::{Button, button, card, line, notice, progress};
+
+/// Ancho de cada portada.
+const COVER: f32 = 270.0;
 
 pub fn view(s: &State, look: &Look) -> El {
-    let mut page = col().w_full().gap(20.0).child(page_header(
-        look,
-        "Tus juegos",
-        "Elige un juego para prepararlo o empezar a jugar.",
-        vec![
-            button("home-scan", "Buscar juegos")
-                .icon(&icons::SEARCH)
-                .enabled(!s.searching())
-                .on(look, |s, _| s.start_scan()),
-            button("home-add", "Añadir carpeta").icon(&icons::PLUS).on(look, |s, tx| s.choose_folder(None, tx)),
-        ],
-    ));
+    let mut page = col().w_full().gap(20.0).child(
+        row()
+            .w_full()
+            .gap(10.0)
+            .items_center()
+            .child(col().grow(1.0).child(text("Tus juegos").font(type_::DISPLAY).color(look.text)))
+            .child(
+                button("home-scan", "Buscar juegos")
+                    .icon(&icons::SEARCH)
+                    .enabled(!s.searching())
+                    .on(look, |s, _| s.start_scan()),
+            )
+            .child(button("home-add", "Añadir carpeta").icon(&icons::PLUS).on(look, |s, tx| s.choose_folder(None, tx))),
+    );
     if let Some(scan) = &s.scan {
         page = page.child(searching(look, scan.folders, &scan.current));
     }
@@ -45,48 +50,14 @@ pub fn view(s: &State, look: &Look) -> El {
         ));
     }
     page.child(
-        el().key("game-grid")
+        row()
+            .key("game-grid")
             .w_full()
             .gap(20.0)
-            .auto_fill_columns(330.0)
+            .flex_wrap()
+            .items_start()
             .children((0..s.games.len()).map(|i| game_card(s, look, i))),
     )
-    .child(how_it_works(look))
-    .child(para(
-        "Consejo: también puedes arrastrar la carpeta de un juego a esta ventana.",
-        type_::SMALL,
-        look.faint,
-    ))
-}
-
-fn how_it_works(look: &Look) -> El {
-    let steps = [
-        (&icons::DOWNLOAD, "1. Instala PokePeer", "Un clic. Tu amigo tiene que hacer lo mismo."),
-        (&icons::PLAY, "2. Abre el juego", "La ficha de cada juego explica cómo abrir el menú Online."),
-        (&icons::LINK, "3. Conectad desde el juego", "Todo se hace en el menú Online, con dos códigos por chat."),
-    ];
-    el().key("how-it-works").w_full().gap(14.0).auto_fill_columns(220.0).children(steps.into_iter().map(
-        |(glyph, head, body)| {
-            row()
-                .padding(14.0)
-                .gap(12.0)
-                .items_start()
-                .radius(14.0)
-                .border(1.0, look.line)
-                .child(
-                    el().size(30.0, 30.0)
-                        .radius(9.0)
-                        .center()
-                        .fill(look.accent.alpha(0.14))
-                        .child(icon(glyph, 16.0).color(look.accent)),
-                )
-                .child(col().grow(1.0).shrink().gap(2.0).child(para(head, type_::STRONG, look.text)).child(para(
-                    body,
-                    type_::SMALL,
-                    look.muted,
-                )))
-        },
-    ))
 }
 
 pub fn searching(look: &Look, folders: usize, current: &str) -> El {
@@ -137,7 +108,7 @@ pub fn main_action(s: &State, look: &Look, i: usize, key: &str, large: bool) -> 
 fn game_card(s: &State, look: &Look, i: usize) -> El {
     let slot = &s.games[i];
     let open = move |s: &mut State| s.page = Page::Game(i);
-    let art = artwork(s, look, i, 172.0, [18.0, 18.0, 0.0, 0.0])
+    let art = artwork(s, look, i, COVER)
         .key(format!("art-{}", slot.def.id))
         .role("button")
         .label(format!("Ver {}", slot.def.name))
@@ -147,13 +118,7 @@ fn game_card(s: &State, look: &Look, i: usize) -> El {
         .motion(motion::SNAPPY)
         .on_press(open);
 
-    let mut footer = col().w_full().padding(16.0).gap(12.0).child(
-        col().w_full().gap(2.0).child(line(slot.def.name, type_::HEADING, look.text)).child(line(
-            slot.def.tagline,
-            type_::SMALL,
-            look.muted,
-        )),
-    );
+    let mut footer = col().w_full().gap(10.0).child(line(slot.def.name, type_::HEADING, look.text));
     footer = match &slot.task {
         Some(task) => footer.child(task_line(look, slot.def.id, task)),
         None => {
@@ -180,7 +145,7 @@ fn game_card(s: &State, look: &Look, i: usize) -> El {
                 .child(line("Algo ha fallado: entra en Detalles.", type_::SMALL, look.muted)),
         );
     }
-    card(look).key(format!("tile-{}", slot.def.id)).w_full().child(art).child(footer)
+    col().key(format!("tile-{}", slot.def.id)).w(COVER).gap(12.0).child(art).child(footer)
 }
 
 fn task_line(look: &Look, id: &str, task: &Task) -> El {

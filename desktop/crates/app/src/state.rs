@@ -249,7 +249,7 @@ impl State {
             .collect::<Vec<_>>();
         let welcomed = settings.value.welcomed;
         let bus = Bus::new();
-        let art = Art::new(bus.waker(), games.len(), headless);
+        let art = Art::new(bus.art_waker(), games.len(), headless);
         let mut state = State {
             settings: settings.value,
             store,
@@ -779,6 +779,8 @@ impl State {
 
     pub fn apply(&mut self, msg: Msg) {
         match msg {
+            // Basta con recibirlo: `pump` marca el cambio.
+            Msg::ArtReady => {}
             Msg::ScanProgress { folders, current } => {
                 if let Some(scan) = &mut self.scan {
                     scan.folders = folders;

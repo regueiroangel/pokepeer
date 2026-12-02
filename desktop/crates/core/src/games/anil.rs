@@ -27,6 +27,7 @@ pub const GAME: Game = Game {
     backgrounds: &["Graphics/Titles/title.png", "Graphics/Pictures/fondoIntro.png"],
     logos: &["Graphics/Titles/logo1.png"],
     logo_centered: true,
+    cover: Some(include_bytes!("../../../../assets/portada-anil.jpg")),
     accent: [0x4c, 0x7d, 0xff],
     matches,
     read_version,

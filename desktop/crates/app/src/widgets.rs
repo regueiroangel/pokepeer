@@ -94,7 +94,7 @@ impl Button {
             return button.disabled(true).opacity(0.45);
         }
         let hover = match self.kind {
-            Kind::Primary => Color::WHITE.alpha(0.12),
+            Kind::Primary => look.bg.alpha(0.12),
             _ => look.hover,
         };
         button
@@ -109,7 +109,7 @@ impl Button {
 }
 
 pub fn card(look: &Look) -> El {
-    col().radius(18.0).fill(look.card).border(1.0, look.line).shadow(8.0, 24.0, look.shadow)
+    col().radius(18.0).fill(look.card).border(1.0, look.line)
 }
 
 pub fn panel(look: &Look, title: &str) -> El {

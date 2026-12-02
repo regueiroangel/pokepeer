@@ -80,18 +80,14 @@ fn hero(s: &State, look: &Look, i: usize) -> El {
         );
     }
     actions = actions.child(home::main_action(s, look, i, "hero", true));
-    card(look).key("hero").w_full().child(artwork(s, look, i, 224.0, [18.0, 18.0, 0.0, 0.0])).child(
-        row()
-            .w_full()
-            .padding(18.0)
-            .gap(16.0)
-            .items_center()
-            .child(col().grow(1.0).shrink().gap(2.0).child(line(slot.def.name, type_::TITLE, look.text)).child(line(
-                subtitle,
-                type_::BODY,
-                look.muted,
-            )))
-            .child(actions),
+    row().key("hero").w_full().gap(22.0).items_end().child(artwork(s, look, i, 180.0)).child(
+        col()
+            .grow(1.0)
+            .shrink()
+            .gap(6.0)
+            .child(line(slot.def.name, type_::DISPLAY, look.text))
+            .child(line(subtitle, type_::BODY, look.muted))
+            .child(actions.mt(10.0)),
     )
 }
 
