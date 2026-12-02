@@ -2,6 +2,14 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.5.0-beta.4] - 2026-12-02
+
+### Añadido
+- **Espejo de escena para el invitado en Añil:** `SceneMirror` traduce índices de `pbCommandMenu`, `pbFightMenu`, `pbPartyScreen`, envío de Pokémon, cambio de sprite y datos de la pantalla de comandos, y `BattlerPerspective` adapta los textos. La simulación y el hash siguen siendo canónicos.
+
+### Pruebas
+- 407 tests en verde, incluido el mapeo de índices del espejo v21.
+
 ## [0.5.0-beta.3] - 2026-12-02
 
 ### Corregido

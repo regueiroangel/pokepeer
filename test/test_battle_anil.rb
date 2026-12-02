@@ -85,6 +85,27 @@ class TestBattleAnil < TinyTest::Case
     battle
   end
 
+  class FakeV21MirrorScene
+    attr_reader :command_index, :sent_out, :changed, :party_index
+    def pbCommandMenu(index, _first); @command_index = index; 0; end
+    def pbPartyScreen(index, _lax, _cancel); @party_index = index; 0; end
+    def pbSendOutBattlers(list, _start); @sent_out = list; end
+    def pbChangePokemon(index, _pkmn); @changed = index; end
+  end
+
+  def test_espejo_v21_mapea_los_indices_de_la_escena
+    scene = FakeV21MirrorScene.new
+    proxy = P2P::SceneMirror::Proxy.new(scene, true)
+    proxy.pbCommandMenu(1, true)
+    assert_equal(0, scene.command_index, "el menu del invitado debe pedir el indice 0")
+    proxy.pbPartyScreen(1, false, false)
+    assert_equal(0, scene.party_index, "la pantalla de equipo debe pedir el indice 0")
+    proxy.pbSendOutBattlers([[1, :pkmn]], false)
+    assert_equal([[0, :pkmn]], scene.sent_out, "el envio debe espejar el indice")
+    proxy.pbChangePokemon(1, :pkmn)
+    assert_equal(0, scene.changed, "el cambio de sprite debe espejar el indice")
+  end
+
   def test_lockstep_v21_con_elecciones_simbolo
     make_links(:team_a => one("Alfa", 1, 60, 80),
                :team_b => one("Beta", 2, 60, 70))

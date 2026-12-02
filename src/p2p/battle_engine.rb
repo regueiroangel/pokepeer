@@ -979,6 +979,47 @@ module P2P
         @battle.pbSecondPartyBegin(SceneMirror.map_index(index))
       end
 
+      # v21: datos de la pantalla de comandos que llevan indice.
+      def pbCanShift?(index)
+        @battle.pbCanShift?(SceneMirror.map_index(index))
+      end
+
+      def pbRegisteredMegaEvolution?(index)
+        @battle.pbRegisteredMegaEvolution?(SceneMirror.map_index(index))
+      end
+
+      def pbPartyOrder(index)
+        @battle.pbPartyOrder(SceneMirror.map_index(index))
+      end
+
+      def pbPlayerDisplayParty(index)
+        @battle.pbPlayerDisplayParty(SceneMirror.map_index(index))
+      end
+
+      def pbTeamIndexRangeFromBattlerIndex(index)
+        @battle.pbTeamIndexRangeFromBattlerIndex(SceneMirror.map_index(index))
+      end
+
+      def pbTeamLengthFromBattlerIndex(index)
+        @battle.pbTeamLengthFromBattlerIndex(SceneMirror.map_index(index))
+      end
+
+      def pbCanSwitchIn?(index, party, scene = nil)
+        @battle.pbCanSwitchIn?(SceneMirror.map_index(index), party, scene)
+      end
+
+      def allOtherSideBattlers(index = 0)
+        @battle.allOtherSideBattlers(SceneMirror.map_index(index))
+      end
+
+      def allSameSideBattlers(index = 0)
+        @battle.allSameSideBattlers(SceneMirror.map_index(index))
+      end
+
+      def pbGetOpposingIndicesInOrder(index)
+        @battle.pbGetOpposingIndicesInOrder(SceneMirror.map_index(index))
+      end
+
       def respond_to?(method, include_private = false)
         super || @battle.respond_to?(method, include_private)
       end
@@ -1016,7 +1057,19 @@ module P2P
         :pbTrainerSendOut => [0],
         :pbRecall => [0],
         :pbResetMoveIndex => [0],
-        :pbThrow => [3]
+        :pbThrow => [3],
+        # v21: la escena pide estos datos con el indice de pantalla.
+        :pbPartyScreen => [0],
+        :pbCanShift? => [0],
+        :pbRegisteredMegaEvolution? => [0],
+        :pbPartyOrder => [0],
+        :pbPlayerDisplayParty => [0],
+        :pbTeamIndexRangeFromBattlerIndex => [0],
+        :pbTeamLengthFromBattlerIndex => [0],
+        :pbCanSwitchIn? => [0],
+        :pbGetOpposingIndicesInOrder => [0],
+        :allOtherSideBattlers => [0],
+        :allSameSideBattlers => [0]
       } unless const_defined?(:INDEX_ARGS)
 
       # Metodos que reciben el combatiente como objeto y lo ubican por su
@@ -1063,6 +1116,16 @@ module P2P
         @mirror ? SceneMirror.map_index(target) : target
       end
 
+      # v21 manda un array [[indice, pokemon], ...]; hay que espejar cada
+      # indice antes de que la escena monte los sprites y las cajas.
+      def pbSendOutBattlers(send_outs, start_battle = false)
+        list = send_outs
+        if @mirror
+          list = send_outs.map { |b| [SceneMirror.map_index(b[0]), b[1]] }
+        end
+        @scene.pbSendOutBattlers(list, start_battle)
+      end
+
       def respond_to?(method, include_private = false)
         super || @scene.respond_to?(method, include_private)
       end
@@ -1077,7 +1140,9 @@ module P2P
           end
           (battlers || []).each do |position|
             value = args[position]
-            if value && value.respond_to?(:index) && !value.is_a?(Battler)
+            if value.is_a?(Integer)
+              args[position] = SceneMirror.map_index(value)
+            elsif value && value.respond_to?(:index) && !value.is_a?(Battler)
               args[position] = Battler.new(value, SceneMirror.map_index(value.index))
             end
           end
@@ -1227,8 +1292,8 @@ module P2P
       end
       v21 = defined?(::Battle) && defined?(::Battle::Battler) &&
             PokeBattle_Battle.equal?(::Battle)
-      if !v21 && Object.const_defined?(:PokeBattle_Battler)
-        # Textos en perspectiva (pbThis) para el invitado espejado: solo v16.
+      if Object.const_defined?(:PokeBattle_Battler)
+        # Textos en perspectiva (pbThis) para el invitado espejado.
         P2P::BattlerPerspective.install(Object.const_get(:PokeBattle_Battler))
       end
       if v21 && defined?(P2P::AnilBattle)
@@ -1660,7 +1725,7 @@ module P2P
       remote_trainer = setup[:local_index] == 0 ? guest_trainer : host_trainer
       v21 = defined?(::Battle) && defined?(::Battle::Battler) &&
             defined?(::PokeBattle_Battle) && ::PokeBattle_Battle.equal?(::Battle)
-      mirror = false
+      mirror = setup[:local_index] == 1
       environment = nil
       if v21
         scene = if defined?(::BattleCreationHelperMethods) &&
@@ -1669,11 +1734,12 @@ module P2P
                 else
                   ::Battle::Scene.new
                 end
+        scene = P2P::SceneMirror::Proxy.new(scene, mirror) if mirror
         battle = ::P2PLinkBattle.new(scene, host_party, guest_party,
                                     [host_trainer], [guest_trainer])
         battle.p2p_setup(link, :seed => setup[:seed], :local_index => setup[:local_index],
                          :names => { 0 => host_trainer.name, 1 => guest_trainer.name },
-                         :mirror => false, :hud => false, :free_mega => false)
+                         :mirror => mirror, :hud => false, :free_mega => false)
         battle.instance_variable_set(:@internalBattle, false)
         battle.instance_variable_set(:@expGain, false)
         battle.instance_variable_set(:@moneyGain, false)
@@ -1684,7 +1750,7 @@ module P2P
         battle.instance_variable_set(:@showAnims, defined?($PokemonSystem) &&
                                                   $PokemonSystem.battlescene == 0)
         battle.instance_variable_set(:@environment, :None)
-        log("escena v21 (Battle::Scene); fondo y espejo del invitado no adaptados")
+        log("escena v21 (Battle::Scene)#{mirror ? ' espejada (invitado abajo)' : ''}")
       else
         scene = pbNewBattleScene
         # Invitado: ve el combate desde su lado (abajo) con un Proxy que
