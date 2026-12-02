@@ -58,7 +58,7 @@ Datos leídos de la instalación real, no supuestos:
 
 ## 3. Cambios aplicados (mínimos)
 
-Todo queda en una rama aparte (`feat/pokemon-anil`). No se ha modificado el protocolo de red, el cifrado ni el instalador en profundidad.
+La integración está en la línea principal desde **0.5.0-beta.1**. No se ha modificado el protocolo de red, el cifrado ni el instalador en profundidad.
 
 1. **`src/p2p/game.rb` (nuevo).** Perfil del juego. Detecta Essentials v20/v21 en tiempo de ejecución (se carga en preload, cuando `Settings` todavía no existe). Expone:
    - `version` → lee `Settings::GAME_VERSION` en Añil; `"2.18"` en Z.

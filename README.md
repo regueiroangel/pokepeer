@@ -27,14 +27,13 @@
 </p>
 
 > **Proyecto de fans, no oficial.** No incluye el juego: necesitas tu propia copia
-> de *Pokémon Z v2.18* o *Pokémon Añil v4.14* (rama `feat/pokemon-anil`, sin publicar). Lee el [aviso legal](#aviso-legal).
+> de *Pokémon Z v2.18* o *Pokémon Añil v4.14*. Lee el [aviso legal](#aviso-legal).
 > **Beta:** las versiones publicadas son de prueba.
 
 ## Qué es
 
 PokePeer es una capa online para **Pokémon Z v2.18** (Essentials v16, mkxp-z 1.3.0)
-y, en la rama `feat/pokemon-anil`, para **Pokémon Añil v4.14** (Essentials v21,
-mkxp-z 2.4.2). Añade una pantalla **Online** dentro
+y **Pokémon Añil v4.14** (Essentials v21, mkxp-z 2.4.2). Añade una pantalla **Online** dentro
 del juego con la que dos jugadores se conectan **directamente entre sus PCs** (peer
 a peer), sin depender de ningún servidor de juego.
 
