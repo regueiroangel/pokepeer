@@ -94,18 +94,45 @@ class TestRuntimeMenu < TinyTest::Case
   def test_menu_comandos_y_salida
     stub = StubRuntime.new
     menu = P2P::MenuModel.new(stub, :prompt => proc { "192.168.1.5:45690" })
-    assert_equal(["Crear sala online", "Unirse online", "Crear sala LAN", "Unirse por IP:puerto", "Salir"], P2P::MenuModel::COMMANDS)
-    menu.choose(2)
-    menu.choose(3)
+    assert_equal(["Combatir", "Intercambiar", "Salir"], P2P::MenuModel::COMMANDS)
+    # Sin conexion y sin submenus, Combatir lo explica y no toca el runtime.
+    assert_include(menu.choose(P2P::MenuModel::COMMANDS.index("Combatir")), "conectate")
+    assert_equal([], stub.calls)
+    assert_equal(:exit, menu.choose(P2P::MenuModel::COMMANDS.index("Salir")))
+    assert_equal([[:leave]], stub.calls)
+  end
+
+  # Combatir/Intercambiar sin conexion abren el submenus de conexion y
+  # siguen solos al conectar.
+  def test_combatir_abre_el_submenus_de_conexion
+    stub = StubRuntime.new
+    preguntas = []
+    elecciones = [P2P::MenuModel::CONNECT_OPTIONS.index("Crear sala LAN"),
+                  P2P::MenuModel::CONNECT_OPTIONS.index("Unirse por IP:puerto"),
+                  P2P::MenuModel::CONNECT_OPTIONS.index("Volver")]
+    menu = P2P::MenuModel.new(stub, :prompt => proc { "192.168.1.5:45690" },
+      :choose => proc do |mensaje, opciones|
+        preguntas << mensaje
+        eleccion = elecciones.shift
+        eleccion.nil? ? 0 : eleccion
+      end)
+    menu.choose(P2P::MenuModel::COMMANDS.index("Combatir"))
+    assert_equal([[:host]], stub.calls)
+    assert_include(preguntas[0], "combatir")
+    menu.choose(P2P::MenuModel::COMMANDS.index("Combatir"))
     assert_equal([[:host], [:join, "192.168.1.5:45690"]], stub.calls)
-    assert_equal(:exit, menu.choose(4))
-    assert_equal([[:host], [:join, "192.168.1.5:45690"], [:leave]], stub.calls)
+    # "Volver" (o cancelar) no toca el runtime.
+    menu.choose(P2P::MenuModel::COMMANDS.index("Intercambiar"))
+    assert_equal([[:host], [:join, "192.168.1.5:45690"]], stub.calls)
+    assert_include(menu.status, "Sin conectar")
+    assert_equal(3, preguntas.size)
   end
 
   def test_menu_no_se_unela_con_direccion_vacia
     stub = StubRuntime.new
-    menu = P2P::MenuModel.new(stub, :prompt => proc { "" })
-    assert_equal("direccion vacia", menu.choose(3))
+    menu = P2P::MenuModel.new(stub, :prompt => proc { "" },
+      :choose => proc { |m, o| P2P::MenuModel::CONNECT_OPTIONS.index("Unirse por IP:puerto") })
+    assert_equal("direccion vacia", menu.choose(P2P::MenuModel::COMMANDS.index("Combatir")))
     assert_equal([], stub.calls)
   end
 
@@ -118,6 +145,30 @@ class TestRuntimeMenu < TinyTest::Case
     assert(File.exist?(path))
     assert_include(File.read(path), "linea de prueba")
     File.delete(path) if File.exist?(path)
+  end
+
+  # Regresion de la primera partida real (beta 0.3.0-beta.2): Runtime#log
+  # quedo privado (un def lo pisaba al attr_reader) y battle.rb:936 y
+  # trade_ui.rb llamaban runtime.log, asi que el menu moria al acabar el
+  # combate con "private method `log' called for #<P2P::Runtime>".
+  def test_log_es_publico_para_las_extensiones
+    runtime = new_runtime
+    begin
+      logger = runtime.log
+    rescue NoMethodError => error
+      raise "Runtime#log sigue privado: #{error.message}"
+    end
+    assert(logger.respond_to?(:call), "runtime.log debe dar el objeto de log")
+    lineas = []
+    runtime2 = P2P::Runtime.new(:log => proc { |linea| lineas << linea },
+                                :scripts_path => "no-existe.rxdata")
+    runtime2.log.call("prueba desde fuera")
+    assert_equal(["prueba desde fuera"], lineas)
+    # La extension del combate se engancha sin morir y con el log del
+    # runtime (BattleNet.attach hace runtime.log).
+    P2P::BattleNet.attach(runtime2, Object.new)
+    assert(P2P::BattleNet.link, "la extension del combate no se engancho")
+    P2P::BattleNet.reset!
   end
 
   def test_loader_y_menu_sin_hilos_ni_marshal

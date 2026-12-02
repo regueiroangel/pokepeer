@@ -4,7 +4,7 @@
 module P2P
   # Pegar con Ctrl+V en la caja de texto del juego.
   #
-  # pbMessageFreeText (054 - TextEntry.rb:816 en Z / 094 - Messages.rb:904 en Anil) abre
+  # Kernel.pbMessageFreeText (054 - TextEntry.rb:816) abre
   # Window_TextEntry_Keyboard, cuyo update (054 - TextEntry.rb:754-785) solo
   # atiende flechas, retroceso, Intro/Esc y el texto de Input.gets. En
   # mkxp-z 1.3.0 Input.gets es el buffer de eventos SDL_TEXTINPUT
@@ -153,10 +153,25 @@ module P2P
   end
 
   class MenuModel
-    COMMANDS = ["Crear sala online", "Unirse online", "Crear sala LAN",
-                "Unirse por IP:puerto", "Salir"] unless const_defined?(:COMMANDS)
+    # Menu principal: dos actividades y salir. La conexion ya no es una
+    # opcion mas: si no hay sesion, Combatir/Intercambiar abren primero el
+    # submenus de conexion (CONNECT_OPTIONS) y siguen solos al conectar.
+    COMMANDS = ["Combatir", "Intercambiar", "Salir"] unless const_defined?(:COMMANDS)
+    CONNECT_OPTIONS = ["Crear sala online", "Unirse online", "Crear sala LAN",
+                       "Unirse por IP:puerto", "Volver"] unless const_defined?(:CONNECT_OPTIONS)
     HOST_OPTIONS = ["Pegar codigo de vuelta", "Crear sala nueva",
                     "Copiar mi codigo otra vez", "Cancelar"] unless const_defined?(:HOST_OPTIONS)
+    # Regla de niveles del combate (docs/combate.md): quien reta elige y la
+    # eleccion viaja en el reto. El nombre manda, nunca la posicion.
+    # "No retar" va la ultima: cancelar (X) devuelve la ultima opcion, y antes
+    # eso era "Todos a nivel 100" y mandaba el reto sin querer.
+    # "Aleatorio": cada uno combate con 6 Pokemon al azar a nivel 50, todos
+    # en su ultima evolucion (random_team.rb; docs/combate.md).
+    LEVEL_OPTIONS = ["Como estan", "Todos a nivel 50", "Todos a nivel 100",
+                     "Aleatorio", "No retar"] unless const_defined?(:LEVEL_OPTIONS)
+    LEVEL_BY_NAME = { "Como estan" => 0, "Todos a nivel 50" => 50,
+                      "Todos a nivel 100" => 100,
+                      "Aleatorio" => :random } unless const_defined?(:LEVEL_BY_NAME)
 
     attr_reader :status
 
@@ -166,6 +181,7 @@ module P2P
     #   :clipboard objeto con read / write (P2P::Clipboard en el juego)
     #   :on_message proc { |estado| }  (notificacion, opcional)
     #   :choose    proc { |mensaje, opciones| indice } (opcional)
+    #   :trade     proc { texto } que hace el intercambio (trade_ui.rb)
     #   :log       proc { |linea| } para P2P\p2p.log (opcional)
     def initialize(runtime, opts = {})
       @runtime = runtime
@@ -175,25 +191,25 @@ module P2P
       @on_message = opts[:on_message] || proc { |message| }
       @log = opts[:log] || proc { |message| }
       @choose = opts[:choose]
+      @trade = opts[:trade]
       @status = ""
     end
 
     def choose(index)
-      case index.to_i
-      when 0 then online_host
-      when 1 then online_join
-      when 2
-        @status = @runtime.host ? @runtime.status : @runtime.last_error.to_s
-      when 3
-        address = @prompt.call("IP:puerto (ej. 192.168.1.10:45690)", "").to_s.strip
-        if address.empty?
-          @status = "direccion vacia"
-        elsif @runtime.join(address)
-          @status = @runtime.status
-        else
-          @status = @runtime.last_error.to_s
+      case COMMANDS[index.to_i]
+      when "Combatir"
+        if connect_first("combatir")
+          battle_challenge
+          @on_message.call(@status)
+          return @status
         end
-      when 4
+      when "Intercambiar"
+        if connect_first("intercambiar")
+          @status = @trade ? @trade.call.to_s : "Intercambiar no esta disponible"
+          @on_message.call(@status)
+          return @status
+        end
+      when "Salir"
         @runtime.leave
         @status = "saliendo..."
         @on_message.call(@status)
@@ -205,7 +221,125 @@ module P2P
       @status
     end
 
+    # Hay una sesion conectada ahora mismo.
+    def connected?
+      session = @runtime.respond_to?(:session) ? @runtime.session : nil
+      !!(session && session.connected?)
+    end
+
+    # Controlador del combate de la sesion actual (battle.rb), o nil.
+    def battle_link
+      return nil unless defined?(P2P::BattleNet)
+      link = P2P::BattleNet.link
+      session = @runtime.respond_to?(:session) ? @runtime.session : nil
+      return nil unless link && session && link.session.equal?(session)
+      link
+    end
+
     private
+
+    # Devuelve true si ya hay sesion conectada. Si no, abre el submenus de
+    # conexion (crear sala / unirse, online o LAN) y, si conecta, devuelve
+    # true para seguir con la actividad pedida (combatir o intercambiar).
+    def connect_first(actividad)
+      return true if connected?
+      unless @choose
+        @status = "Para #{actividad}, conectate antes con otro jugador " +
+                  "(recepcionista del Centro Pokemon)."
+        return false
+      end
+      opcion = CONNECT_OPTIONS[@choose.call(
+        "Para #{actividad} necesitas estar conectado. Como quieres conectar?",
+        CONNECT_OPTIONS).to_i]
+      case opcion
+      when "Crear sala online" then online_host
+      when "Unirse online" then online_join
+      when "Crear sala LAN"
+        @status = @runtime.host ? @runtime.status : @runtime.last_error.to_s
+      when "Unirse por IP:puerto"
+        address = @prompt.call("IP:puerto (ej. 192.168.1.10:45690)", "").to_s.strip
+        if address.empty?
+          @status = "direccion vacia"
+        elsif @runtime.join(address)
+          @status = @runtime.status
+        else
+          @status = @runtime.last_error.to_s
+        end
+      else
+        # "Volver" (o cancelar): sin conectar. La sala queda esperando en
+        # segundo plano si se llego a abrir; se puede volver luego.
+        @status = "Sin conectar. Elige Combatir o Intercambiar cuando quieras."
+        return false
+      end
+      connected?
+    end
+
+    # "Combatir": reta al otro jugador (o cancela el reto si ya hay uno).
+    # Si acepta, el menu se cierra solo y el combate empieza en el mapa.
+    def battle_challenge
+      session = @runtime.respond_to?(:session) ? @runtime.session : nil
+      link = battle_link
+      if !session || !session.connected? || !link
+        @status = "Para combatir, conectate antes con otro jugador " +
+                  "(Crear sala / Unirse)."
+        return
+      end
+      if defined?(P2P::BattleTeam) && !P2P::BattleTeam.available?
+        @status = "Falta la base comun de PokePeer para mandar el equipo. " +
+                  "Actualiza el mod."
+        return
+      end
+      if link.state == :challenging
+        if @choose && @choose.call("Ya retaste a #{link.peer_name}. " +
+                                   "\302\277Cancelar el reto?", ["Si", "No"]).to_i == 0
+          link.cancel!("#{link.peer_name} retiro el reto.")
+          @status = "Reto cancelado."
+        else
+          @status = link.status_text.to_s
+        end
+        return
+      end
+      link.release!
+      nivel = p2p_ask_level
+      if nivel.nil?
+        @status = "No se envio ningun reto."
+        return
+      end
+      return battle_challenge_random(link) if nivel == :random
+      if link.challenge!(nivel)
+        @status = "Reto enviado a #{link.peer_name}" +
+                  (nivel.to_i > 0 ? " (todos a nivel #{nivel})" : "") +
+                  ". Esperando respuesta...\nSi acepta, el combate empieza solo."
+      else
+        @status = link.result ? link.result[:text].to_s : "no se pudo retar"
+      end
+    end
+
+    # Reto aleatorio: los equipos no se generan aqui; al aceptar, los dos
+    # juegos generan los dos equipos con la semilla del combate.
+    def battle_challenge_random(link)
+      if link.challenge!(P2P::BattleLink::RANDOM_LEVEL, :random => true)
+        @status = "Reto aleatorio enviado a #{link.peer_name} (nivel " +
+                  "#{P2P::BattleLink::RANDOM_LEVEL}). Esperando respuesta...\n" +
+                  "Si acepta, se generan los dos equipos y el combate empieza solo."
+      else
+        @status = link.result ? link.result[:text].to_s : "no se pudo retar"
+      end
+    end
+
+    # "Como estan", "todos al mismo nivel" (50/100) o :random (modo
+    # aleatorio). Se elige por nombre y la eleccion viaja en el reto
+    # (BATTLE_CHALLENGE rules); el invitado la ve en el aviso de aceptacion.
+    # Sin elegir (no hay menus) queda 0.
+    # nil = "No retar" (o cancelar): no se manda nada.
+    def p2p_ask_level
+      return 0 unless @choose
+      nombre = P2P::MenuModel::LEVEL_OPTIONS[@choose.call(
+        "\302\277Como quereis combatir? (equipos curados, sin objetos)",
+        P2P::MenuModel::LEVEL_OPTIONS).to_i]
+      return nil unless P2P::MenuModel::LEVEL_BY_NAME.has_key?(nombre)
+      P2P::MenuModel::LEVEL_BY_NAME[nombre]
+    end
 
     # Anfitrion: crea la sala, ensena y copia el codigo y pide el de vuelta.
     # Si ya hay una sala esperando, solo pide el codigo de vuelta.
@@ -322,20 +456,25 @@ module P2P
   end
 end
 
-# Escena minima: cinco comandos y una ventana de estado. En Pokemon Z se abre
-# hablando con la recepcionista del Centro (npc.rb); en Pokemon Anil se abre
-# con F7. El loader la crea en Scene_Map#update. F8 está ocupado por el turbo.
-# APIs verificadas en Pokemon Z v2.18 y en Pokemon Anil v4.1.1:
-#   Window_CommandPokemon  -> Z 051 - SpriteWindow.rb:3232 / Anil 318 - UI_PokeMart.rb:482
-#   Window_UnformattedTextPokemon -> Z 051 / Anil 299 - UI_PauseMenu.rb:12
-#   pbMessageFreeText -> Z Kernel (054 - TextEntry.rb:816) / Anil Object (094 - Messages.rb:904)
-#   Graphics.width/height  -> mkxp-z RGSS
-#   Input::F7 -> Z 169 - PSystem_Controls.rb:31 / mkxp-z 2.4.2
-#   Scene_Map#main/update -> Z 057 - Scene_Map.rb:62/100 / Anil 038 - Scene_Map.rb
+# Escena del menu Online. Se abre hablando con la recepcionista del Centro
+# Pokemon y eligiendo "Online" (npc.rb); el loader la crea en
+# Scene_Map#update. F7 solo con $DEBUG. F8 está ocupado por el turbo.
+# Con el arte de P2P/gfx se dibuja la pantalla de ui.rb (fondo pixel animado,
+# tarjetas, tarjeta de enlace y dialogos propios); si no, comandos y una
+# ventana de estado con las ventanas del juego.
+# APIs verificadas en Pokemon Z v2.18:
+#   Window_CommandPokemon  -> 051 - SpriteWindow.rb:3232
+#   Window_UnformattedTextPokemon -> 051 - SpriteWindow.rb:3435
+#   Kernel.pbMessageFreeText -> 054 - TextEntry.rb:816
+#   Graphics.width/height  -> mkxp-z RGSS (usado en 051 - SpriteWindow.rb:3327)
+#   Input::F7 -> 169 - PSystem_Controls.rb:31
+#   Scene_Map#main/update -> 057 - Scene_Map.rb:62/100
 if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
    defined?(Scene_Map) && defined?(Input)
   class P2POnlineMenu
-    STATUS_HEIGHT = 192
+    # Altura minima de la ventana de estado cuando el resto de la pantalla
+    # no alcanza (la normal es todo lo que sobra bajo los comandos).
+    STATUS_HEIGHT = 96
     attr_reader :previous
 
     def initialize(previous = nil)
@@ -343,34 +482,61 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       @previous = previous
       @previous = $scene if @previous.nil? && defined?($scene)
       @runtime = P2P::Runtime.instance
-      prompt = proc do |message, prefill|
+      # Ruby 1.8.7 no admite parámetros opcionales en un bloque y un proc
+      # con 2 parámetros lanza ArgumentError si se llama con 3 (MenuModel
+      # pasa el tipo de código en ask_code). El splat acepta 2 o 3.
+      prompt = proc do |message, prefill, *resto|
         p2p_free_text(message, prefill)
       end
-      # pbMessage(message, ...): en Z es de Kernel y en Anil de Object.
+      # Con la pantalla nueva (ui.rb) los dialogos son los suyos: el fondo
+      # sigue animado detras. Sin ella, los del juego como siempre.
+      # 053 - Messages.rb:996 Kernel.pbMessage(message, ...)
+      ticker = proc { @view.update(false) if @view }
       show = proc do |message|
-        p2p_send_game(:pbMessage, message)
+        if @view
+          P2P::UI::Notice.run(message, ticker)
+        else
+          p2p_message(message)
+        end
       end
       # Misma funcion con opciones: devuelve el indice; cancelar = ultima.
       choose = proc do |message, options|
-        p2p_send_game(:pbMessage, message, options, options.length) || 0
+        if @view
+          P2P::UI::Picker.run(message, options, ticker)
+        else
+          p2p_message(message, options, options.length) || 0
+        end
       end
       log = proc { |message| p2p_menu_log(message) }
       if defined?(P2P::Clipboard) && P2P::Clipboard.respond_to?(:log=)
         P2P::Clipboard.log = log
       end
+      # Intercambiar (trade_ui.rb): el flujo usa las pantallas del juego.
+      trade = proc { p2p_trade }
       @model = P2P::MenuModel.new(@runtime, :prompt => prompt, :show => show,
-                                  :log => log, :choose => choose,
+                                  :log => log, :choose => choose, :trade => trade,
                                   :clipboard => (defined?(P2P::Clipboard) ? P2P::Clipboard : nil))
-      # Sin ancho fijo: Window_CommandPokemon calcula el ancho por el texto
-      # (051 - SpriteWindow.rb:3235-3240). Con 220 fijos se cortaba.
-      @command = Window_CommandPokemon.new(P2P::MenuModel::COMMANDS)
-      ancho = @command.width.to_i > 0 ? @command.width.to_i : 220
-      @command.x = [Graphics.width - ancho, 0].max
-      @command.y = 32
-      # Window_UnformattedTextPokemon.new("") se ajusta al texto vacio (33x33)
-      # y no crece despues: el estado salia en una barra vacia. Se crea con
-      # tamano fijo para 5 lineas en la parte de abajo.
-      alto = STATUS_HEIGHT
+      # Pantalla nueva con fondo pixel animado (ui.rb). Si no se puede montar
+      # (falta el arte, otra version del motor...) se explica en el log y se
+      # usan las ventanas de siempre: el menu nunca se queda sin abrir.
+      @view = p2p_build_view
+      if @view
+        refresh
+        p2p_menu_log("init ok (pantalla nueva)")
+        return
+      end
+      # Menu a pantalla completa: la lista de comandos ocupa todo el ancho
+      # arriba (Window_CommandPokemon.new acepta ancho fijo,
+      # 051 - SpriteWindow.rb:3233) y la ventana de estado llena el resto
+      # por debajo. Antes los comandos iban a la derecha y el estado abajo,
+      # y con ventanas grandes uno tapaba al otro.
+      @command = Window_CommandPokemon.new(P2P::MenuModel::COMMANDS, Graphics.width)
+      @command.x = 0
+      @command.y = 0
+      # El estado empieza donde acaban los comandos y llega hasta el fondo:
+      # no hay hueco ni solape posible pase lo que pase con el texto.
+      alto = Graphics.height - @command.height.to_i
+      alto = STATUS_HEIGHT if alto < STATUS_HEIGHT
       if Window_UnformattedTextPokemon.respond_to?(:newWithSize)
         @status = Window_UnformattedTextPokemon.newWithSize("", 0,
           Graphics.height - alto, Graphics.width, alto)
@@ -405,8 +571,8 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
         # Antes volvia al mapa sin decir nada: parecia que "Online" no hacia
         # nada. Ahora se explica en pantalla.
         begin
-          p2p_send_game(:pbMessage, "El menu Online se cerro por un error " +
-                        "(#{error.class}: #{error.message}). Detalles en P2P/p2p.log.")
+          p2p_message("El menu Online se cerro por un error " +
+                      "(#{error.class}: #{error.message}). Detalles en P2P/p2p.log.")
         rescue Exception
         end
         return_to_previous if $scene.equal?(self)
@@ -421,15 +587,31 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
     # tambien late en menus, mensajes y combates); aqui solo se muestra el
     # estado en vivo cuando cambia (p. ej. "esperando" -> "connected").
     def update
-      @command.update
-      refresh_live
-      if Input.trigger?(Input::B)
+      if @view
+        @view.update
+      else
+        @command.update
+      end
+      # Reto recibido o combate listo: se sigue en el mapa (battle_engine.rb).
+      link = @model.respond_to?(:battle_link) ? @model.battle_link : nil
+      if link && (link.ready? || link.incoming? || link.generating?)
+        p2p_menu_log("combate #{link.state}: se cierra el menu y sigue en el mapa")
         return_to_previous
-      elsif Input.trigger?(Input::C)
-        index = @command.index
-        if index == 0 || index == 1
-          # STUN tarda 1-4 s: que se vea que esta trabajando.
-          @status.text = p2p_title + "Preparando la conexion..." if @status
+        return
+      end
+      refresh_live
+      p2p_trade_tick
+      if Input.trigger?(Input::B)
+        P2P::UI.play(:cancel) if @view
+        return_to_previous
+      elsif Input.trigger?(Input::C) || (@view && @view.clicked?)
+        return if @view && !@view.ready?
+        index = current_index
+        P2P::UI.play(:decision) if @view
+        # Combatir/Intercambiar pueden tener que conectar primero (STUN
+        # tarda 1-4 s): que se vea que esta trabajando.
+        if (index == 0 || index == 1) && @model.respond_to?(:connected?) && !@model.connected?
+          p2p_show_status("Preparando la conexion...")
           Graphics.update
         end
         begin
@@ -438,7 +620,7 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
         rescue Exception => error
           p2p_menu_log("opcion #{index} ERROR #{error.class}: #{error.message} | " +
                        (error.backtrace || []).first(6).join(" | "))
-          @status.text = p2p_title + "Error: #{error.message}" if @status
+          p2p_show_status("Error: #{error.message}")
           return
         end
         if result == :exit
@@ -451,10 +633,26 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
 
     def refresh
       @live = live_status
-      @status.text = p2p_title + @model.status.to_s if @status
+      p2p_show_status(@model.status.to_s)
+    end
+
+    # Opcion con el cursor (pantalla nueva o ventana de comandos).
+    def current_index
+      @view ? @view.index : @command.index
+    end
+
+    # Mensaje del menu: en la pantalla nueva va a la barra de abajo (la
+    # tarjeta de enlace ya ensena el estado en vivo); si no, a la ventana.
+    def p2p_show_status(text)
+      if @view
+        @view.message = text
+      elsif @status
+        @status.text = p2p_title + text.to_s
+      end
     end
 
     def refresh_live
+      return if @view
       actual = live_status
       return if actual.nil? || actual == @live
       @live = actual
@@ -463,7 +661,15 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
 
     def live_status
       return nil unless @runtime.respond_to?(:status)
-      @runtime.status.to_s
+      text = @runtime.status.to_s
+      # Linea del combate en lugar de la ultima (la ventana tiene 4 libres).
+      link = @model.respond_to?(:battle_link) ? @model.battle_link : nil
+      battle = link ? link.status_text : nil
+      if battle
+        lines = text.split("\n")[0, 3]
+        text = (lines + [battle]).join("\n")
+      end
+      text
     end
 
     # Primera linea de la ventana de estado: version del mod.
@@ -472,21 +678,43 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
     end
 
     def dispose
+      @view.dispose if @view
+      @view = nil
       @command.dispose if @command
       @status.dispose if @status
     end
 
+    attr_reader :view
+
     private
 
-    # Pokemon Z (Essentials v16) define pbMessage/pbMessageFreeText en Kernel;
-    # Pokemon Anil (Essentials v21) los define como metodos privados de Object
-    # (def de primer nivel). Llamar siempre a Kernel.pbMessage* falla en Anil.
-    def p2p_send_game(nombre, *args, &block)
-      if Kernel.respond_to?(nombre)
-        return Kernel.send(nombre, *args, &block)
+    # Kernel.pbMessage en Essentials v16; metodo privado de Object en v21.
+    def p2p_call_game(nombre, *args)
+      if defined?(P2P::Game)
+        P2P::Game.call(nombre, *args)
+      elsif Kernel.respond_to?(nombre)
+        Kernel.send(nombre, *args)
       end
-      return send(nombre, *args, &block) if respond_to?(nombre, true)
-      return nil
+    end
+
+    def p2p_message(*args)
+      p2p_call_game(:pbMessage, *args)
+    end
+
+    def p2p_build_view
+      return nil unless defined?(P2P::UI) && P2P::UI.respond_to?(:available?)
+      unless P2P::UI.available?
+        faltan = P2P::UI.respond_to?(:missing_gfx) ? P2P::UI.missing_gfx : []
+        p2p_menu_log("pantalla nueva no disponible" +
+                     (faltan.empty? ? "" : " (faltan P2P/gfx: #{faltan.join(', ')})") +
+                     "; se usan las ventanas")
+        return nil
+      end
+      P2P::UI::MenuView.new(P2P::MenuModel::COMMANDS, @runtime, P2P::MOD_VERSION)
+    rescue Exception => error
+      p2p_menu_log("pantalla nueva fallo (#{error.class}: #{error.message}) | " +
+                   (error.backtrace || []).first(4).join(" | ") + "; se usan las ventanas")
+      nil
     end
 
     # Caja de texto del juego. Firma real:
@@ -515,7 +743,7 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
         p2p_menu_log("Input.text_input no disponible: #{error.class}: #{error.message}")
       end
       begin
-        p2p_send_game(:pbMessageFreeText, message.to_s, prefill.to_s, false, 48,
+        p2p_call_game(:pbMessageFreeText, message.to_s, prefill.to_s, false, 48,
                       Graphics.width - 64)
       ensure
         begin
@@ -523,6 +751,20 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
         rescue Exception
         end
       end
+    end
+
+    def p2p_trade
+      return "Intercambiar no esta disponible (falta trade_ui.rb)" unless defined?(P2P::Trade::Flow)
+      P2P::Trade::Flow.new(@runtime, P2P::Trade::GameUi.new, P2P::Trade::GameAdapter.new).run
+    end
+
+    # Intercambios pendientes con el jugador conectado y avisos de ofertas.
+    def p2p_trade_tick
+      return unless defined?(P2P::Trade) && P2P::Trade.respond_to?(:menu_tick)
+      P2P::Trade.menu_tick(@runtime, P2P::Trade::GameAdapter.new,
+                           proc { |text| p2p_message(text) })
+    rescue Exception => error
+      p2p_menu_log("intercambio: #{error.class}: #{error.message}")
     end
 
     def p2p_menu_log(message)
@@ -541,6 +783,7 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
         end
       rescue Exception
       end
+      @view.outro if @view
       scene = @previous
       scene = Scene_Map.new if !scene || scene == self
       $scene = scene

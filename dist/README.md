@@ -1,21 +1,23 @@
-# PokePeer - kit de instalacion para Pokemon Z v2.18 y Pokemon Anil v4.1.1
+# PokePeer - kit de instalacion para Pokemon Z v2.18 y Pokemon Anil v4.14
 
-PokePeer anade un menu Online a tu copia de **Pokemon Z v2.18** o **Pokemon Anil v4.1.1**. En Z se entra hablando con la recepcionista de cualquier Centro Pokemon; en Anil se entra pulsando **F7** en el mapa. Dos jugadores pueden crear una sala y conectarse directamente entre si (peer a peer), sin servidor de juego y sin pagar nada. **Un jugador de Z y otro de Anil no pueden conectarse.**
+PokePeer anade un menu Online a tu copia de **Pokemon Z v2.18** o **Pokemon Anil v4.14**. En Z se entra hablando con la recepcionista de cualquier Centro Pokemon; en Anil se entra pulsando **F7** en el mapa. Dos jugadores pueden crear una sala y conectarse directamente entre si (peer a peer), sin servidor de juego y sin pagar nada. **Un jugador de Z y otro de Anil no pueden conectarse.**
+
+En Anil estan adaptados sala, codigos, Ctrl+V, intercambio y pantalla Online. El **combate link sigue desactivado** porque su motor de batalla es distinto.
 
 Este kit **no necesita Ruby** y **no repackea** `Data/Scripts.rxdata`. Solo copia una carpeta `P2P\` y anade una linea a `mkxp.json`.
 
 ## Requisitos
 
-- Una copia **legal** de **Pokemon Z v2.18** o de **Pokemon Anil v4.1.1** que ya arranque y funcione en tu PC.
+- Una copia **legal** de **Pokemon Z v2.18** que ya arranque y funcione en tu PC.
 - **Windows 10 u 11**.
-- Los dos jugadores deben tener la **misma version del juego** (v2.18 o 4.1.1, segun cual) y la **misma instalacion** (mismo hash de datos). Si uno tiene datos distintos o juega al otro juego, la conexion se rechaza.
-- Por Internet: **codigo de sala** (nuevo, sin instalar nada) o **Tailscale** como alternativa. En LAN no hace falta nada mas.
+- Los dos jugadores deben tener la **misma version del juego (v2.18)** y la **misma instalacion** (mismo hash de datos). Si uno tiene datos distintos, la conexion se rechaza.
+- Por Internet: **codigo de sala** (sin instalar nada mas) o **Tailscale** como alternativa. En LAN no hace falta nada mas.
 
 ## Instalar
 
 1. Descomprime este kit en cualquier carpeta (por ejemplo, en tu Escritorio). Veras `instalar.bat`, `desinstalar.bat`, este `README.md` y la carpeta `P2P\`.
 2. Haz **doble clic en `instalar.bat`**.
-3. Cuando lo pida, **arrastra la carpeta del juego** sobre la ventana y pulsa Enter. Tambien puedes escribir la ruta a mano (por ejemplo `C:\Juegos\Pokemon Z v2.18` o `C:\Juegos\Pokemon Anil`) y pulsar Enter.
+3. Cuando lo pida, **arrastra la carpeta del juego** sobre la ventana y pulsa Enter. Tambien puedes escribir la ruta a mano (por ejemplo `C:\Juegos\Pokemon Z v2.18`) y pulsar Enter.
 4. Espera a que aparezca **INSTALADO**. El instalador:
    - copia `P2P\*` junto a `Game.exe` (no borra nada tuyo),
    - guarda `mkxp.json.p2p.bak` como copia de seguridad (una sola vez),
@@ -26,24 +28,27 @@ Si te sale un aviso de SmartScreen o de tu antivirus, elige **Permitir / Ejecuta
 
 ## Abrir el menu Online
 
-- **En Pokemon Z:** entra en cualquier **Centro Pokemon** y habla con la **recepcionista** de pelo castano rojizo (mostrador de la izquierda, junto a las flores; es la que ofrece "Recordar movimiento"). Entre sus opciones aparece **Online**: eligela y salen las opciones del menu (Crear sala online, Unirse online, Crear sala LAN, Unirse por IP:puerto, Salir). Al salir vuelves al Centro.
-  - **Si no hay nadie en el Centro** (hay un tramo de la historia en el que desaparecen los NPC, tambien la recepcionista y el anciano del PC): lee el **Tablon de Misiones** (en la pared del fondo, a la izquierda de donde estaria la recepcionista). Despues del texto el juego pregunta si quieres abrir el menu Online. Si dices que no, ves los encargos como siempre. Funciona en todos los Centros menos uno (mapa 463).
-  - **F7 ya no abre el menu en una partida normal.** Solo funciona con el juego en modo depuracion (`$DEBUG`), para pruebas; tambien Ctrl+O. **F8 es del turbo.**
-- **En Pokemon Anil:** no hay recepcionista. Carga la partida y pulsa **F7** en el mapa para abrir el menu Online. **F8 es del turbo.**
-- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.2.0-beta.3`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
+- **En Pokemon Z:** entra en cualquier **Centro Pokemon** y habla con la **recepcionista** de pelo castano rojizo (mostrador de la izquierda, junto a las flores; es la que ofrece "Recordar movimiento"). Entre sus opciones aparece **Online**: eligela y se abre la pantalla Online, con fondo pixel animado: a la izquierda las opciones (**Combatir**, **Intercambiar**, **Salir**), a la derecha la tarjeta **Enlace** con tu entrenador y el de tu amigo, y arriba el estado de la conexion. Muevete con las flechas, **C** para elegir y **X** para volver al Centro (la conexion sigue abierta; **Salir** la corta). Si la pantalla nueva no pudiera montarse (por ejemplo, si falta la carpeta `P2P\gfx`), el menu sale igual con las ventanas de siempre.
+- **En Pokemon Anil:** no hay recepcionista. Carga la partida y pulsa **F7** en el mapa para abrir la pantalla Online. **F8 es del turbo.** El combate link no esta disponible en este juego.
 
-## Jugar por Internet con codigo (nuevo, sin instalar nada mas)
+Al combatir, en la eleccion de nivel hay una opcion **No retar**: volver atras (X) ya no manda el reto.
+
+- **Si no hay nadie en el Centro** (hay un tramo de la historia en el que desaparecen los NPC, tambien la recepcionista y el anciano del PC): lee el **Tablon de Misiones** (en la pared del fondo, a la izquierda de donde estaria la recepcionista). Despues del texto el juego pregunta si quieres abrir el menu Online. Si dices que no, ves los encargos como siempre. Funciona en todos los Centros menos uno (mapa 463).
+- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.4.0-beta.4`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
+- **En Pokemon Z, F7 ya no abre el menu en una partida normal.** Solo funciona con `$DEBUG`, para pruebas; tambien Ctrl+O. **F8 es del turbo.** En Anil F7 abre siempre.
+
+## Jugar por Internet con codigo
 
 Conexion directa entre los dos PCs, cifrada, sin abrir puertos, sin escribir IPs y sin ningun servidor nuestro. Los dos jugadores se pasan **un codigo de ida y uno de vuelta** por WhatsApp/Discord.
 
-1. Los dos: abrid `Game.exe`, cargad la partida y abrid el menu Online (en **Z**, desde la recepcionista de cualquier Centro Pokemon; en **Anil**, con **F7** en el mapa).
-2. **Anfitrion:** elige **Crear sala online**. Sale tu codigo (ya copiado al portapapeles), por ejemplo `K7QM-2DXA-9PRT-...`. Pegaselo a tu amigo por chat. El juego se queda pidiendo el **codigo de vuelta**: deja esa ventana abierta.
-3. **Invitado:** elige **Unirse online**. Copia el codigo del anfitrion en el chat (vale copiar el mensaje entero: el juego encuentra el codigo dentro) y, con la caja abierta, pulsa **Ctrl+V** (o Mayus+Insert) y Enter. Si lo copiaste antes de abrir la caja, aparece ya pegado. Sale **tu codigo de vuelta** (ya copiado): mandaselo al anfitrion.
+1. Los dos: abrid `Game.exe`, cargad la partida, id a un **Centro Pokemon**, hablad con la recepcionista y elegid **Online**.
+2. **Anfitrion:** elige **Combatir** o **Intercambiar** (da igual cual: siempre conecta antes). En el submenus elige **Crear sala online**. Sale tu codigo (ya copiado al portapapeles), por ejemplo `K7QM-2DXA-9PRT-...`. Pegaselo a tu amigo por chat. El juego se queda pidiendo el **codigo de vuelta**: deja esa ventana abierta.
+3. **Invitado:** con el mismo menu delante, elige lo mismo (**Combatir** o **Intercambiar**) y en el submenus **Unirse online**. Copia el codigo del anfitrion en el chat (vale copiar el mensaje entero: el juego encuentra el codigo dentro) y, con la caja abierta, pulsa **Ctrl+V** (o Mayus+Insert) y Enter. Si lo copiaste antes de abrir la caja, aparece ya pegado. Sale **tu codigo de vuelta** (ya copiado): mandaselo al anfitrion.
 4. **Anfitrion:** copia el codigo de vuelta, vuelve al juego, pulsa **Ctrl+V** y Enter.
 
 Si Ctrl+V no pega nada, el juego dice por que al cerrar la caja (portapapeles vacio, no hay ningun codigo en lo copiado, es tu propio codigo o es un codigo de sala cuando se espera el de vuelta). Tambien puedes pulsar Enter con la caja vacia: si el portapapeles tiene el codigo de tu amigo, se usa ese.
 
-Si el anfitrion cierra la ventana del codigo de vuelta sin pegarlo, la sala sigue abierta: elige otra vez **Crear sala online** y podras pegar el codigo de vuelta, crear una sala nueva o copiar otra vez tu codigo.
+Si el anfitrion cierra la ventana del codigo de vuelta sin pegarlo, la sala sigue abierta: elige otra vez **Combatir** (o **Intercambiar**) y en el submenus **Crear sala online**: podra pegar el codigo de vuelta, crear una sala nueva o copiar otra vez su codigo.
 
 Si al elegir **Online** el menu no puede abrirse, el juego lo dice en pantalla y el detalle queda en `P2P\p2p.log`.
 
@@ -57,12 +62,49 @@ Un codigo de otra version de PokePeer se rechaza al pegarlo, diciendo las dos ve
 
 **Prueba en un solo PC:** copia el juego en dos carpetas, instala el kit en las dos y abre los dos `Game.exe`. Haz el paso 2 en uno y el 3 en el otro: conectan por la IP local.
 
+## Intercambiar Pokemon
+
+Con los dos jugadores **conectados** (por codigo, LAN o IP):
+
+1. Los dos elegis **Intercambiar** en el menu Online (si aun no estais conectados, el submenus de conexion os pregunta como: por codigo, LAN o IP).
+2. Cada uno elige un Pokemon en la pantalla del equipo de siempre.
+3. Cuando llega la oferta del otro ves su resumen (especie, nivel, mote, entrenador original, objeto, naturaleza, habilidad y movimientos) y eliges **Aceptar**, **Ver sus datos** (la pantalla de datos del juego), **Cambiar mi Pokemon** o **Cancelar**. Mientras esperas al otro, **B** cancela.
+4. Cuando los dos aceptais, el juego **guarda la partida** (antes hace una copia en `P2P\copias\`) y sale la animacion de intercambio. Si el Pokemon evoluciona por intercambio, evoluciona y se vuelve a guardar.
+
+El Pokemon recibido **conserva su entrenador original y su ID** (no pasa a ser tuyo), se marca como intercambiado y se registra en tu Pokedex.
+
+No se puede intercambiar: tu **unico Pokemon sano**, **huevos** ni **Pokemon oscuros**. Si el Pokemon del otro tiene algo que tu juego no conoce (especie, objeto, movimiento) o datos imposibles, se rechaza y los dos veis el motivo.
+
+**Si se corta la conexion justo al cerrar el intercambio**, no se pierde nada: queda apuntado en `P2P\intercambios\` y **se termina solo la proxima vez que os conecteis los dos** (con la misma partida) y tengais el menu Online abierto. El juego avisa con un mensaje. **No borres la carpeta `P2P\intercambios\`** mientras haya algo pendiente.
+
+Si algo falla, el motivo queda en `P2P\p2p.log` (lineas `P2P Trade`). Para volver atras una partida, en `P2P\copias\` estan las 10 ultimas copias (`Game.rxdata.AAAAMMDD-HHMMSS.bak`): copia la que quieras sobre tu `Game.rxdata` (en `Partidas guardadas\Pokemon Z`) con el juego cerrado.
+## Combatir con tu amigo
+
+Combate individual entre los dos, con la pantalla de combate del juego. **Tu equipo no cambia**: no se gana experiencia ni dinero, no se gastan objetos y al terminar tus Pokemon estan exactamente como antes (PS, PP, estado y objetos).
+
+1. Los dos elegis **Combatir** en el menu Online (si aun no estais conectados, el submenus de conexion os pregunta como). Primero se elige **Como estan** o **Todos al mismo nivel** (50 o 100); luego el submenus de conexion. Cuando hay conexion, dice `Reto enviado a ...`.
+2. Al otro le sale en el mapa (si tenia el menu abierto, se cierra solo): `X te reta a un combate individual... Aceptas?` (dice el nivel si se eligio uno). Si dice que si, se intercambian los equipos (unos segundos) y empieza el combate en los dos juegos.
+3. Cada uno se ve abajo, con el rival arriba. Cada uno elige su accion en su turno; el juego espera a que el otro elija (`Esperando a ...`).
+
+Reglas y avisos:
+
+- **Niveles:** al retar se elige **Como estan**, **Todos a nivel 50** o **Todos a nivel 100**. La eleccion viaja con el reto y el otro la ve en el aviso; se ajusta solo en el combate, la partida de nadie cambia.
+- **Equipos:** el que llevas encima (hasta 6, sin huevos), **curado** para el combate. Individual (uno contra uno).
+- **Huir = rendirse:** pide confirmacion y el otro gana. **Mochila y Ball** no se pueden usar.
+- **Megaevolucion** si tienes el Mega Aro y el Pokemon puede.
+- **Quien se ve donde:** cada uno se ve **abajo** con sus Pokemon y al rival arriba, con sus textos en su sitio.
+- **Volver atras con B:** en la lista de movimientos, **B** vuelve al menu de accion (y en la pantalla de equipo tambien) mientras no confirmes; nada se manda hasta que eliges del todo.
+- **Si el otro tarda:** a los 60 s sale una cuenta atras y a los 120 s puedes **seguir esperando** o **terminar el combate** (no cuenta).
+- **Si la conexion se corta un momento,** el combate se queda en pausa (`Reconectando con ...`) y sigue solo al volver (el fondo del combate se queda como estaba). Si se pierde del todo, el combate termina sin tocar tu partida.
+- **Desincronizacion:** si los dos juegos dejan de ver lo mismo, el combate se para en los dos (`Desincronizacion en el turno N...`) y no cuenta. Mandad los dos vuestro `P2P\p2p.log`: dice el turno y que parte no coincidia.
+- Para cancelar un reto que no te han contestado, elige otra vez **Combatir**.
+
 ## Jugar por IP (LAN o Tailscale)
 
 1. Abre `Game.exe`, carga tu partida, habla con la recepcionista de un Centro Pokemon y elige **Online**.
-2. En el PC que hace de servidor elige **Crear sala LAN**. Escucha en el puerto **45690**.
-3. En el otro PC elige **Unirse por IP:puerto** y escribe la direccion con ese puerto, por ejemplo `192.168.1.10:45690`.
-4. Cuando conecten, el menu muestra `Estado: conectado (LAN/IP)`, el nombre del otro entrenador y la latencia. Todo queda registrado en `P2P\p2p.log`.
+2. En el PC que hace de servidor elige **Combatir** o **Intercambiar** y en el submenus de conexion **Crear sala LAN**. Escucha en el puerto **45690**.
+3. En el otro PC elige tambien **Combatir** o **Intercambiar** y en el submenus **Unirse por IP:puerto**: escribe la direccion con ese puerto, por ejemplo `192.168.1.10:45690`.
+4. Cuando conecten, el menu muestra `Estado: conectado (LAN/IP)`, el nombre del otro entrenador y la latencia; y sigue solo con el combate o el intercambio. Todo queda registrado en `P2P\p2p.log`.
 
 Por IP no hay reconexion automatica: si la conexion se corta mas de 4,5 segundos, la sesion se cierra y hay que volver a unirse.
 
@@ -97,7 +139,7 @@ Si algo no conecta, revisa que el host tenga la sala creada y que ambos PCs siga
   - Si `P2P\p2p.log` no existe despues de abrir el juego, mkxp no ejecuto el preload. Usa la via alternativa de inyeccion en `Scripts.rxdata` que explica el README del repositorio (esa via si requiere Ruby).
 - **Se rechaza la conexion / dice version o hash distinto.**
   - `versiones distintas de PokePeer`: el mensaje dice la version del anfitrion y la del invitado. Instalad los dos el mismo kit.
-  - Los dos deben tener el **mismo juego** (Z v2.18 o Anil v4.1.1) y la **misma instalacion** (mismos datos). Copia la carpeta del juego completa en ambos PCs.
+  - Los dos deben tener **Pokemon Z v2.18** y la **misma instalacion** (mismos datos). Copia la carpeta del juego completa en ambos PCs.
 - **No conecta en LAN.**
   - Usa la IPv4 real (`ipconfig`), no `127.0.0.1` ni la IP de Tailscale.
   - Permite `Game.exe` en el Firewall de Windows en **redes privadas**.
@@ -123,7 +165,8 @@ Puedes ejecutar ambos `.bat` las veces que quieras: no duplican la entrada ni so
 ## Que incluye el kit
 
 - `instalar.bat` y `desinstalar.bat`.
-- `P2P\core.rb`, `P2P\crypto.rb`, `P2P\link.rb`, `P2P\protocol.rb`, `P2P\transport.rb`, `P2P\session.rb`, `P2P\runtime.rb`, `P2P\menu.rb`, `P2P\npc.rb`, `P2P\p2p_loader.rb` y `P2P\p2p_preload.rb`: solo codigo Ruby de PokePeer.
+- `P2P\core.rb`, `P2P\crypto.rb`, `P2P\link.rb`, `P2P\protocol.rb`, `P2P\transport.rb`, `P2P\session.rb`, `P2P\runtime.rb`, `P2P\menu.rb`, `P2P\ui.rb`, `P2P\npc.rb`, `P2P\pokemon_codec.rb`, `P2P\trade.rb`, `P2P\trade_ui.rb`, `P2P\battle.rb`, `P2P\random_team.rb`, `P2P\battle_engine.rb`, `P2P\p2p_loader.rb` y `P2P\p2p_preload.rb`: solo codigo Ruby de PokePeer, mas la carpeta `P2P\gfx\` con el arte propio de la pantalla Online (15 PNG pequenos).
+- Al intercambiar, el kit crea `P2P\intercambios\` (intercambios pendientes e historial) y `P2P\copias\` (copias de la partida antes de guardar).
 - La opcion Online de la recepcionista (y la pregunta del Tablon de Misiones cuando no hay nadie) se anade en memoria mientras juegas: no se modifica ningun mapa ni `Scripts.rxdata`.
 - No se toca el `preload.rb` propio del juego: sigue como estaba.
 
@@ -138,6 +181,6 @@ El juego original se queda en tu PC. Este kit solo anade archivos junto a `Game.
 
 ## Aviso legal
 
-Proyecto de fans, sin animo de lucro y no oficial. Pokemon y sus nombres son propiedad de Nintendo, Game Freak y Creatures. Pokemon Z pertenece a Eric Lostie y sus colaboradores; Pokemon Anil pertenece a sus propios autores. No se redistribuyen assets ni codigo del juego. Usa solo tu propia copia legal del juego.
+Proyecto de fans, sin animo de lucro y no oficial. Pokemon y sus nombres son propiedad de Nintendo, Game Freak y Creatures. Pokemon Z pertenece a Eric Lostie y sus colaboradores. No se redistribuyen assets ni codigo del juego. Usa solo tu propia copia legal del juego.
 
 

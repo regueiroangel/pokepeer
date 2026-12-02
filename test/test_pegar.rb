@@ -374,7 +374,7 @@ class TestPegar < TinyTest::Case
     # La caja se abre vacia; el jugador copia en WhatsApp y pulsa Ctrl+V.
     copiar = proc { clip.text = mensaje_whatsapp(@otro_host) }
     model = menu_con_caja(r, clip, [copiar, :ctrl_v])
-    model.choose(1)
+    model.send(:online_join)
     assert_equal("", @prompts[0][1], "no habia nada que pre-rellenar")
     assert_equal(@otro_host, r.joined, "status: #{model.status}")
     assert_equal([@guest_code], clip.written, "el codigo de vuelta se copia")
@@ -405,7 +405,7 @@ class TestPegar < TinyTest::Case
     clip = PegarPortapapeles.new(nil)
     copiar = proc { clip.text = "#{@otro_host}\r\n" }
     model = menu_con_caja(r, clip, [copiar]) # Intro sin Ctrl+V
-    model.choose(1)
+    model.send(:online_join)
     assert_equal(@otro_host, r.joined, "status: #{model.status}")
   end
 
@@ -413,7 +413,7 @@ class TestPegar < TinyTest::Case
     r = runtime
     clip = PegarPortapapeles.new(mensaje_whatsapp(@otro_host))
     model = menu_con_caja(r, clip, [])
-    model.choose(1)
+    model.send(:online_join)
     assert_equal(@otro_host, @prompts[0][1])
     assert_equal(@otro_host, r.joined)
   end
@@ -422,7 +422,7 @@ class TestPegar < TinyTest::Case
     r = runtime
     clip = PegarPortapapeles.new("")
     model = menu_con_caja(r, clip, [:ctrl_v])
-    model.choose(1)
+    model.send(:online_join)
     assert_equal("codigo vacio", model.status)
     assert_equal(1, @shown.size, "deberia explicar por que no pego: #{@shown.inspect}")
     assert_include(@shown[0], "vacio")
@@ -433,7 +433,7 @@ class TestPegar < TinyTest::Case
     r.remember_own(@otro_host) # este juego ya genero ese codigo
     clip = PegarPortapapeles.new("mi sala: #{@otro_host}")
     model = menu_con_caja(r, clip, [:ctrl_v])
-    model.choose(1)
+    model.send(:online_join)
     assert_nil(r.joined)
     assert_include(@shown.join(" | "), "tu propio codigo")
   end
@@ -442,11 +442,11 @@ class TestPegar < TinyTest::Case
     r = runtime
     clip = PegarPortapapeles.new(@guest_code)
     model = menu_con_caja(r, clip, [:ctrl_v])
-    model.choose(1)
+    model.send(:online_join)
     assert_include(@shown.join(" | "), "codigo de VUELTA")
     # Escribirlo a mano tambien da el motivo claro.
     model = menu_con_caja(r, PegarPortapapeles.new(""), [@guest_code])
-    model.choose(1)
+    model.send(:online_join)
     assert_include(model.status, "codigo de VUELTA")
   end
 
@@ -454,7 +454,7 @@ class TestPegar < TinyTest::Case
     r = runtime
     clip = PegarPortapapeles.new("vale, ahora te lo paso")
     model = menu_con_caja(r, clip, [:ctrl_v])
-    model.choose(1)
+    model.send(:online_join)
     assert_include(@shown.join(" | "), "ningun codigo de PokePeer")
   end
 
@@ -462,7 +462,7 @@ class TestPegar < TinyTest::Case
     r = runtime
     Win32API.define("OpenClipboard") { |hwnd| 0 }
     model = menu_con_caja(r, P2P::Clipboard, [:ctrl_v])
-    model.choose(1)
+    model.send(:online_join)
     assert_include(@shown.join(" | "), "no se pudo leer el portapapeles")
     assert(@logs.any? { |l| l.include?("OpenClipboard") }, @logs.inspect)
   end
@@ -472,7 +472,7 @@ class TestPegar < TinyTest::Case
     clip = PegarPortapapeles.new(nil)
     copiar = proc { clip.text = "ok, el mio:\r\n#{@guest_code.downcase}" }
     model = menu_con_caja(r, clip, [copiar, :ctrl_v])
-    model.choose(0)
+    model.send(:online_host)
     assert_equal([@host_code], clip.written[0, 1], "el codigo de sala se copia al crear")
     assert_equal(@guest_code, r.accepted, "status: #{model.status}")
   end
@@ -481,7 +481,7 @@ class TestPegar < TinyTest::Case
     r = runtime
     clip = PegarPortapapeles.new(nil)
     model = menu_con_caja(r, clip, [:ctrl_v])
-    model.choose(0) # crea la sala: el portapapeles tiene SU codigo
+    model.send(:online_host) # crea la sala: el portapapeles tiene SU codigo
     assert_equal("", @prompts[0][1], "no debe pre-rellenar con su propio codigo")
     assert_include(@shown.join(" | "), "tu propio codigo")
     assert_nil(r.accepted)
@@ -495,7 +495,7 @@ class TestPegar < TinyTest::Case
     elegidas = []
     @choose = proc { |message, options| elegidas << [message, options]; 1 }
     model = menu_con_caja(r, PegarPortapapeles.new(nil), [])
-    model.choose(0)
+    model.send(:online_host)
     assert_equal(1, elegidas.size, "deberia preguntar que hacer con la sala abierta")
     assert_include(elegidas[0][0], @host_code)
     assert_equal(P2P::MenuModel::HOST_OPTIONS, elegidas[0][1])
@@ -503,12 +503,12 @@ class TestPegar < TinyTest::Case
     clip = PegarPortapapeles.new(nil)
     @choose = proc { |message, options| 2 }
     model = menu_con_caja(r, clip, [])
-    model.choose(0)
+    model.send(:online_host)
     assert_equal([@host_code], clip.written)
     assert_equal(0, @prompts.size, "copiar no debe abrir la caja")
     @choose = proc { |message, options| 3 }
     model = menu_con_caja(r, clip, [])
-    model.choose(0)
+    model.send(:online_host)
     assert_include(model.status, "Sala abierta")
   end
 
@@ -532,7 +532,8 @@ class TestPegar < TinyTest::Case
     end
     begin
       scene = P2POnlineMenu.new(Scene_Map.new)
-      scene.instance_variable_get(:@command).index = 3
+      Kernel.pb_message_index = 3 # Unirse por IP:puerto
+      scene.instance_variable_get(:@command).index = P2P::MenuModel::COMMANDS.index("Combatir")
       Input.triggers = [Input::C]
       scene.update
       assert_equal(true, $p2p_text_input_seen, "la caja se abrio sin entrada de texto")
@@ -541,6 +542,7 @@ class TestPegar < TinyTest::Case
       class << Kernel
         alias_method :pbMessageFreeText, :p2p_test_free_text
       end
+      Kernel.pb_message_index = nil
       Input.text_input = nil
       Input.triggers = []
       P2P::Runtime.instance_variable_set(:@instance, saved_rt)
@@ -571,12 +573,12 @@ class TestPegar < TinyTest::Case
     enter = proc { |message, prefill, kind| prompts << prefill; prefill }
     model = P2P::MenuModel.new(r, :prompt => enter, :clipboard => clip,
                                :show => proc { |m| shown << m })
-    model.choose(0) # Crear sala online
+    model.send(:online_host) # Crear sala online
     propio = r.link.code
     assert(propio, "sin codigo de sala: #{r.last_error}")
     assert_equal([propio], clip.written, "el codigo de sala se copia")
     assert(r.link_waiting_code?)
-    model.choose(1) # Unirse online, con su propio codigo en el portapapeles
+    model.send(:online_join) # Unirse online, con su propio codigo en el portapapeles
     assert_equal("", prompts.last, "la caja de unirse no debe rellenarse con el propio codigo")
     assert_equal("codigo vacio", model.status)
     assert(r.link_waiting_code?, "la sala propia se cerro")
@@ -584,7 +586,7 @@ class TestPegar < TinyTest::Case
     pegar_propio = proc { |message, prefill, kind| propio }
     model = P2P::MenuModel.new(r, :prompt => pegar_propio, :clipboard => clip,
                                :show => proc { |m| shown << m })
-    model.choose(1)
+    model.send(:online_join)
     assert_include(model.status, "tu propio codigo")
     assert(r.link_waiting_code?, "rechazar el propio codigo no debe cerrar la sala")
     assert_equal(:host, r.link.role)

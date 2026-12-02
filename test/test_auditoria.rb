@@ -1,4 +1,4 @@
-# Regresiones de la auditoria F1.5 (docs/auditoria-f15.md). Cada test
+# Regresiones de la auditoria F1.5. Cada test
 # reproduce un fallo real encontrado en el codigo y debe fallar sin su parche.
 #
 # Opcional (no hace falta para el verde):
@@ -56,6 +56,18 @@ class TestAuditoria < TinyTest::Case
 
   # --- MiniFFI devuelve sin signo ----------------------------------------------
 
+  # "VAR=valor comando" es sintaxis de sh: cmd.exe no la entiende y el test
+  # fallaba en Windows con "no se reconoce como un comando interno".
+  def self.con_entorno(entorno, comando)
+    if RUBY_PLATFORM =~ /mswin|mingw/
+      prefijo = entorno.map { |clave, valor| "set \"#{clave}=#{valor}\" &&" }.join(" ")
+      `#{prefijo} #{comando} 2>&1`
+    else
+      prefijo = entorno.map { |clave, valor| "#{clave}=#{valor}" }.join(" ")
+      `#{prefijo} #{comando} 2>&1`
+    end
+  end
+
   # mkxp-z 1.3.0: Win32API es MiniFFI y devuelve ULONG2NUM(ret). El -1 de
   # Winsock llega como 4294967295; core.rb/link.rb comprobaban "< 0".
   def test_winsock_sin_signo_como_minifi
@@ -64,8 +76,9 @@ class TestAuditoria < TinyTest::Case
     codigo = "require 'test_helper'; " +
              tests.map { |t| "load '#{File.join(ROOT, 'test', t)}'" }.join("; ") +
              "; TinyTest.run"
-    ruby = defined?(RbConfig) ? RbConfig.ruby : "ruby"
-    salida = `P2P_UNSIGNED=1 #{ruby.inspect} -I#{File.join(ROOT, 'test')} -e "#{codigo}" 2>&1`
+    ruby = p2p_ruby_exe
+    salida = self.class.con_entorno({ "P2P_UNSIGNED" => "1" },
+      "#{ruby.inspect} -I#{File.join(ROOT, 'test')} -e \"#{codigo}\"")
     assert($?.exitstatus == 0, "con Win32API sin signo falla:\n#{salida[-2000, 2000] || salida}")
   end
 

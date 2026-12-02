@@ -1,7 +1,8 @@
-# Pokémon Añil v4.1.1 — adaptación de PokePeer
+# Pokémon Añil — adaptación de PokePeer
 
-**Fecha:** 01/12/2026
-**Ruta analizada:** `/home/regueiroangel/work/games/pokemon-anil/v4.1.1/Pokemon Anil`
+**Fecha:** 02/12/2026 (integración de `main` v0.4.0-beta.4)
+**Ruta analizada originalmente:** `/home/regueiroangel/work/games/pokemon-anil/v4.1.1/Pokemon Anil`
+**Versión objetivo del fork:** v4.14 (la versión leída de `Settings::GAME_VERSION`; el análisis de APIs se hizo sobre la copia v4.1.1 disponible localmente)
 **Scripts extraídos:** `/home/regueiroangel/work/games/pokemon-anil/analysis/scripts` (450 archivos)
 **Objetivo:** adaptar PokePeer sin reescribir el núcleo de red ni cambiar el comportamiento en Pokémon Z.
 
@@ -96,7 +97,19 @@ Todo queda en una rama aparte (`feat/pokemon-anil`). No se ha modificado el prot
 
 ---
 
-## 5. Anexo: rutas
+## 5. Integración con v0.4.0-beta.4
+
+Tras fusionar `main`, el fork incluye también intercambio, combate lockstep,
+combate aleatorio, pantalla Online animada, Ctrl+V, reconexión y cancelar
+elección. Lo específico de v21 está concentrado en `src/p2p/game.rb` (perfil) y
+`src/p2p/anil.rb` (codec y adaptadores de interfaz).
+
+**Combate link en Añil:** desactivado. `battle_engine.rb` depende de
+`PokeBattle_Battle` de Essentials v16, inexistente en v21; el loader no engancha
+el motor y lo deja registrado en `P2P\p2p.log`. El combate aleatorio y el
+intercambio sí usan el codec v21.
+
+## 6. Anexo: rutas
 
 - Juego: `/home/regueiroangel/work/games/pokemon-anil/v4.1.1/Pokemon Anil`
 - Scripts extraídos + índice: `/home/regueiroangel/work/games/pokemon-anil/analysis/`

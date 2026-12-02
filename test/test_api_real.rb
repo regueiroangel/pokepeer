@@ -161,6 +161,108 @@ class TestApiReal < TinyTest::Case
       "def Kernel.pbMessageFreeText(message,currenttext,passwordbox,maxlength,width=240,&block)")
   end
 
+  # --- Combate link (battle.rb / battle_engine.rb) --------------------------
+  # Lo que el lockstep sustituye o usa, con la linea exacta del juego.
+  COMBATE = [
+    ["085 - PokeBattle_Battle.rb:257", "def pbAbort"],
+    ["085 - PokeBattle_Battle.rb:264", "def pbRandom(x)"],
+    ["085 - PokeBattle_Battle.rb:265", "return rand(x)"],
+    ["085 - PokeBattle_Battle.rb:268", "def pbAIRandom(x)"],
+    ["085 - PokeBattle_Battle.rb:687", "def pbHasMegaRing(battlerIndex)"],
+    ["085 - PokeBattle_Battle.rb:1083", "def pbAutoChooseMove(idxPokemon,showMessages=true)"],
+    ["085 - PokeBattle_Battle.rb:1120", "def pbRegisterMove(idxPokemon,idxMove,showMessages=true)"],
+    ["085 - PokeBattle_Battle.rb:1396", "def pbRegisterSwitch(idxPokemon,idxOther)"],
+    ["085 - PokeBattle_Battle.rb:1417", "def pbSwitch(favorDraws=false)"],
+    ["085 - PokeBattle_Battle.rb:1708", "def pbRecallAndReplace(index,newpoke,newpokename=-1,batonpass=false,moldbreaker=false)"],
+    ["085 - PokeBattle_Battle.rb:1756", "def pbSwitchInBetween(index,lax,cancancel)"],
+    ["085 - PokeBattle_Battle.rb:1764", "def pbSwitchPlayer(index,lax,cancancel)"],
+    ["085 - PokeBattle_Battle.rb:2062", "def pbRegisterMegaEvolution(index)"],
+    ["085 - PokeBattle_Battle.rb:2151", "def pbGainEXP"],
+    ["085 - PokeBattle_Battle.rb:2753", "rescue BattleAbortedException"],
+    ["085 - PokeBattle_Battle.rb:2941", "($game_switches[279] && @turncount>=2) || ($game_switches[453] && @turncount>=3)"],
+    ["085 - PokeBattle_Battle.rb:2996", "def pbCommandPhase"],
+    ["085 - PokeBattle_Battle.rb:4408", "def pbEndOfBattle(canlose=false)"],
+    ["081 - PokeBattle_Battler.rb:3764", "newpoke=@battle.pbSwitchInBetween(i,true,false)"],
+    ["084 - PokeBattle_MoveEffects.rb:10158", "move = pool[rand(pool.length)]"],
+    ["043 - PBDebug.rb:2", "def PBDebug.logonerr"],
+    ["043 - PBDebug.rb:5", "rescue"],
+    ["088 - PokeBattle_Scene.rb:1336", "MESSAGEBOX = 1"],
+    ["088 - PokeBattle_Scene.rb:1357", "def pbGraphicsUpdate"],
+    ["088 - PokeBattle_Scene.rb:1487", "def pbShowCommands(msg,commands,defaultValue)"],
+    ["088 - PokeBattle_Scene.rb:1528", "def pbFrameUpdate(cw=nil)"],
+    ["088 - PokeBattle_Scene.rb:2098", "def pbEndBattle(result)"],
+    ["088 - PokeBattle_Scene.rb:2331", "def pbCommandMenu(index)"],
+    ["088 - PokeBattle_Scene.rb:2402", "def pbFightMenu(index)"],
+    ["088 - PokeBattle_Scene.rb:2649", "def pbSwitch(index,lax,cancancel)"],
+    ["088 - PokeBattle_Scene.rb:2651", "partypos=@battle.party1order"],
+    ["207 - Menu Mejorado.rb:1104", "def rand(a = nil, b = nil)"],
+    ["099 - PField_Field.rb:469", "def pbNewBattleScene"],
+    ["099 - PField_Field.rb:473", "def pbSceneStandby"],
+    ["191 - Transiciones.rb:1360", "def pbBattleAnimation(bgm=nil,trainerid=-1,trainername=\"\")"],
+    ["172 - PSystem_Utilities NUEVO.rb:1540", "def pbGetTrainerBattleBGM(trainer)"],
+    ["113 - PokeBattle_Trainer.rb:274", "def initialize(name,trainertype)"],
+    ["011 - Game_Switches.rb:13", "@data = []"],
+    ["012 - Game_Variables.rb:13", "@data = []"],
+    ["053 - Messages.rb:1022", "def Kernel.pbConfirmMessage(message,&block)"],
+    ["123 - PokeBattle_Pokemon.rb:765", "def heal"],
+    ["231 - Sistema de Puntos.rb:37", "def pbFaint(showMessage=true)"],
+    ["249 - Combate Inverso.rb:404", "def initialize(scene,p1,p2,player,opponent,inverse=false)"]
+  ]
+
+  def test_combate_apis_reales
+    return unless scripts_disponibles?
+    COMBATE.each { |spec, fragmento| assert_api_line(spec, fragmento) }
+  end
+
+  # --- Modo aleatorio del combate (random_team.rb) --------------------------
+  # El generador de la Fabrica de Batalla que se reutiliza y el reto
+  # aleatorio de Z que se apaga mientras genera y durante el combate.
+  ALEATORIO = [
+    ["158 - PBattle_OrgBattleGenerator.rb:318", "def pbRandomPokemonFromRule(rule,trainer)"],
+    ["158 - PBattle_OrgBattleGenerator.rb:335", "next if level<minimumLevel(species)"],
+    ["157 - PBattle_OrgBattleRules.rb:1425", "def pbBattleFactoryRules(double,openlevel)"],
+    ["157 - PBattle_OrgBattleRules.rb:574", "class SpeciesClause"],
+    ["157 - PBattle_OrgBattleRules.rb:639", "class ItemClause"],
+    ["156 - PBattle_OrgBattle.rb:193", "def createPokemon(level,iv,trainer)"],
+    ["127 - Pokemon_Evolution.rb:71", "def pbGetEvolvedFormData(species)"],
+    ["127 - Pokemon_Evolution.rb:151", "def pbGetMinimumLevel(species)"],
+    ["123 - PokeBattle_Pokemon.rb:59", "EVSTATLIMIT = 252"],
+    ["123 - PokeBattle_Pokemon.rb:129", "def level=(value)"],
+    ["123 - PokeBattle_Pokemon.rb:851", "def calcStats"],
+    ["248 - RandomMain.rb:6", "SWITCH = 409"],
+    ["248 - RandomMain.rb:849", "def random_enabled?"],
+    ["248 - RandomMain.rb:1010", "alias randomized_init initialize"],
+    ["248 - RandomMain.rb:1014", "species = random_species unless wild_paused? || random_species_paused?"],
+    ["248 - RandomMain.rb:1052", "alias type1_random type1"],
+    ["248 - RandomMain.rb:1154", "alias random_getAbilityList getAbilityList"],
+    # Movimientos, objetos, habilidad, equilibrio, megas y formas.
+    ["158 - PBattle_OrgBattleGenerator.rb:72", "def pbGetLegalMoves2(species,maxlevel)"],
+    ["158 - PBattle_OrgBattleGenerator.rb:153", "def baseStatTotal(move)"],
+    ["158 - PBattle_OrgBattleGenerator.rb:218", "class NonlegendaryRestriction"],
+    ["072 - PBEggGroups.rb:16", "Undiscovered = 15"],
+    ["065 - PBMove.rb:41", "def initialize(moveid)"],
+    ["123 - PokeBattle_Pokemon.rb:267", "def setAbility(value)"],
+    ["123 - PokeBattle_Pokemon.rb:277", "def getAbilityList"],
+    ["248 - RandomMain.rb:222", "POKEMON_MEGA_STONES = {"],
+    ["248 - RandomMain.rb:362", "POKEMON_WITH_FORMS = {"],
+    ["124 - Pokemon_MultipleForms.rb:132", "def initialize(*args)"],
+    ["124 - Pokemon_MultipleForms.rb:324", "MultipleForms.register(:WORMADAM,{"],
+    ["124 - Pokemon_MultipleForms.rb:325", "\"getFormOnCreation\"=>proc{|pokemon|"],
+    ["124 - Pokemon_MultipleForms.rb:713", "\"getForm\"=>proc{|pokemon|"],
+    ["124 - Pokemon_MultipleForms.rb:750", "\"getForm\"=>proc{|pokemon|"],
+    ["124 - Pokemon_MultipleForms.rb:1711", "\"getFormOnCreation\"=>proc{|pokemon|"],
+    ["124 - Pokemon_MultipleForms.rb:1712", "next $Trainer.secretID%18"],
+    ["124 - Pokemon_MultipleForms.rb:1820", "\"getForm\"=>proc{|pokemon|"],
+    ["001 - Settings.rb:309", "NO_MEGA_EVOLUTION = 34"],
+    ["085 - PokeBattle_Battle.rb:2050", "return false if $game_switches[NO_MEGA_EVOLUTION]"],
+    ["172 - PSystem_Utilities NUEVO.rb:1204", "def pbLoadPokemonIcon(pokemon)"]
+  ]
+
+  def test_aleatorio_apis_reales
+    return unless scripts_disponibles?
+    ALEATORIO.each { |spec, fragmento| assert_api_line(spec, fragmento) }
+  end
+
   # --- El codigo no debe usar APIs que NO existen en el juego ---------------
   def test_fuentes_sin_API_inexistentes_ni_prohibidas
     prohibidas = /Window_Base|Window_Command\.new|Input::F8|require_relative|JSON\.|Marshal\.(load|dump)|Thread\.new/

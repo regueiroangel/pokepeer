@@ -43,7 +43,7 @@ class TestPreload < TinyTest::Case
     File.open(@script, "w") { |file| file.write(probe_source(mode)) }
     # P2P_PROBE_RUBY permite ejecutar el subproceso con Ruby 1.8.7 real.
     interprete = ENV["P2P_PROBE_RUBY"].to_s
-    interprete = RbConfig.ruby if interprete.empty?
+    interprete = p2p_ruby_exe if interprete.empty?
     salida = `#{interprete.inspect} #{@script.inspect} 2>&1`
     [$?.exitstatus, salida]
   end
@@ -101,12 +101,12 @@ begin
     end
   end
 
-  # Perfil de Pokemon Anil (Essentials v21.1): los scripts del juego ya
-  # definieron estas constantes cuando el loader se instala.
+  # Perfil de Pokemon Anil (Essentials v21): las constantes del juego ya
+  # existen cuando el loader instala.
   if MODE == "anil"
     module Essentials; VERSION = "21.1"; end
     module GameData; end
-    module Settings; GAME_VERSION = "4.1.1"; end
+    module Settings; GAME_VERSION = "4.14"; end
   end
 
   Object.send(:remove_const, :Graphics) if MODE == "sin_graphics"
@@ -247,6 +247,10 @@ begin
       @width = width
       @index = 0
     end
+    # Como el real (getAutoDims): 32 por comando mas el marco.
+    def height
+      @commands.size * 32 + 32
+    end
     def update; end
     def dispose; end
   end
@@ -278,7 +282,7 @@ begin
 
   if MODE == "anil"
     check(P2P::Game.modern?, "el loader no detecto Pokemon Anil")
-    check_equal("4.1.1", P2P::Runtime.instance.identity["game"], "version de juego equivocada")
+    check_equal("4.14", P2P::Runtime.instance.identity["game"], "version del handshake")
     check(!Interpreter.method_defined?(:p2p_command_101_without_online),
           "en Anil no se debe parchear la recepcionista")
     check(P2P::Loader.debug_key_enabled?, "F7 debe estar habilitado sin $DEBUG en Anil")
@@ -544,8 +548,7 @@ RUBY
     assert_include(salida, "OK sin_graphics", salida)
   end
 
-  # Pokemon Anil: el loader debe saltarse npc.rb, usar la version 4.1.1 en el
-  # handshake y dejar que F7 abra el menu sin $DEBUG.
+  # Pokemon Anil: sin recepcionista, F7 abre el menu y el handshake lleva 4.14.
   def test_preload_en_anil_abre_con_f7_y_no_toca_la_recepcionista
     estado, salida = probe("anil")
     assert_equal(0, estado, "subproceso 'anil' fallo:\n#{salida}")

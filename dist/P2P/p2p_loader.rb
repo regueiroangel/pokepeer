@@ -10,10 +10,15 @@ module P2P
     # Logica pura: no depende de clases RGSS, se puede cargar en preload.
     # npc.rb solo define P2P::Npc; el parche de Interpreter se aplica en install.
     PURE_FILES = ["game.rb", "core.rb", "crypto.rb", "link.rb", "protocol.rb",
-                  "transport.rb", "session.rb", "runtime.rb", "npc.rb"]
+                  "transport.rb", "session.rb", "runtime.rb", "npc.rb",
+                  "pokemon_codec.rb", "trade.rb", "trade_ui.rb",
+                  "battle.rb", "random_team.rb", "battle_engine.rb",
+                  "anil.rb"]
     # UI: menu.rb define MenuModel siempre y solo crea la escena si el juego
     # ya cargo las clases de ventana; por eso es seguro cargarlo en preload.
-    UI_FILES = ["menu.rb"]
+    # ui.rb (pantalla con fondo pixel, P2P/gfx) solo necesita Sprite/Bitmap,
+    # que mkxp-z ya tiene en el preload; va antes que menu.rb.
+    UI_FILES = ["ui.rb", "menu.rb"]
     # Conservar la constante publica anterior por compatibilidad.
     FILES = PURE_FILES + UI_FILES
 
@@ -112,7 +117,6 @@ module P2P
     # En Pokemon Z el acceso normal es la recepcionista (npc.rb) y F7/Ctrl+O
     # solo funciona con $DEBUG activo, para pruebas. En Pokemon Anil no hay
     # recepcionista: F7 abre el menu Online siempre (game.rb).
-    # mkxp-z pone $DEBUG al lanzar el juego en modo prueba/depuracion.
     def self.debug_key_enabled?
       return true if defined?(P2P::Game) && P2P::Game.menu_key_always?
       return !!(defined?($DEBUG) && $DEBUG)
@@ -217,14 +221,17 @@ module P2P
       return true
     end
 
-    # Mensaje en pantalla con Kernel.pbMessage (053 - Messages.rb:996), que
-    # se puede llamar desde Scene_Map#update como hace el juego en sus
-    # eventos. Si no existe o falla, solo queda el log.
+    # Mensaje en pantalla con el helper del perfil (Kernel en v16, Object en
+    # v21), que se puede llamar desde Scene_Map#update. Si no existe o falla,
+    # solo queda el log.
     def self.tell(message)
       boot_log("aviso en pantalla: " + message.to_s)
-      return false unless Kernel.respond_to?(:pbMessage)
-      Kernel.pbMessage(message.to_s)
-      return true
+      resultado = if defined?(P2P::Game)
+                    P2P::Game.call(:pbMessage, message.to_s)
+                  elsif Kernel.respond_to?(:pbMessage)
+                    Kernel.pbMessage(message.to_s)
+                  end
+      return !resultado.nil?
     rescue Exception => error
       boot_log("no se pudo mostrar el aviso: #{error.class}: #{error.message}")
       return false
@@ -255,10 +262,25 @@ module P2P
       @installed = true
       @deferred = false
       begin
+        if !defined?(P2P::UI::MenuView) && defined?(Sprite) && defined?(Bitmap)
+          # Por si en el preload aun no habia clases graficas.
+          load File.join(dir, "ui.rb")
+        end
         if game_ready? && !defined?(P2POnlineMenu)
           # Con las clases de ventana ya cargadas, el guard de menu.rb crea
           # la escena P2POnlineMenu.
           load File.join(dir, "menu.rb")
+        end
+        # Adaptadores del perfil (codec, trade, UI y combate) ya con las
+        # clases del juego cargadas. Solo hacen algo en Pokemon Anil.
+        if defined?(P2P::Game) && P2P::Game.modern? &&
+           defined?(P2P::Anil) && P2P::Anil.respond_to?(:install_adapters)
+          P2P::Anil.install_adapters
+        end
+        # Combate link: P2PLinkBattle y rand del combate (battle_engine.rb).
+        # Solo se engancha en juegos con la API de batalla de Essentials v16.
+        if defined?(P2P::BattleGame) && (!defined?(P2P::Game) || P2P::Game.battle_supported?)
+          P2P::BattleGame.install
         end
         if defined?(P2P::Npc) && (!defined?(P2P::Game) || P2P::Game.receptionist?)
           P2P::Npc.install
@@ -277,9 +299,8 @@ module P2P
               alias_method :p2p_update_without_online, :update
             end
 
-            # Abre el menu pedido por la recepcionista (Z) o con F7
-            # (Anil siempre, Z solo con $DEBUG). La sesion se bombea desde
-            # Graphics.update (frame).
+            # Abre el menu pedido por la recepcionista (o F7 con $DEBUG).
+            # La sesion se bombea desde Graphics.update (frame).
             define_method(:update) do
               p2p_update_without_online
               begin
@@ -287,6 +308,10 @@ module P2P
                   P2P::Loader.open_pending_menu(self)
                 elsif P2P::Loader.debug_key_enabled? && P2P::Loader.menu_triggered?
                   P2P::Loader.open_menu(self)
+                elsif defined?(P2P::BattleGame) &&
+                      (!defined?(P2P::Game) || P2P::Game.battle_supported?)
+                  # Retos recibidos y combate listo para empezar.
+                  P2P::BattleGame.map_update(self)
                 end
               rescue Exception => error
                 P2P::Loader.boot_log(
@@ -295,7 +320,7 @@ module P2P
             end
           end
           boot_log("Scene_Map#update parcheado (menu Online desde la " +
-                   "recepcionista en Pokemon Z; F7/Ctrl+O en Pokemon Anil)")
+                   "recepcionista; F7/Ctrl+O solo con $DEBUG)")
         else
           boot_log("Scene_Map no disponible; update no parcheado")
         end

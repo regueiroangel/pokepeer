@@ -1,3 +1,6 @@
+# Kits generados (se entregan fuera del repo)
+/pokepeer-kit-anil-*.zip
+
 # Juego original y copias de prueba (nunca subir)
 /Pokemon Z v2.18/
 /Pokemon Anil/
@@ -37,3 +40,4 @@ vendor/bundle/
 *.gem
 __pycache__/
 *.pyc
+tools/gen_ui_art_preview.png

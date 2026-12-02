@@ -13,7 +13,7 @@
 module P2P
   module Game
     LEGACY_VERSION = "2.18" unless const_defined?(:LEGACY_VERSION)
-    MODERN_VERSION = "4.1.1" unless const_defined?(:MODERN_VERSION)
+    MODERN_VERSION = "4.14" unless const_defined?(:MODERN_VERSION)
 
     # True cuando corremos sobre Essentials v20/v21 (Pokemon Anil). Se comprueba
     # GameData, que no existia en v16, y el numero de Essentials si esta definido.
@@ -77,6 +77,32 @@ module P2P
       return 0 unless trainer && trainer.respond_to?(:gender)
       value = trainer.gender
       value.is_a?(Integer) ? value : 0
+    end
+
+    # En v16 las funciones de mensaje estan en Kernel; en v21 son metodos
+    # privados de Object (def de primer nivel). Un unico punto de llamada evita
+    # if/else repartidos por el menu, el trade y la pantalla Online.
+    def self.call(method, *args, &block)
+      return Kernel.send(method, *args, &block) if Kernel.respond_to?(method)
+      return send(method, *args, &block) if respond_to?(method, true)
+      return nil
+    end
+
+    def self.party(trainer)
+      return nil unless trainer
+      return trainer.party if trainer.respond_to?(:party)
+      nil
+    end
+
+    # Solo el motor de Essentials v16 tiene PokeBattle_Battle con el que
+    # funciona battle_engine.rb. En v21 el combate queda desactivado y se
+    # registra en el log; el resto de funciones siguen disponibles.
+    def self.battle_supported?
+      !modern?
+    end
+
+    def self.trade_supported?
+      true
     end
 
     # Solo el juego viejo tiene el evento de la recepcionista que parchea npc.rb.

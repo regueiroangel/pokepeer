@@ -81,6 +81,11 @@ class Window_CommandPokemon
     @index = 0
   end
 
+  # Como el real (getAutoDims): una linea de 32 por comando mas el marco.
+  def height
+    @commands.size * 32 + 32
+  end
+
   def update; end
 
   def dispose; end
@@ -105,11 +110,18 @@ end
 # 054 - TextEntry.rb:816 (firma de Kernel, no la de PScreen_Party.rb:816).
 module Kernel
   class << self
-    attr_accessor :free_text_args
+    attr_accessor :free_text_args, :pb_message_args, :pb_message_index
 
     def pbMessageFreeText(message, currenttext, passwordbox, maxlength, width = 240, &block)
       @free_text_args = [message, currenttext, passwordbox, maxlength, width]
       "127.0.0.1:45690"
+    end
+
+    # 053 - Messages.rb:996. Devuelve el indice elegido (pb_message_index);
+    # cancelar devuelve la ultima (como el real con commandIfCancel).
+    def pbMessage(message, commands = nil, cancel = 0)
+      @pb_message_args = [message, commands]
+      @pb_message_index.to_i
     end
   end
 end
@@ -176,20 +188,43 @@ class TestMenuApi < TinyTest::Case
     command = scene.instance_variable_get(:@command)
     status = scene.instance_variable_get(:@status)
     assert_equal(Window_CommandPokemon, command.class)
-    assert_equal(["Crear sala online", "Unirse online", "Crear sala LAN", "Unirse por IP:puerto", "Salir"], command.commands)
-    assert_equal(240, command.width, "debe usar el ancho automatico, no uno fijo")
-    assert_equal(640 - 240, command.x)
+    assert_equal(["Combatir", "Intercambiar", "Salir"], command.commands)
+    # Menú a pantalla completa: comandos a todo lo ancho arriba y estado
+    # llenando el resto, sin solape posible.
+    assert_equal(Graphics.width, command.width, "el menu ocupa todo el ancho")
+    assert_equal(0, command.x)
+    assert_equal(0, command.y)
+    assert_equal(Graphics.height - (Graphics.height - command.height), status.y,
+                 "el estado empieza donde acaban los comandos")
+    assert_equal(Graphics.width, status.width)
     assert_equal(Window_UnformattedTextPokemon, status.class)
     assert_include(status.text, "Online - PokePeer")
     assert_equal("Online - PokePeer #{P2P::MOD_VERSION}", status.text.split("\n")[0],
       "la primera linea debe mostrar la version del mod")
-    assert_equal(360 - P2POnlineMenu::STATUS_HEIGHT, status.y)
   end
 
-  def test_prompt_usa_la_firma_de_pbmessagefreetext_de_kernel
+  # Regresión del fallo real del 1/12 (log 17:03:46): MenuModel#ask_code
+  # llama al prompt con 3 argumentos (mensaje, texto inicial y tipo de
+  # código) y el proc de la escena tenía 2. En Ruby 1.8.7 un proc de 2
+  # parámetros con 3 argumentos lanza ArgumentError, así que la caja de
+  # pegar el código no llegaba a abrirse.
+  def test_pedir_codigo_abre_la_caja_con_tres_argumentos
+    scene = P2POnlineMenu.new(@previous)
+    model = scene.instance_variable_get(:@model)
+    Kernel.free_text_args = nil
+    model.send(:ask_code, "Codigo de tu amigo", P2P::LinkCode::GUEST)
+    args = Kernel.free_text_args
+    assert(args.is_a?(Array), "la caja de texto no se llegó a abrir")
+    assert_equal("Codigo de tu amigo", args[0])
+  end
+
+  def test_prompt_usa_la_firma_de_kernel_pbmessagefreetext
     scene = P2POnlineMenu.new(@previous)
     command = scene.instance_variable_get(:@command)
-    command.index = 3
+    # Combatir sin conexion abre el submenus de conexion; se elige
+    # "Unirse por IP:puerto" (indice 3) en el dialogo de opciones.
+    Kernel.pb_message_index = P2P::MenuModel::CONNECT_OPTIONS.index("Unirse por IP:puerto")
+    command.index = P2P::MenuModel::COMMANDS.index("Combatir")
     Input.triggers = [Input::C]
     scene.update
     assert_equal([[:join, "127.0.0.1:45690"]], @runtime.calls.select { |c| c.is_a?(Array) })
@@ -214,11 +249,9 @@ class TestMenuApi < TinyTest::Case
     end
     begin
       scene = P2POnlineMenu.new(@previous)
-      command = scene.instance_variable_get(:@command)
-      command.index = 3
-      Input.triggers = [Input::C]
-      scene.update
-      assert_equal([[:join, "10.0.0.1:45690"]], @runtime.calls.select { |c| c.is_a?(Array) })
+      model = scene.instance_variable_get(:@model)
+      model.send(:ask_code, "Codigo de tu amigo", P2P::LinkCode::GUEST)
+      assert(args.is_a?(Array), "el helper no encontro el metodo de Object")
       assert_equal(5, args.length)
       assert_equal(48, args[3])
     ensure
@@ -236,7 +269,7 @@ class TestMenuApi < TinyTest::Case
     scene = P2POnlineMenu.new(@previous)
     $scene = scene
     command = scene.instance_variable_get(:@command)
-    command.index = 4 # Salir
+    command.index = P2P::MenuModel::COMMANDS.index("Salir") # por nombre, no por posicion
     Input.triggers = [Input::C]
     scene.main
     assert($scene.equal?(@previous))
@@ -257,20 +290,16 @@ class TestMenuApi < TinyTest::Case
   # Fallo 2: si el bucle del menu lanza, antes volvia al mapa sin decir
   # nada (parecia que "Online" no hacia nada). Ahora lo explica.
   def test_error_en_el_menu_se_explica_en_pantalla
-    mensajes = []
-    had = Kernel.respond_to?(:pbMessage)
-    (class << Kernel; self; end).send(:define_method, :pbMessage) { |*a| mensajes << a[0]; 0 }
+    Kernel.pb_message_args = nil
     scene = P2POnlineMenu.new(@previous)
     $scene = scene
     def @runtime.status; raise NoMethodError, "estado roto"; end
-    begin
-      scene.main
-    ensure
-      (class << Kernel; self; end).send(:remove_method, :pbMessage) unless had
-    end
+    scene.main
     assert($scene.equal?(@previous))
-    assert_equal(1, mensajes.size, "no se explico el error: #{mensajes.inspect}")
-    assert_include(mensajes[0], "estado roto")
+    args = Kernel.pb_message_args
+    assert(args.is_a?(Array), "no se explico el error en pantalla")
+    assert_include(args[0].to_s, "estado roto")
+    Kernel.pb_message_args = nil
   end
 
   # F7 queda solo para depuracion: el acceso normal es la recepcionista del
@@ -281,7 +310,7 @@ class TestMenuApi < TinyTest::Case
     loader = File.read(File.join($P2P_ROOT, "src/p2p_loader.rb"))
     assert(menu.include?("Window_CommandPokemon.new"))
     assert_equal(nil, menu[/Window_Command\.new|Window_Base/])
-    assert(menu.include?("p2p_send_game(:pbMessageFreeText"),
+    assert(menu.include?("p2p_call_game(:pbMessageFreeText"),
            "la caja de texto debe usar el helper compatible con Z y Anil")
     assert(loader.include?("Input::F7"))
     assert(loader.include?("$DEBUG"))

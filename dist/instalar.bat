@@ -4,7 +4,7 @@ chcp 65001 >nul
 title PokePeer - Instalar en Pokemon Z / Pokemon Anil
 
 echo ==========================================================
-echo   PokePeer - Instalador para Pokemon Z v2.18 / Pokemon Anil v4.1.1 (Windows)
+echo   PokePeer - Instalador para Pokemon Z v2.18 / Pokemon Anil v4.14 (Windows)
 echo   No necesita Ruby ni repackear Scripts.rxdata
 echo ==========================================================
 echo.
@@ -81,6 +81,8 @@ echo.
 echo Si algo falla, revisa P2P\p2p.log y dist\README.md.
 echo Para deshacer los cambios, ejecuta desinstalar.bat.
 echo.
+echo Pulsa una tecla para cerrar esta ventana.
+if not defined P2P_NOPAUSE pause >nul
 exit /b 0
 
 :nofolder
@@ -124,6 +126,8 @@ goto :fail
 if defined TMPJSON if exist "%TMPJSON%" del /Q "%TMPJSON%" >nul 2>&1
 echo.
 echo INSTALACION CANCELADA. Revisa el mensaje de error anterior.
+echo Pulsa una tecla para cerrar esta ventana.
+if not defined P2P_NOPAUSE pause >nul
 exit /b 1
 
 rem P2PPSBEGIN - bloque PowerShell embebido (no se ejecuta como batch)

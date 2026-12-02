@@ -2,11 +2,172 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [Sin publicar]
+## [Sin publicar] — rama `feat/pokemon-anil`
+
+Integración de `main` v0.4.0-beta.4 en la rama de Pokémon Añil. Todas las
+funciones de `main` siguen en el repo (intercambio, combate lockstep, combate
+aleatorio, pantalla Online animada, Ctrl+V, reconexión, respaldo sin
+recepcionista, cancelar elección e instalador corregido).
 
 ### Añadido
-- **Pokémon Añil v4.1.1 (Essentials v21.1, mkxp-z 2.4.2) como segundo juego soportado**, sin cambiar el núcleo de red. `P2P::Game` (`src/p2p/game.rb`) detecta el juego en tiempo de ejecución: lee `Settings::GAME_VERSION` para el handshake y adapta `$player`/`trainer_type` (v21) frente a `$Trainer`/`trainertype` (v16). En Añil el menú Online se abre con **F7** (no hay recepcionista); en Z sigue abriéndose desde la recepcionista y F7 queda para `$DEBUG`. El menú usa un helper para `pbMessage`/`pbMessageFreeText`, que en v21 son métodos privados de `Object` y no de `Kernel`. Ver [`docs/analysis-pokemon-anil.md`](docs/analysis-pokemon-anil.md).
-- **Z y Añil no se pueden conectar entre sí**: el handshake rechaza la versión de juego distinta con el motivo correspondiente.
+- **Perfil de juego en tiempo de ejecución** (`src/p2p/game.rb`): detecta Essentials
+  v21, lee `Settings::GAME_VERSION` para el handshake, adapta `$player` /
+  `trainer_type` y decide la entrada al menú (F7 en Añil, recepcionista en Z).
+- **Codec de Pokémon v21** (`src/p2p/anil.rb`): especies, objetos y movimientos
+  como símbolos, IV/EV por estadística y `Pokemon::Move` con PP. Da soporte al
+  intercambio y al combate aleatorio en Añil sin tocar el codec de v16.
+- Adaptadores de interfaz de v21 para el intercambio (selección, resumen,
+  animación y registro en la Pokédex) y las cajas de mensaje (`Kernel` en v16,
+  `Object` en v21).
+- **El combate link sigue desactivado en Añil**: `battle_engine.rb` depende de
+  `PokeBattle_Battle` (v16). Se registra en el log y no se engancha.
+
+### Pruebas
+- 375 tests en verde con Ruby 3.3.14, incluidos roundtrip y rechazo de blobs del
+  codec v21, perfil Z/Añil, menú con `pbMessageFreeText` de `Object` y carga
+  diferida en Añil sin recepcionista.
+
+## [0.4.0-beta.4] - 2026-12-02
+
+Los dos jugadores deben tener la misma versión (cambian los mensajes de las elecciones).
+
+### Añadido
+- **Cambiar la elección mientras el otro no ha elegido:** en la espera del turno, B vuelve al menú para elegir otra cosa («Esperando a X… (B: cambiar tu elección)»). El anfitrión arbitra para que los dos juegos usen siempre la misma elección: su elección sale cuando tiene la del invitado y eso cierra el turno; si la petición de cancelar del invitado se cruza con ese cierre, vale la elección que ya había mandado. Detalle en [`docs/combate.md`](docs/combate.md#cancelar-la-elección).
+- Instalador y desinstalador: ya no se cierran solos al terminar.
+
+### Pruebas
+- 363 tests: invitado y anfitrión cancelan y cambian de movimiento (con los dos juegos de acuerdo en el hash), cancelar que llega tarde, revisiones canceladas que se ignoran. Dos tests de lockstep que dependían del orden de llegada de los mensajes ya no dependen de él.
+
+## [0.4.0-beta.3] - 2026-12-01
+
+Combate aleatorio mejorado. Los dos jugadores deben instalar la misma versión (el reto aleatorio cambia de protocolo).
+
+### Añadido
+- **Los equipos aleatorios los deciden los dos juegos a la vez:** al aceptar, cada juego genera los dos equipos con la semilla del combate y se comparan los hashes. Nadie elige su equipo ni repite tirada, y ya no viaja ningún equipo.
+- **Movimientos con sentido:** al menos 2 ataques y uno de su tipo, sin movimientos inútiles (Salpicadura, Gruñido, Placaje…) ni dos ataques del mismo tipo y categoría. Si el set del generador no vale, se rehace con los movimientos que puede aprender.
+- **Objetos coherentes:** objetos Elección solo con 4 ataques (Cinta o Gafas según la categoría), esferas solo con Agallas y compañía, rocas de clima con su clima, etc.
+- **Equilibrio:** como mucho 1 legendario por equipo, los dos equipos emparejados hueco a hueco por estadísticas base, y habilidad al azar entre las suyas (oculta incluida) sin Ausente ni Inicio Lento si tiene otra.
+- **Megas y formas:** las especies con megapiedra la llevan a menudo (como mucho 1 mega por equipo) y en el combate aleatorio se puede megaevolucionar sin Mega Aro; formas regionales y alternativas al azar.
+- **Pantalla de equipos** antes de empezar: el tuyo con objeto y movimientos, y el del rival con su icono.
+
+### Corregido
+- Formas que dependen del mapa, la hora o el jugador (Giratina, Shaymin, Hoopa, Wormadam, Vivillon, Delibird) se fijan en los equipos aleatorios para que los dos juegos vean lo mismo.
+
+### Pruebas
+- 358 tests en verde (también con Ruby 1.8.7 los del modo aleatorio y el probe). Dentro del juego real: misma semilla, mismos equipos con otra partida y en dos ejecuciones; 4 parejas válidas; pantalla de equipos comprobada con captura.
+
+## [0.4.0-beta.2] - 2026-12-01
+
+Nuevo modo de combate **Aleatorio**. Los dos jugadores deben instalar la misma versión.
+
+### Añadido
+- **Combate aleatorio:** nueva opción **Aleatorio** al retar. Cada jugador lleva 6 Pokémon al azar, todos a nivel 50 y en su última evolución; fuera de eso puede salir cualquier especie, con objeto, naturaleza, EVs y movimientos al azar. Se reutiliza el generador de la Fábrica de Batalla del juego (`pbRandomPokemonFromRule` + `pbBattleFactoryRules`); el equipo de la partida no se toca. Detalle en [`docs/combate.md`](docs/combate.md#modo-aleatorio).
+- `tools/ingame_random_test.rb`: prueba del generador dentro del juego real (solo pruebas).
+
+### Corregido
+- **Desincronización con el reto aleatorio de Z encendido:** con el interruptor 409, habilidades y tipos salían de las tablas al azar de cada partida. Ahora se apaga durante el combate link.
+
+### Notas
+- La regla nueva (`team=random`) solo la entiende esta versión, así que `MOD_VERSION` sube a `0.4.0-beta.2`: el saludo rechaza mezclar versiones y una 0.4.0-beta.1 no puede aceptar un reto aleatorio mandando su equipo normal.
+- El combate aleatorio completo entre dos juegos solo se ha probado con clases falsas; la generación del equipo sí se probó dentro del juego real.
+
+## [0.4.0-beta.1] - 2026-12-01
+
+Primera beta con la **pantalla Online nueva**: el menú deja de ser una lista de texto y pasa a ser una pantalla propia, integrada con el estilo del juego.
+
+### Añadido
+- **Pantalla Online con fondo pixel animado** (`src/p2p/ui.rb`): noche sobre una ciudad con montañas y nubes en parallax, estrellas que parpadean, estrella fugaz y una torre de comunicaciones que emite ondas. El arte es propio y lo genera `tools/gen_ui_art.rb` (determinista); va en `P2P\gfx\` (15 PNG, ~12 KB).
+- **Tarjetas de opciones** (Combatir, Intercambiar, Salir) con icono, subtítulo y el **selector naranja del menú de pausa del juego**, que se desliza y respira; el icono elegido da un saltito y se balancea como en el menú de pausa. Salir usa el icono del propio juego. Colores, fuente, texto con sombra y sonidos son los del juego.
+- **Tarjeta Enlace:** tu entrenador y el de tu amigo frente a frente (su sprite sale de su tipo de entrenador, que ya viajaba en el saludo), puntos animados entre los dos según el estado, latencia con barras de cobertura y vía de conexión. Sin amigo conectado sale una silueta con «?».
+- **Cabecera** con el logo, la versión y una pastilla de estado con LED (sin conexión, sala abierta, conectando, conectado, reconectando, desconectado).
+- **Diálogos propios** sobre el fondo animado: el selector de conexión / sala abierta / nivel muestra la ayuda de cada opción, y el código de sala se enseña grande en dos líneas con la marca «Copiado». La caja para escribir/pegar códigos sigue siendo la del juego (Ctrl+V funciona igual).
+- Entrada y salida animadas, ratón del juego si está activo, y tildes correctas en pantalla.
+- **Respaldo:** si la pantalla nueva no se puede montar (falta `P2P\gfx`, error inesperado), se explica en `P2P\p2p.log` y el menú sale con las ventanas de siempre.
+
+### Corregido
+- **Volver atrás al elegir el nivel mandaba el reto a nivel 100:** cancelar devuelve la última opción, que era «Todos a nivel 100». Ahora la última es **No retar** y no se envía nada.
+
+### Pruebas
+- 321 tests en verde con Ruby 1.8.7 (eran 307): lógica de la pantalla (partir texto con tildes, código de sala, estado del enlace, latencia), una prueba de humo de toda la pantalla y la escena con clases gráficas falsas (entrada, cursor, diálogos, que no quede nada sin liberar), el arte de `P2P\gfx` comprobado byte a byte contra el generador y «No retar» en el probe del combate.
+- Probado en el juego real con dos copias conectadas por LAN (`tools/ingame_ui_shots.rb`, solo pruebas).
+
+## [0.3.0-beta.4] - 2026-12-01
+
+Correcciones de la interfaz del combate online tras la primera partida con espejo del invitado.
+
+### Corregido
+- **Sprites del invitado al revés:** al espejar la escena solo se cambiaban los índices (0↔1), pero `pbTrainerSendOut` dibuja siempre el sprite de **frente** (rival, arriba) y `pbSendOut` el de **espaldas** (propio, abajo) (`088:2150/2195`). El invitado veía al anfitrión de espaldas y su Pokémon de frente. Ahora el `Proxy` intercambia también el método de envío: el combatiente del invitado se dibuja abajo con `pbSendOut` y el del anfitrión arriba con `pbTrainerSendOut`. La simulación sigue igual.
+- **Barras de vida y números de daño en su sitio:** el invitado veía animarse su propia barra cuando atacaba el anfitrión. El motor pasa el combatiente real a `pbHPChanged` (`081:867/882`, `083:1610`, `084:2427-2428`) y a `pbFainted` (`081:895`), y esas dos llamadas no estaban en la tabla de traducción del `Proxy` del espejo. Ahora llegan envueltas con el índice de pantalla, igual que `pbDamageAnimation` o `pbChangePokemon`: la barra, el número de daño y la animación de debilitarse se dibujan sobre el sprite correcto.
+- **Fondo de batalla en mapas sin `BattleBack`:** muchos mapas no tienen metadato de fondo y su entorno da nombres genéricos (`Field`, `IndoorA`, `Cave`…) para los que no hay PNG en `Graphics/Battlebacks`. El parche de `pbBackdrop` elige ahora un fondo real del juego según el entorno (Pradera, Interior, Cueva, Agua…), solo para esa pantalla; la simulación sigue con `PBEnvironment::None` en los dos jugadores.
+
+### Pruebas
+- 306 tests en verde. Nuevas comprobaciones de que `pbHPChanged`/`pbFainted` llegan espejados a la escena y de la selección de fondo por entorno.
+
+## [0.3.0-beta.3] - 2026-12-01
+
+Correcciones de la primera partida real de combate link (beta 0.3.0-beta.2). Detalle en [`docs/combate.md`](docs/combate.md).
+
+### Corregido
+- **El invitado ve el combate desde su lado:** abajo van él y su equipo, arriba el anfitrión, con los textos en su sitio («rival» para el anfitrión, su Pokémon nombrado pelado) y la pantalla de equipo mostrando su propio equipo. Es un espejo **solo de la escena** (`P2P::SceneMirror`, Fase 4): la simulación lockstep, el PRNG y el hash no cambian, y un combate con el invitado espejado da los mismos hashes por turno que antes.
+- **Battleback del combate:** el combate usa los Battlebacks del juego como un combate NPC: `BattleGame.run` calcula el entorno del mapa con `pbGetEnvironment` y la escena lo usa solo para el fondo (la simulación sigue con `PBEnvironment::None` en los dos, para que Camuflaje/Poder Oculto no desincronicen). Se mantiene tras reconexión y pausa (la escena no se reabre).
+- **Error del menú al acabar el combate:** «private method `log' called for #<P2P::Runtime>». Un `def log` privado de `Runtime` pisaba al `attr_reader` que devolvía el log, y `battle.rb` (BattleNet.attach) y `trade_ui.rb` llamaban `runtime.log`. Ahora `Runtime#log` es público y devuelve el objeto de log; lo interno escribe con `write_log`. Al acabar el combate, el menú sale limpio.
+- **Cancelar el turno con B:** en la elección de acción se puede volver atrás mientras el turno no se haya enviado: del movimiento elegido al menú de acción (B en la lista de movimientos, que cancela también la mega pendiente), de la pantalla de equipo al menú de acción, y en el menú de acción B no confirma nada. No hizo falta tocar el protocolo `BATTLE_CHOICE`: la cancelación es local, antes del envío.
+- `Runtime#log` público también arregla que la extensión del combate no se enganchara a la sesión cuando el log fallaba.
+
+### Añadido
+- **Elegir nivel antes de entrar:** quien reta elige **Como están**, **Todos a nivel 50** o **Todos a nivel 100** (por nombre, nunca por posición). La elección viaja en el reto (`BATTLE_CHALLENGE rules` añade `level=50/100`), el invitado la ve en el aviso de aceptación y el equipo se ajusta **solo en la simulación** (las copias decodificadas de los blobs; la partida de nadie cambia). Unas reglas que no se entienden se rechazan con un mensaje claro; **sin nivel**, las reglas viajan exactamente igual que en beta.2 (compatibles en los dos sentidos).
+
+### Pruebas
+- 303 tests en verde con Ruby 1.8.7 (eran 280): espejo de la escena (`TestSceneMirror`: vista del invitado, proxy con índices espejados, combatientes envueltos, `pbThis` en perspectiva y lockstep completo con el invitado espejado), cancelación con B (una sola `BATTLE_CHOICE` por turno), negociación de niveles (lectura, viaje, rechazo de reglas raras, ajuste solo de copias, lockstep a nivel 50), Battleback en el subproceso de `BattleGame` y una regresión que reproduce el error de `runtime.log`.
+
+## [0.3.0-beta.2] - 2026-12-01
+
+### Cambiado
+- **Menú Online reorganizado:** solo **Combatir**, **Intercambiar** y **Salir**. La conexión ya no es una opción suelta: si aún no hay sesión, Combatir/Intercambiar abre un submenú (Crear sala online / Unirse online / Crear sala LAN / Unirse por IP:puerto / Volver) y, al conectar, sigue solo con el reto o el intercambio. Las opciones se siguen eligiendo por nombre.
+- **Menú a pantalla completa:** la lista de comandos ocupa todo el ancho arriba y la ventana de estado llena el resto por debajo; antes, con ventanas grandes, el estado tapaba a los comandos.
+- `MOD_VERSION` se actualizaba a mano y se quedó en `0.2.0-beta.4` (así salía en el menú y en el log): ahora coincide con el release.
+
+### Pruebas
+- 280 tests en verde con Ruby 1.8.7: submenús de conexión (crear sala, unirse por IP, volver sin tocar el runtime), layout sin solape y firma del prompt a través del submenú.
+
+## [0.3.0-beta.1] - 2026-12-01
+
+### Añadido
+- **Intercambiar Pokémon** desde el menú Online con el otro jugador conectado. Cada uno elige con la pantalla del equipo del juego, ve el resumen del Pokémon del otro (o su pantalla de datos) y acepta, cambia o cancela. Al aceptar los dos se guarda la partida (con copia previa en `P2P\copias\`, las 10 últimas) y sale la animación de intercambio del juego, con evolución por intercambio. El Pokémon recibido conserva su entrenador original y su ID, se marca como intercambiado y se registra en la Pokédex. Detalle en `docs/intercambio.md`.
+- **Confirmación en dos fases** con el anfitrión como coordinador y diario en `P2P\intercambios\`: si la conexión se corta o se cierra el juego en mitad del cierre, el intercambio se completa o se anula solo la próxima vez que se conectan los mismos dos jugadores (con el menú Online abierto). Nadie pierde ni duplica un Pokémon salvo que no vuelvan a conectarse nunca (caso límite documentado).
+- Rechazos claros: tu único Pokémon sano, huevos, Pokémon oscuros, especies/objetos/movimientos que no existen en tu juego o datos imposibles, cancelación o rechazo del otro y desconexión. Todo queda en `P2P\p2p.log`.
+- **Base común para intercambio y combate:** `P2P::PokemonCodec` (Pokémon completo por la red con lista blanca de campos, sin `Marshal`, validado contra los datos del juego) y blobs por trozos en la sesión (`Session#send_bulk`/`#take`, tipos 40-41) por debajo del tope de 1.100 B del enlace directo.
+- **Combate link individual** (Fase 3): con la sesión conectada, **Combatir** en el menú Online reta al otro jugador. Al otro le sale en el mapa «X te reta a un combate individual… ¿Aceptas?». Si acepta, los equipos viajan por la base común (`PokemonCodec` + `Session#send_bulk`) y empieza un combate de entrenador contra entrenador con la escena del propio juego. Diseño en [`docs/combate.md`](docs/combate.md).
+  - **Lockstep determinista:** los dos juegos simulan la misma batalla (anfitrión abajo, invitado arriba en los dos) con un PRNG propio (xorshift32) sembrado con los dos lados; `pbRandom`, `pbAIRandom` y los `rand` sueltos del código de batalla (Huevo Mágico, `084:10158`) salen de él, y el `rand` global que mueven las animaciones ya no afecta.
+  - **Elecciones por la red** (`BATTLE_CHOICE`): luchar, megaevolucionar, cambiar, sustitutos tras debilitarse y cambios a mitad de turno (Ida y Vuelta, Botón Escape…). La IA nunca decide por el otro.
+  - **Desincronización:** hash del estado al empezar cada turno (`BATTLE_HASH`); si difiere, el combate se para en los dos con un mensaje y `P2P\p2p.log` dice el turno, qué parte difiere y su contenido.
+  - **Rendirse** con «Huir» (con confirmación; el otro gana), **tiempo límite** de espera (aviso a los 60 s, a los 120 s seguir esperando o terminar), **pausa** mientras el enlace reconecta y fin limpio si la conexión se pierde.
+  - **Sin tocar la partida:** sin EXP, dinero, Pokérus ni evolución; los equipos se curan y se copian (el tuyo vuelve exactamente igual); interruptores y variables se restauran al salir; no se pueden usar objetos de la mochila ni capturar.
+  - `BATTLE_END` con el resultado y el hash final: cada lado comprueba que coincide con su simulación.
+- `Runtime.register_extension`: las funciones de juego reciben cada sesión nueva y se bombean en cada frame.
+
+### Cambiado
+- El menú Online tiene dos opciones más: **Combatir** e **Intercambiar** (antes de Salir). Las opciones se eligen por nombre, no por posición.
+- `TRADE_OFFER`/`ACCEPT`/`CANCEL`/`COMMIT` (20-23) y `TRADE_RECOVER` (24) ya no se rechazan: los registra `trade.rb`.
+- `BATTLE_*` (30-35) y `BATTLE_TEAM` (36) los registra `battle.rb`.
+
+### Limitaciones conocidas
+- El **invitado se ve arriba** (como «rival») y los textos son los del anfitrión: espejar la escena queda para la Fase 4.
+- Solo individuales y sin objetos de la mochila.
+- Sin probar todavía con dos instancias reales del juego (ver `docs/combate.md`).
+
+### Pruebas
+- 279 tests en verde con Ruby 1.8.7 (eran 249): combate y menú.
+- Intercambio y base común: códec (ida y vuelta sin perder campos, lista blanca, rangos, datos inexistentes, bytes al azar), trozos (también sobre el enlace directo con 30 % de pérdida, desorden y cortes), máquina de estados del intercambio con cancelaciones y caídas en cada fase y el juego cerrado sin guardar, flujo completo con pantallas falsas, las APIs del juego contra los scripts reales y que la lista blanca cubre todas las variables que los scripts asignan al Pokémon (así apareció el `@id` del reto aleatorio, `248 - RandomMain.rb:965`).
+- `tools/live_udp_test.rb` sigue dando `LIVE OK`.
+- **Dentro del juego (parcial):** con una copia del juego y una partida de prueba, el códec rechazaba a **todos** los Pokémon reales: en el Ruby del juego `2 ** 40` vale 0 y el tope de `@timeReceived` quedaba en 0. Corregido (sin potencias, con test). Las variables de los Pokémon reales están todas en la lista blanca. El intercambio completo entre dos instancias queda **pendiente** (pasos en `tools/README.md`).
+- `test/test_battle.rb`: PRNG, mensajes, equipo con el códec real, hash, reto y **dos simulaciones en lockstep** sobre `Session` reales (mismo hash cada turno, desync, rendición, tiempo límite, reconexión, conexión perdida, equipo intacto).
+- `test/test_battle_game.rb`: integración en subproceso con clases falsas del juego (reto en el mapa → combate completo → partida intacta; menú «Combatir»).
+- `test/test_api_real.rb`: 43 líneas reales de Pokémon Z que usa el combate.
+
+## [0.2.0-beta.4] - 2026-12-01
+
+Versión **0.2.0-beta.4** (`P2P::MOD_VERSION`). Mismo protocolo (2) que beta.3, pero los dos jugadores deben tener la misma versión: con beta.3 la conexión se rechaza y el mensaje dice la versión de cada uno.
 
 ### Corregido
 - **Ctrl+V no pegaba el código del amigo.** La caja de texto del juego (`Kernel.pbMessageFreeText` → `Window_TextEntry_Keyboard`, `054 - TextEntry.rb:754-785`) solo lee `Input.gets`, que en mkxp-z 1.3.0 son eventos `SDL_TEXTINPUT`; Ctrl+V no genera ninguno. El único camino era el pre-relleno al abrir la caja, y solo si el portapapeles tenía **exactamente** el código. Ahora, mientras está abierta una caja de PokePeer, **Ctrl+V** y **Mayús+Insert** leen el portapapeles y ponen el código limpio. El resto de cajas del juego no cambian.
@@ -20,7 +181,9 @@ Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado e
 - **Sala abierta sin salida:** con la sala esperando el código de vuelta, **Crear sala online** ahora pregunta: pegar el código de vuelta, crear una sala nueva, copiar otra vez tu código o cancelar.
 
 ### Pruebas
-- 177 tests en verde (eran 169): `test/test_game.rb` cubre el perfil Z/Añil, `$player` con `trainer_type` simbólico y la identidad del handshake; `test_menu_api.rb` prueba también `pbMessageFreeText` definido en `Object` como en v21. `test/test_pegar.rb` (caja que imita la del juego sin Ctrl+V, Win32API sin signo con `CF_UNICODETEXT`, mensajes con Unicode/espacios/saltos, propio código, tipo equivocado, `Input.text_input`), ciclo guardar → cargar con `Marshal` de la lista de la recepcionista, avisos en pantalla del loader y del menú, y la secuencia del log real: crear sala, unirse con el propio código desde el portapapeles, salir del menú y volver a elegir «Online».
+- 169 tests en verde (eran 141): `test/test_pegar.rb` (caja que imita la del juego sin Ctrl+V, Win32API sin signo con `CF_UNICODETEXT`, mensajes con Unicode/espacios/saltos, propio código, tipo equivocado, `Input.text_input`), ciclo guardar → cargar con `Marshal` de la lista de la recepcionista, avisos en pantalla del loader y del menú, y la secuencia del log real: crear sala, unirse con el propio código desde el portapapeles, salir del menú y volver a elegir «Online».
+- 170 tests en verde con Ruby 1.8.7 de 32 bits en Windows (el mismo Ruby que el juego).
+- **`tools/live_udp_test.rb`:** arnés con sockets UDP **reales** de Windows (ws2_32 por `Win32API`, sin `FakeWinsock`): hole punching en loopback, cifrado, handshake de dos `Session`, caída sin BYE con la ventana de reconexión (reconectando a los ~4 s, sesión caída a los ~29 s), tope de frame de 1.100 B y coste de la cripto. Con `--stun`, además STUN real contra Google/Cloudflare y tipo de NAT. Pasa entero en Windows 11.
 
 ## [0.2.0-beta.3] - 2026-12-01
 
