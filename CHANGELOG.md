@@ -2,6 +2,15 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [PokePeer Desktop 0.1.0-beta.1] - 2026-12-02
+
+Primera beta del instalador con ventana para varios juegos (Windows y Linux). No cambia el mod ni su versión.
+
+### Añadido
+- Busca las copias de **Pokémon Z** y **Pokémon Añil**, e instala, actualiza, repara o quita PokePeer con un clic, con vuelta atrás si algo falla. Compatible con `instalar.bat` y `desinstalar.bat`.
+- Asistente de primera vez, tema oscuro y claro, instalación de la propia aplicación sin administrador y actualizaciones comprobadas por SHA-256.
+- La conexión sigue ocurriendo dentro del juego. Detalle en [`desktop/README.md`](desktop/README.md).
+
 ## [0.4.0-beta.5] - 2026-12-02
 
 Los dos jugadores deben tener la misma versión. No cambian los mensajes, pero sí desde cuándo cuenta el plazo de cada elección, así que `MOD_VERSION` sube para no mezclar versiones.

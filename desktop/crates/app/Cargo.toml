@@ -1,0 +1,21 @@
+[package]
+name = "pokepeer-desktop"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "pokepeer"
+path = "src/main.rs"
+
+[features]
+# Capturas y arbol de elementos tambien en builds de release (verificacion).
+tooling = ["rune/tooling"]
+
+[dependencies]
+pokepeer-core.workspace = true
+rune.workspace = true
+rune-kit.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

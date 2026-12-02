@@ -1,0 +1,6 @@
+[net]
+git-fetch-with-cli = true
+
+# El ejecutable de Windows no debe depender de instalar el redistribuible de Visual C++.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

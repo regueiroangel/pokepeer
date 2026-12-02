@@ -1,0 +1,149 @@
+# PokePeer Desktop
+
+El **instalador de PokePeer para varios juegos**, con interfaz nativa hecha en
+Rust y [Rune](https://github.com/anomalyco/rune). Windows y Linux.
+
+La aplicación solo prepara los juegos: encuentra tu copia, instala o actualiza el
+mod, lo repara o lo quita, y abre el juego. **La conexión con tu amigo ocurre por
+completo dentro del juego**, en el menú Online del mod. La aplicación no conecta
+jugadores, no escribe nada en tus partidas y en la carpeta del juego deja
+exactamente lo mismo que `instalar.bat`.
+
+| Juego | Kit que instala | Funciones del mod | Versión probada |
+|---|---|---|---|
+| Pokémon Z | `dist/P2P` de este árbol | Intercambios, combates y combate aleatorio | 2.19 |
+| Pokémon Añil | `desktop/payloads/anil` (rama `feat/pokemon-anil`) | Intercambios (sin combates todavía) | 4.1.1 |
+
+Con otra versión del juego la instalación funciona igual, pero la aplicación avisa
+de que no está comprobada.
+
+## Usarlo
+
+1. Descarga el paquete de tu sistema desde
+   [Releases](https://github.com/regueiroangel/pokepeer/releases) (los `pokepeer-desktop-…`) y descomprímelo.
+2. Abre `pokepeer.exe` (Windows) o `./pokepeer` (Linux).
+3. El asistente busca tus juegos; marca los que quieras y pulsa **Instalar PokePeer**.
+4. Pulsa **Jugar** y abre el menú Online dentro del juego.
+
+No hace falta ser administrador, abrir una terminal ni editar archivos. Si un
+juego no aparece, usa **Añadir carpeta** o arrastra su carpeta a la ventana.
+Desde el asistente o desde Ajustes se puede **instalar en este equipo** (accesos
+en el Escritorio y el menú Inicio en Windows; menú de aplicaciones en Linux).
+
+En Linux los juegos son de Windows: hace falta `wine` para abrirlos (o define
+`POKEPEER_WINE` con la ruta de tu Wine).
+
+## Qué hace al instalar un juego
+
+1. Comprueba que la carpeta es del juego, que no está abierto y que se puede escribir.
+2. Guarda `mkxp.json.p2p.bak` (el mismo nombre que usa `instalar.bat`; si ya existe, se conserva).
+3. Copia el mod a `P2P\`.
+4. Añade `"P2P/p2p_preload.rb"` a `preloadScript` sin reescribir el resto de `mkxp.json`.
+5. Verifica archivo por archivo. Si algo falla, restaura lo que había.
+
+Quitarlo deshace la entrada de `mkxp.json`, borra los archivos del kit y conserva
+`p2p.log`, `intercambios\` y `copias\`. Es compatible en los dos sentidos con los
+`.bat` del kit.
+
+## Dónde guarda sus datos
+
+`%APPDATA%\PokePeer` en Windows, `~/.config/pokepeer` en Linux (o la carpeta de
+`POKEPEER_HOME`): `ajustes.json`, un perfil por juego en `perfiles\` y los kits
+descargados en `kits\`. Un archivo dañado se aparta como `.danado` y se usan los
+valores por defecto.
+
+## Rendimiento
+
+Dibuja con el renderizador por CPU de Rune (`CpuFirst::Only`). Medido en Windows
+con la build publicada: unos 55 MB de memoria (20 MB privados) y 0 ms de CPU en
+reposo. `RUNE_CPU_FIRST=auto` vuelve al renderizado por GPU.
+
+## Red
+
+Solo para actualizaciones: consulta las Releases públicas del repositorio en
+`api.github.com` (al abrir, si está activado en Ajustes, y nunca antes de
+terminar el asistente). Nada se instala sin que su SHA-256 coincida con el que
+publica GitHub.
+
+## Publicar una versión
+
+La aplicación busca sus actualizaciones en releases con etiqueta `desktop-vX.Y.Z`
+y un archivo `pokepeer-desktop-vX.Y.Z-windows-x64.zip` o `…-linux-x64.zip`.
+Los kits del mod de Pokémon Z se actualizan solos desde los
+`pokepeer-kit-vX.Y.Z.zip` ya publicados.
+
+```powershell
+pwsh desktop/empaquetar.ps1        # Windows
+```
+
+```sh
+sh desktop/empaquetar.sh           # Linux
+```
+
+Los paquetes quedan en `desktop/dist/`. Hoy las versiones
+son betas (`desktop-v0.1.0-beta.N`) y se publican como *pre-release*.
+
+## Desarrollo
+
+```
+crates/core   Logica sin interfaz: juegos, instalador, deteccion, ajustes, actualizaciones
+crates/app    Interfaz Rune
+payloads/     Kits que no salen de dist/P2P
+```
+
+```sh
+cargo test                 # logica e interfaz (clics sobre el arbol de elementos, sin ventana)
+cargo clippy --all-targets
+cargo build --release
+```
+
+La versión de Rust está fijada en `rust-toolchain.toml`. Rune está fijado a una
+revisión de `dev` en `Cargo.toml`; al cambiarla hay que cambiar **a la vez** las
+dependencias y todos los `[patch.crates-io]`.
+
+En Linux (Debian/Ubuntu):
+
+```sh
+sudo apt-get install build-essential pkg-config libxkbcommon-dev libwayland-dev
+```
+
+### Revisar la interfaz sin ventana
+
+Las builds de desarrollo incluyen las herramientas de Rune:
+
+```sh
+cargo run -p pokepeer-desktop -- --list-scenes
+cargo run -p pokepeer-desktop -- --snap inicio.png --scene home --settle
+cargo run -p pokepeer-desktop -- --tree arbol.json --scene game-z --settle
+```
+
+Usa `POKEPEER_HOME` para no tocar tus ajustes.
+
+### Probar contra un juego real
+
+Trabaja siempre sobre una **copia** de la carpeta del juego:
+
+```sh
+cargo run -p pokepeer-core --example diagnostico -- buscar
+cargo run -p pokepeer-core --example diagnostico -- instalar "D:\copia\Pokemon Z"
+cargo run -p pokepeer-core --example diagnostico -- quitar "D:\copia\Pokemon Z"
+```
+
+### Añadir un juego
+
+1. Crea `crates/core/src/games/<juego>.rs` con un `Game`: cómo reconocerlo, su
+   kit, su arte (rutas **dentro de la copia del jugador**: el repositorio no
+   admite assets de ningún juego), cómo abrir el menú y qué funciones tiene.
+2. Súmalo a `games::all()`.
+3. Si su kit no sale de `dist/P2P`, ponlo en `payloads/` y añádelo en `build.rs`.
+
+## Funciones que no están
+
+La conexión, los amigos y otros añadidos se llegaron a construir y se retiraron a
+propósito. Quedan descritos en
+[`docs/funciones-retiradas.md`](docs/funciones-retiradas.md).
+
+## Aviso
+
+Proyecto de fans, sin ánimo de lucro y no oficial. Ver el aviso legal del
+[README principal](../README.md#aviso-legal).

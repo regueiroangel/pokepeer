@@ -37,3 +37,7 @@ vendor/bundle/
 __pycache__/
 *.pyc
 tools/gen_ui_art_preview.png
+
+# PokePeer Desktop
+/desktop/target/
+/desktop/dist/

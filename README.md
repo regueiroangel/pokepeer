@@ -49,6 +49,10 @@ del menú de pausa del juego y una tarjeta con tu entrenador y el de tu amigo.
 Se instala con un kit de dos `.bat`: **no hace falta Ruby**, no se modifica
 `Scripts.rxdata` ni ningún asset del juego, y se puede desinstalar.
 
+También hay un instalador con ventana para varios juegos (Pokémon Z y Pokémon
+Añil, Windows y Linux): [**PokePeer Desktop**](desktop/README.md). Solo instala
+el mod; la conexión sigue ocurriendo dentro del juego.
+
 ## Instalación
 
 Necesitas Windows 10/11 y tu copia de **Pokémon Z v2.18** funcionando. Los dos

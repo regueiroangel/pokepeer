@@ -1,0 +1,18 @@
+PokePeer Desktop
+================
+
+Windows: abre pokepeer.exe.
+Linux:   abre pokepeer (si no arranca: chmod +x pokepeer).
+         Para jugar hace falta tener instalado Wine.
+
+1. El asistente busca tus juegos.
+2. Marca los que quieras y pulsa "Instalar PokePeer".
+3. Pulsa "Jugar". La conexion con tu amigo se hace dentro del juego,
+   en el menu Online.
+
+Windows puede avisar de que no reconoce el programa porque no esta firmado:
+"Mas informacion" y despues "Ejecutar de todas formas". Descargalo solo desde
+https://github.com/regueiroangel/pokepeer/releases
+
+Proyecto de fans, sin animo de lucro y no oficial. No incluye ningun juego:
+necesitas tu propia copia.
