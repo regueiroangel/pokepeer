@@ -703,7 +703,7 @@ module P2P
     # Libera el HUD al terminar la batalla (fin, rendicion, abortada o
     # error), despues de que la escena se haya cerrado.
     def pbStartBattle(canlose = false)
-      super
+      super()
     ensure
       P2P::BattleHud.close(self) if defined?(P2P::BattleHud)
       @p2p_hud = nil
@@ -1725,7 +1725,7 @@ module P2P
       remote_trainer = setup[:local_index] == 0 ? guest_trainer : host_trainer
       v21 = defined?(::Battle) && defined?(::Battle::Battler) &&
             defined?(::PokeBattle_Battle) && ::PokeBattle_Battle.equal?(::Battle)
-      mirror = setup[:local_index] == 1
+      mirror = false
       environment = nil
       if v21
         scene = if defined?(::BattleCreationHelperMethods) &&

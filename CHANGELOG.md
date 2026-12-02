@@ -2,6 +2,19 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.5.0-beta.6] - 2026-12-02
+
+### Corregido
+- **Red real en Añil:** `core_anil.rb` usa `socket.so` de Ruby 3.3 para TCP/UDP. Los sockets de Win32API de 32 bits fallaban en Anil x64 (`connect` devolvía error 0).
+- **Códec v21 real:** el blob guarda IDs de objeto, habilidad y naturaleza (no `to_s` de objetos `GameData`), usa los stats `:SPECIAL_ATTACK`/`:SPECIAL_DEFENSE`, fuerza binario en las cadenas y no deja que el Modo Random cambie lo recibido.
+- **Combate v21:** `super()` sin argumentos en `pbStartBattle` y guarda para `@battlers[2]/[3]` nil en `pbCanShowCommands?`.
+
+### Cambiado
+- El espejo de escena del invitado en Añil queda **desactivado temporalmente**: en la prueba real de dos instancias la fase de ataque se quedaba esperando con el Proxy. Sin espejo el combate avanza y los hashes coinciden. Se corregirá antes de activarlo.
+
+### Pruebas
+- 407 tests en verde. Prueba real con dos `Game.exe` de Anil por LAN: conexión, intercambio de equipos, turnos 0-2 y hashes iguales; el espejo se probó y se desactivó por el cuelgue.
+
 ## [0.5.0-beta.5] - 2026-12-02
 
 ### Añadido

@@ -5,7 +5,7 @@
 # cuando el juego ya ha cargado sus clases.
 module P2P
   module Anil
-    STATS = [:HP, :ATTACK, :DEFENSE, :SPEED, :SPATK, :SPDEF] unless const_defined?(:STATS)
+    STATS = [:HP, :ATTACK, :DEFENSE, :SPEED, :SPECIAL_ATTACK, :SPECIAL_DEFENSE] unless const_defined?(:STATS)
     MAGIC = "PAK1" unless const_defined?(:MAGIC)
     MAX_MOVES = 4 unless const_defined?(:MAX_MOVES)
     MAX_STR = 256 unless const_defined?(:MAX_STR)
@@ -50,7 +50,7 @@ module P2P
     # indexados por estadistica, y los movimientos son Pokemon::Move.
     # ---------------------------------------------------------------------
     def self.w_str(text)
-      value = text.to_s
+      value = P2P::Protocol.binary(text.to_s)
       raise Error, "texto demasiado largo" if value.bytesize > MAX_STR
       [value.bytesize].pack("n") + value
     end
@@ -60,7 +60,13 @@ module P2P
       length = data[pos, 2].unpack("n")[0]
       raise Error, "cadena demasiado larga" if length > MAX_STR
       raise Error, "cadena cortada" if pos + 2 + length > data.size
-      [data[pos + 2, length], pos + 2 + length]
+      value = data[pos + 2, length]
+      if value.respond_to?(:force_encoding)
+        value = value.dup
+        value.force_encoding("UTF-8")
+        raise Error, "texto que no es UTF-8 valido" unless value.valid_encoding?
+      end
+      [value, pos + 2 + length]
     end
 
     def self.w_num(value, bytes)
@@ -80,6 +86,13 @@ module P2P
 
     def self.sym(str)
       str.to_s.empty? ? nil : str.to_s.to_sym
+    end
+
+    # En v21 item/ability/nature son objetos GameData; el blob guarda su ID.
+    def self.id_of(value)
+      return "" if value.nil?
+      return value.id.to_s if value.respond_to?(:id)
+      value.to_s
     end
 
     def self.exists?(kind, id)
@@ -107,7 +120,7 @@ module P2P
       species = pkmn.species
       raise Error, "el Pokemon no tiene especie" unless exists?("Species", species)
       owner = pkmn.owner
-      body = ""
+      body = P2P::Protocol.binary("")
       body << w_str(species)
       body << w_num(pkmn.form_simple.to_i, 2)
       body << w_num(pkmn.level.to_i, 2)
@@ -121,7 +134,7 @@ module P2P
       STATS.each { |s| body << w_num(pkmn.iv[s].to_i, 1) }
       STATS.each { |s| body << w_num(pkmn.ev[s].to_i, 1) }
       body << w_num(pkmn.pokerus.to_i, 1)
-      body << w_str(pkmn.item ? pkmn.item.to_s : "")
+      body << w_str(P2P::Anil.id_of(pkmn.item))
       body << w_str(pkmn.status ? pkmn.status.to_s : "")
       moves = pkmn.moves || []
       raise Error, "demasiados movimientos" if moves.length > MAX_MOVES
@@ -133,10 +146,10 @@ module P2P
       end
       body << w_str(pkmn.name ? pkmn.name.to_s : "")
       body << w_num(pkmn.happiness.to_i, 1)
-      body << w_str(pkmn.poke_ball ? pkmn.poke_ball.to_s : "")
+      body << w_str(P2P::Anil.id_of(pkmn.poke_ball))
       body << w_num(pkmn.gender.to_i, 1)
-      body << w_str(pkmn.nature ? pkmn.nature.to_s : "")
-      body << w_str(pkmn.ability ? pkmn.ability.to_s : "")
+      body << w_str(P2P::Anil.id_of(pkmn.nature))
+      body << w_str(P2P::Anil.id_of(pkmn.ability))
       body << w_num(pkmn.shiny? ? 1 : 0, 1)
       body << w_num(pkmn.obtain_method.to_i, 1)
       body << w_num(pkmn.obtain_map.to_i, 4)
@@ -238,6 +251,10 @@ module P2P
     rescue Error
       raise
     rescue Exception => error
+      if defined?(P2P::Loader)
+        P2P::Loader.boot_log("decode: #{error.class}: #{error.message} | " +
+                             (error.backtrace || []).first(6).join(" | "))
+      end
       raise Error, "no se pudo decodificar el Pokemon: #{error.class}: #{error.message}"
     end
 

@@ -9,6 +9,7 @@ class TestDistKit < TinyTest::Case
     "P2P/game.rb"       => "src/p2p/game.rb",
     "P2P/anil.rb"       => "src/p2p/anil.rb",
     "P2P/core.rb"       => "src/p2p/core.rb",
+    "P2P/core_anil.rb"  => "src/p2p/core_anil.rb",
     "P2P/crypto.rb"     => "src/p2p/crypto.rb",
     "P2P/link.rb"       => "src/p2p/link.rb",
     "P2P/protocol.rb"   => "src/p2p/protocol.rb",

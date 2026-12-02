@@ -2,7 +2,7 @@
 
 PokePeer anade un menu Online a tu copia de **Pokemon Z v2.18** o **Pokemon Anil v4.14**. En Z se entra hablando con la recepcionista de cualquier Centro Pokemon; en Anil se entra pulsando **F7** en el mapa. Dos jugadores pueden crear una sala y conectarse directamente entre si (peer a peer), sin servidor de juego y sin pagar nada. **Un jugador de Z y otro de Anil no pueden conectarse.**
 
-En Anil estan adaptados sala, codigos, Ctrl+V, intercambio, combate normal y pantalla Online. El **modo aleatorio** en Anil usa el generador del juego en cada lado (no el lockstep de equipos de Z). La escena del invitado ya se espeja.
+En Anil estan adaptados sala, codigos, Ctrl+V, intercambio, combate normal y pantalla Online. El **modo aleatorio** en Anil usa el generador del juego en cada lado (no el lockstep de equipos de Z). El espejo de escena del invitado esta desactivado temporalmente.
 
 Este kit **no necesita Ruby** y **no repackea** `Data/Scripts.rxdata`. Solo copia una carpeta `P2P\` y anade una linea a `mkxp.json`.
 
@@ -34,7 +34,7 @@ Si te sale un aviso de SmartScreen o de tu antivirus, elige **Permitir / Ejecuta
 Al combatir, en la eleccion de nivel hay una opcion **No retar**: volver atras (X) ya no manda el reto.
 
 - **Si no hay nadie en el Centro** (hay un tramo de la historia en el que desaparecen los NPC, tambien la recepcionista y el anciano del PC): lee el **Tablon de Misiones** (en la pared del fondo, a la izquierda de donde estaria la recepcionista). Despues del texto el juego pregunta si quieres abrir el menu Online. Si dices que no, ves los encargos como siempre. Funciona en todos los Centros menos uno (mapa 463).
-- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.5.0-beta.5`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
+- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.5.0-beta.6`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
 - **En Pokemon Z, F7 ya no abre el menu en una partida normal.** Solo funciona con `$DEBUG`, para pruebas; tambien Ctrl+O. **F8 es del turbo.** En Anil F7 abre siempre.
 
 ## Jugar por Internet con codigo

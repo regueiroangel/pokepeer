@@ -163,6 +163,9 @@ def p2p_load(relative)
   require File.join($P2P_ROOT, relative)
 end
 
+# La suite prueba los sockets falsos de Win32; no cargar core_anil.rb.
+ENV["P2P_DISABLE_RUBY_SOCKETS"] = "1"
+
 # Ruta del intérprete que está ejecutando la suite. RbConfig.ruby es 1.9+;
 # en Ruby 1.8.7 solo existe Config::CONFIG.
 def p2p_ruby_exe
@@ -177,7 +180,7 @@ def p2p_ruby_exe
   "ruby"
 end
 
-["game.rb", "core.rb", "crypto.rb", "link.rb", "protocol.rb", "transport.rb",
+["game.rb", "core.rb", "crypto.rb", "link.rb", "core_anil.rb", "protocol.rb", "transport.rb",
  "session.rb", "runtime.rb", "ui.rb", "menu.rb", "npc.rb", "pokemon_codec.rb",
  "trade.rb", "trade_ui.rb", "battle.rb", "random_team.rb", "random_anil.rb", "battle_engine.rb", "battle_anil.rb",
  "battle_hud.rb", "anil.rb"].each do |file|

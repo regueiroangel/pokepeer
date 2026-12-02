@@ -11,7 +11,7 @@ module P2P
     # npc.rb solo define P2P::Npc; el parche de Interpreter se aplica en install.
     # battle_hud.rb solo usa clases graficas al montarse en un combate, asi
     # que tambien se puede cargar en preload.
-    PURE_FILES = ["game.rb", "core.rb", "crypto.rb", "link.rb", "protocol.rb",
+    PURE_FILES = ["game.rb", "core.rb", "crypto.rb", "link.rb", "core_anil.rb", "protocol.rb",
                   "transport.rb", "session.rb", "runtime.rb", "npc.rb",
                   "pokemon_codec.rb", "trade.rb", "trade_ui.rb",
                   "battle.rb", "random_team.rb", "random_anil.rb", "battle_engine.rb", "battle_anil.rb",

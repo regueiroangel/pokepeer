@@ -73,6 +73,13 @@ module P2P
       pbCanSwitchIn?(index, party)
     end
 
+    # En combate individual @battlers[2]/[3] son nil; el pbCanShowCommands? de
+    # v21 mira .isCommander? antes de comprobar nil.
+    def pbCanShowCommands?(index)
+      return false unless @battlers[index]
+      super
+    end
+
     # Ventana de espera de la escena de v21 (sprites["messageWindow"]).
     def self.patch_scene
       return false unless defined?(::Battle::Scene)

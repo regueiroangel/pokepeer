@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/regueiroangel/pokepeer/releases"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.5.0--beta.5-blue"></a>
+  <a href="https://github.com/regueiroangel/pokepeer/releases"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.5.0--beta.6-blue"></a>
   <img alt="Estado: beta" src="https://img.shields.io/badge/estado-beta%20experimental-orange">
   <img alt="Plataforma: Windows" src="https://img.shields.io/badge/plataforma-Windows%2010%2F11-informational">
   <img alt="Ruby 1.8.7" src="https://img.shields.io/badge/Ruby-1.8.7-red">
@@ -123,14 +123,14 @@ Detalle técnico: [`enlace-directo`](docs/enlace-directo.md), [`intercambio`](do
 
 ## Estado
 
-**Beta experimental.** Última versión: **v0.5.0-beta.5**.
+**Beta experimental.** Última versión: **v0.5.0-beta.6**.
 
 | Función | Estado |
 |---|---|
 | Sesión (handshake, latido, reconexión) y kit sin Ruby | Hecho |
 | Conexión por códigos (STUN, hole punching, cifrado) | Hecho; falta confirmar entre dos PCs en redes distintas |
 | Intercambio de Pokémon | Hecho en Z; adaptado a Añil v4.14 (v21), pendiente la prueba real entre dos instancias |
-| Combate individual | Hecho en Z (con espejo de escena para el invitado); adaptado a Añil v4.14 (v21) con espejo de escena, pendiente la prueba real |
+| Combate individual | Hecho en Z (con espejo de escena para el invitado); adaptado a Añil v4.14 (v21); el espejo de escena está desactivado temporalmente por un cuelgue en la fase de ataque |
 | Pantalla Online con fondo animado | Hecho |
 | Combate Aleatorio (6 Pokémon al azar a nivel 50) | Hecho en Z; en Añil cada jugador lleva un equipo aleatorio local (no el lockstep de equipos decididos por los dos) |
 | Objetos en batalla, combates dobles, anti-trampas | Pendiente |
