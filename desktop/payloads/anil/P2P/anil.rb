@@ -266,6 +266,11 @@ module P2P
 
     def self.install_adapters
       return false unless active?
+      # El motor de batalla de v21 no es el de v16: en Anil no se ofrece
+      # Combatir (battle_challenge tambien lo comprueba por si acaso).
+      if defined?(P2P::MenuModel) && defined?(P2P::MenuModel::COMMANDS)
+        P2P::MenuModel::COMMANDS.delete("Combatir")
+      end
       codec = defined?(P2P::PokemonCodec) ? P2P::PokemonCodec : nil
       if codec
         override(codec, :encode) { |pkmn, *| P2P::Anil.encode(pkmn) }
@@ -292,6 +297,43 @@ module P2P
 
           def party
             P2P::Game.party(P2P::Game.trainer) || []
+          end
+
+          # En v21 la partida no se guarda con pbSave: Game.save usa la ranura
+          # activa (Multi Save) o SaveData::FILE_PATH. El diario usa un entero
+          # estable para distinguir partidas; el nombre de la ranura no lo es.
+          def save_slot
+            player = P2P::Game.trainer
+            return 0 unless player && player.respond_to?(:save_slot)
+            value = player.save_slot
+            return 0 if value.nil?
+            return value if value.is_a?(Integer)
+            n = 2166136261
+            value.to_s.each_byte { |byte| n = ((n ^ byte) * 16777619) & 0xFFFFFFFF }
+            n & 0x7FFFFFFF
+          end
+
+          def save_file
+            player = P2P::Game.trainer
+            slot = player && player.respond_to?(:save_slot) ? player.save_slot : nil
+            if defined?(::SaveData) && ::SaveData.respond_to?(:get_full_path) && slot
+              return ::SaveData.get_full_path(slot)
+            end
+            name = slot && slot.to_s != "" ? "#{slot}.rxdata" : "Game.rxdata"
+            if defined?(::RTP) && ::RTP.respond_to?(:getSaveFileName)
+              return ::RTP.getSaveFileName(name)
+            end
+            name
+          end
+
+          def save!
+            backup!
+            ok = defined?(::Game) && ::Game.respond_to?(:save) ? ::Game.save : false
+            log("Game.save: #{ok ? 'ok' : 'FALLO'}")
+            !!ok
+          rescue Exception => error
+            log("Game.save lanzo #{error.class}: #{error.message}")
+            false
           end
 
           def register(pkmn)

@@ -5,12 +5,12 @@
 <h1 align="center">PokePeer</h1>
 
 <p align="center">
-  <b>Intercambia y combate online en <i>Pokémon Z</i> pasándoos solo dos códigos por chat.</b><br>
+  <b>Intercambia y combate online en <i>Pokémon Z</i> y <i>Pokémon Añil</i> pasándoos solo dos códigos por chat.</b><br>
   Sin servidores, sin abrir puertos y sin escribir IPs.
 </p>
 
 <p align="center">
-  <a href="https://github.com/regueiroangel/pokepeer/releases"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.4.0--beta.5-blue"></a>
+  <a href="https://github.com/regueiroangel/pokepeer/releases"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.5.0--beta.1-blue"></a>
   <img alt="Estado: beta" src="https://img.shields.io/badge/estado-beta%20experimental-orange">
   <img alt="Plataforma: Windows" src="https://img.shields.io/badge/plataforma-Windows%2010%2F11-informational">
   <img alt="Ruby 1.8.7" src="https://img.shields.io/badge/Ruby-1.8.7-red">
@@ -27,13 +27,14 @@
 </p>
 
 > **Proyecto de fans, no oficial.** No incluye el juego: necesitas tu propia copia
-> de *Pokémon Z v2.18*. Lee el [aviso legal](#aviso-legal).
+> de *Pokémon Z v2.18* o *Pokémon Añil v4.14* (rama `feat/pokemon-anil`, sin publicar). Lee el [aviso legal](#aviso-legal).
 > **Beta:** las versiones publicadas son de prueba.
 
 ## Qué es
 
-PokePeer es una capa online para el fan game **Pokémon Z v2.18** (RPG Maker XP,
-Pokémon Essentials v16, motor mkxp-z 1.3.0). Añade una pantalla **Online** dentro
+PokePeer es una capa online para **Pokémon Z v2.18** (Essentials v16, mkxp-z 1.3.0)
+y, en la rama `feat/pokemon-anil`, para **Pokémon Añil v4.14** (Essentials v21,
+mkxp-z 2.4.2). Añade una pantalla **Online** dentro
 del juego con la que dos jugadores se conectan **directamente entre sus PCs** (peer
 a peer), sin depender de ningún servidor de juego.
 
@@ -46,6 +47,13 @@ a peer), sin depender de ningún servidor de juego.
 La pantalla Online tiene fondo pixel animado, tarjetas de opciones con el estilo
 del menú de pausa del juego y una tarjeta con tu entrenador y el de tu amigo.
 
+> **En Pokémon Añil:** se abre con **F7** (no hay recepcionista). El intercambio usa
+> el codec de v21 (`src/p2p/anil.rb`) y el handshake lee `Settings::GAME_VERSION`;
+> Z y Añil no conectan entre sí. **El combate link queda desactivado en Añil**:
+> `battle_engine.rb` engancha `PokeBattle_Battle` de Essentials v16, que no existe
+> en v21. El resto de funciones (sala, códigos, reconocimiento, intercambio y
+> pantalla Online) sí están adaptadas.
+
 Se instala con un kit de dos `.bat`: **no hace falta Ruby**, no se modifica
 `Scripts.rxdata` ni ningún asset del juego, y se puede desinstalar.
 
@@ -55,7 +63,7 @@ el mod; la conexión sigue ocurriendo dentro del juego.
 
 ## Instalación
 
-Necesitas Windows 10/11 y tu copia de **Pokémon Z v2.18** funcionando. Los dos
+Necesitas Windows 10/11 y tu copia de **Pokémon Z v2.18** o **Pokémon Añil v4.14** funcionando. Los dos
 jugadores tenéis que tener la **misma versión del juego y de PokePeer**.
 
 1. Descarga el kit (`.zip`) desde [Releases](https://github.com/regueiroangel/pokepeer/releases) y descomprímelo.
@@ -116,16 +124,16 @@ Detalle técnico: [`enlace-directo`](docs/enlace-directo.md), [`intercambio`](do
 
 ## Estado
 
-**Beta experimental.** Última versión: **v0.4.0-beta.5**.
+**Beta experimental.** Última versión: **v0.5.0-beta.1**.
 
 | Función | Estado |
 |---|---|
 | Sesión (handshake, latido, reconexión) y kit sin Ruby | Hecho |
 | Conexión por códigos (STUN, hole punching, cifrado) | Hecho; falta confirmar entre dos PCs en redes distintas |
-| Intercambio de Pokémon | Hecho; probado con dos copias del juego |
-| Combate individual (con espejo de escena para el invitado) | Hecho; probado con dos copias del juego |
+| Intercambio de Pokémon | Hecho en Z; adaptado a Añil v4.14 (v21), pendiente la prueba real entre dos instancias |
+| Combate individual (con espejo de escena para el invitado) | Hecho en Z; no disponible en Añil (motor de batalla distinto) |
 | Pantalla Online con fondo animado | Hecho |
-| Combate Aleatorio (6 Pokémon al azar a nivel 50) | Hecho; la generación y la pantalla de equipos se probaron en el juego real, el combate completo entre dos juegos solo con clases falsas |
+| Combate Aleatorio (6 Pokémon al azar a nivel 50) | Hecho en Z; no disponible en Añil |
 | Objetos en batalla, combates dobles, anti-trampas | Pendiente |
 
 **Limitaciones**
@@ -133,7 +141,8 @@ Detalle técnico: [`enlace-directo`](docs/enlace-directo.md), [`intercambio`](do
 - **Sin relay:** si los dos jugadores tienen un NAT «difícil» (algunas redes 4G/5G, CG-NAT o ciertos routers), no conecta. El menú avisa a los 30 s; la alternativa es LAN o [Tailscale](https://tailscale.com/download).
 - La reconexión automática solo vale para el enlace por código; por LAN/IP un corte de más de 4,5 s cierra la sesión, y el modo LAN/IP no va cifrado.
 - **Criptografía propia sin auditar** y sin secreto hacia adelante. No protege de un rival con el juego modificado.
-- Solo Windows y solo **Pokémon Z v2.18**. Android no está soportado.
+- Solo Windows: **Pokémon Z v2.18** o **Pokémon Añil v4.14** (no conectan entre sí). Android no está soportado.
+- En Añil el **combate link** está desactivado (motor de batalla distinto); intercambio, sala, códigos y pantalla Online están adaptados. El intercambio usa la ranura activa de Multi Save y `Game.save`; falta confirmarlo entre dos instancias reales.
 
 ## Para desarrolladores
 
@@ -183,12 +192,12 @@ Guía de contribución, herramientas y cómo probar dentro del juego: [`CONTRIBU
 
 PokePeer es un **proyecto de fans, sin ánimo de lucro y no oficial**. **No está afiliado
 ni respaldado por** Nintendo, Game Freak, Creatures Inc., The Pokémon Company ni por
-los autores de *Pokémon Z*.
+los autores de *Pokémon Z* ni de *Pokémon Añil*.
 
 - **Pokémon** y sus nombres, personajes y marcas pertenecen a sus propietarios.
-- **Pokémon Z** es un fan game de EricLostie y colaboradores (ver los créditos del juego); su código, assets, mapas, música y datos pertenecen a sus autores.
+- **Pokémon Z** es un fan game de EricLostie y colaboradores (ver los créditos del juego); su código, assets, mapas, música y datos pertenecen a sus autores. **Pokémon Añil** pertenece a los suyos (ver los créditos del juego).
 - Este repositorio **no contiene el juego, ni assets, ni scripts originales**: solo código propio, su documentación y utilidades. El arte de la pantalla Online es propio.
-- **Necesitas tu propia copia legal** de Pokémon Z v2.18. El kit solo añade archivos junto a `Game.exe` y una línea en `mkxp.json`, y se puede desinstalar.
+- **Necesitas tu propia copia legal** de Pokémon Z v2.18 o de Pokémon Añil v4.14. El kit solo añade archivos junto a `Game.exe` y una línea en `mkxp.json`, y se puede desinstalar.
 - Las utilidades de `tools/` sirven para trabajar sobre una copia local que ya posees; no las uses para redistribuir material ajeno.
 - Software «tal cual», sin garantías: úsalo bajo tu responsabilidad y haz copia de tu partida antes de probarlo.
 

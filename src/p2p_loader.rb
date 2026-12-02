@@ -11,11 +11,11 @@ module P2P
     # npc.rb solo define P2P::Npc; el parche de Interpreter se aplica en install.
     # battle_hud.rb solo usa clases graficas al montarse en un combate, asi
     # que tambien se puede cargar en preload.
-    PURE_FILES = ["core.rb", "crypto.rb", "link.rb", "protocol.rb",
+    PURE_FILES = ["game.rb", "core.rb", "crypto.rb", "link.rb", "protocol.rb",
                   "transport.rb", "session.rb", "runtime.rb", "npc.rb",
                   "pokemon_codec.rb", "trade.rb", "trade_ui.rb",
                   "battle.rb", "random_team.rb", "battle_engine.rb",
-                  "battle_hud.rb"]
+                  "battle_hud.rb", "anil.rb"]
     # UI: menu.rb define MenuModel siempre y solo crea la escena si el juego
     # ya cargo las clases de ventana; por eso es seguro cargarlo en preload.
     # ui.rb (pantalla con fondo pixel, P2P/gfx) solo necesita Sprite/Bitmap,
@@ -116,10 +116,11 @@ module P2P
       return nil
     end
 
-    # F7/Ctrl+O ya no es el acceso normal (ahora es la recepcionista del
-    # Centro Pokemon, npc.rb): solo funciona con $DEBUG activo, para pruebas.
-    # mkxp-z pone $DEBUG al lanzar el juego en modo prueba/depuracion.
+    # En Pokemon Z el acceso normal es la recepcionista (npc.rb) y F7/Ctrl+O
+    # solo funciona con $DEBUG activo, para pruebas. En Pokemon Anil no hay
+    # recepcionista: F7 abre el menu Online siempre (game.rb).
     def self.debug_key_enabled?
+      return true if defined?(P2P::Game) && P2P::Game.menu_key_always?
       return !!(defined?($DEBUG) && $DEBUG)
     end
 
@@ -222,14 +223,17 @@ module P2P
       return true
     end
 
-    # Mensaje en pantalla con Kernel.pbMessage (053 - Messages.rb:996), que
-    # se puede llamar desde Scene_Map#update como hace el juego en sus
-    # eventos. Si no existe o falla, solo queda el log.
+    # Mensaje en pantalla con el helper del perfil (Kernel en v16, Object en
+    # v21), que se puede llamar desde Scene_Map#update. Si no existe o falla,
+    # solo queda el log.
     def self.tell(message)
       boot_log("aviso en pantalla: " + message.to_s)
-      return false unless Kernel.respond_to?(:pbMessage)
-      Kernel.pbMessage(message.to_s)
-      return true
+      resultado = if defined?(P2P::Game)
+                    P2P::Game.call(:pbMessage, message.to_s)
+                  elsif Kernel.respond_to?(:pbMessage)
+                    Kernel.pbMessage(message.to_s)
+                  end
+      return !resultado.nil?
     rescue Exception => error
       boot_log("no se pudo mostrar el aviso: #{error.class}: #{error.message}")
       return false
@@ -269,10 +273,21 @@ module P2P
           # la escena P2POnlineMenu.
           load File.join(dir, "menu.rb")
         end
+        # Adaptadores del perfil (codec, trade, UI y combate) ya con las
+        # clases del juego cargadas. Solo hacen algo en Pokemon Anil.
+        if defined?(P2P::Game) && P2P::Game.modern? &&
+           defined?(P2P::Anil) && P2P::Anil.respond_to?(:install_adapters)
+          P2P::Anil.install_adapters
+        end
         # Combate link: P2PLinkBattle y rand del combate (battle_engine.rb).
-        P2P::BattleGame.install if defined?(P2P::BattleGame)
-        if defined?(P2P::Npc)
+        # Solo se engancha en juegos con la API de batalla de Essentials v16.
+        if defined?(P2P::BattleGame) && (!defined?(P2P::Game) || P2P::Game.battle_supported?)
+          P2P::BattleGame.install
+        end
+        if defined?(P2P::Npc) && (!defined?(P2P::Game) || P2P::Game.receptionist?)
           P2P::Npc.install
+        elsif defined?(P2P::Game) && P2P::Game.menu_key_always?
+          boot_log("sin recepcionista (#{P2P::Game.name}): menu Online solo con F7")
         else
           boot_log("P2P::Npc no cargado; sin acceso por la recepcionista")
         end
@@ -295,7 +310,8 @@ module P2P
                   P2P::Loader.open_pending_menu(self)
                 elsif P2P::Loader.debug_key_enabled? && P2P::Loader.menu_triggered?
                   P2P::Loader.open_menu(self)
-                elsif defined?(P2P::BattleGame)
+                elsif defined?(P2P::BattleGame) &&
+                      (!defined?(P2P::Game) || P2P::Game.battle_supported?)
                   # Retos recibidos y combate listo para empezar.
                   P2P::BattleGame.map_update(self)
                 end

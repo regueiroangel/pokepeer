@@ -492,7 +492,11 @@ module P2P
         loop do
           text = "#{peer_name} ofrece:\n#{Trade.describe(remote)}\n" +
                  "A cambio de tu #{Trade.safe(local.name)}."
-          choice = Kernel.pbMessage(text, REVIEW, REVIEW.length)
+          choice = if defined?(P2P::Game) && P2P::Game.respond_to?(:call)
+                     P2P::Game.call(:pbMessage, text, REVIEW, REVIEW.length)
+                   else
+                     Kernel.pbMessage(text, REVIEW, REVIEW.length)
+                   end
           case choice
           when 0 then return :accept
           when 1 then summary(remote)

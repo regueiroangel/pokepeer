@@ -237,6 +237,34 @@ class TestMenuApi < TinyTest::Case
     assert_equal(640 - 64, args[4])
   end
 
+  # En Essentials v21 (Pokemon Anil) pbMessageFreeText es un def de primer
+  # nivel: metodo privado de Object, no de Kernel. El helper debe encontrarlo.
+  def test_prompt_funciona_con_pbmessagefreetext_de_object_como_en_anil
+    tenia_kernel = Kernel.respond_to?(:pbMessageFreeText)
+    (class << Kernel; self; end).send(:remove_method, :pbMessageFreeText) if tenia_kernel
+    args = nil
+    Object.send(:define_method, :pbMessageFreeText) do |message, currenttext, passwordbox, maxlength, width = 240|
+      args = [message, currenttext, passwordbox, maxlength, width]
+      "10.0.0.1:45690"
+    end
+    begin
+      scene = P2POnlineMenu.new(@previous)
+      model = scene.instance_variable_get(:@model)
+      model.send(:ask_code, "Codigo de tu amigo", P2P::LinkCode::GUEST)
+      assert(args.is_a?(Array), "el helper no encontro el metodo de Object")
+      assert_equal(5, args.length)
+      assert_equal(48, args[3])
+    ensure
+      Object.send(:remove_method, :pbMessageFreeText)
+      if tenia_kernel
+        (class << Kernel; self; end).send(:define_method, :pbMessageFreeText) do |message, currenttext, passwordbox, maxlength, width = 240|
+          Kernel.free_text_args = [message, currenttext, passwordbox, maxlength, width]
+          "127.0.0.1:45690"
+        end
+      end
+    end
+  end
+
   def test_main_vuelve_a_la_instancia_anterior_al_salir
     scene = P2POnlineMenu.new(@previous)
     $scene = scene
@@ -282,7 +310,8 @@ class TestMenuApi < TinyTest::Case
     loader = File.read(File.join($P2P_ROOT, "src/p2p_loader.rb"))
     assert(menu.include?("Window_CommandPokemon.new"))
     assert_equal(nil, menu[/Window_Command\.new|Window_Base/])
-    assert(menu.include?("Kernel.pbMessageFreeText"))
+    assert(menu.include?("p2p_call_game(:pbMessageFreeText"),
+           "la caja de texto debe usar el helper compatible con Z y Anil")
     assert(loader.include?("Input::F7"))
     assert(loader.include?("$DEBUG"))
     assert(loader.include?("P2P::Loader.debug_key_enabled? && P2P::Loader.menu_triggered?"),

@@ -2,7 +2,26 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [0.5.0-beta.2] - 2026-12-02
+## [0.5.0-beta.1] - 2026-12-02
+
+**Integración de Pokémon Añil v4.14 (Essentials v21.1).** Primera versión que
+funciona con los dos juegos: Z v2.18 y Añil v4.14. Los dos jugadores deben usar
+la misma versión del juego y del mod.
+
+### Añadido
+- **Perfil de juego en tiempo de ejecución** (`src/p2p/game.rb`): detecta Essentials v21, lee `Settings::GAME_VERSION`, adapta `$player`, `trainer_type` y la entrada al menú (F7 en Añil, recepcionista en Z).
+- **Códec v21** (`src/p2p/anil.rb`): especies, objetos y movimientos como símbolos, IV/EV por estadística y `Pokemon::Move` con PP. Intercambio y equipos de combate usan el mismo protocolo.
+- **Intercambio adaptado a v21**: selección de equipo, resumen, animación, Pokédex, guardado con `Game.save($player.save_slot)` y copia de seguridad con `SaveData.get_full_path`.
+- **Combate link desactivado en Añil**: el motor de batalla de v21 es distinto; el menú no deja iniciar un reto en ese juego.
+
+### Corregido
+- El paso de revisión del intercambio usa `P2P::Game.call(:pbMessage, ...)`, válido en v16 y v21.
+- El guardado del intercambio ya no llama a `pbSave`: usa la API de v21 y la ranura activa de Multi Save.
+
+### Pruebas
+- 404 tests en verde con Ruby 3.3.14: códec v21, perfil Z/Añil, intercambio con adaptadores v21 (guardado con `Game.save`, revisión con `P2P::Game.call`), menú de Añil sin Combatir y sync de `dist/P2P`.
+
+## [PokePeer Desktop 0.5.0-beta.2] - 2026-12-02
 
 ### Cambiado
 - Diseño nuevo, plano y sobre el negro de OpenCode: los juegos se ven como portadas verticales y el inicio pierde los textos de relleno.

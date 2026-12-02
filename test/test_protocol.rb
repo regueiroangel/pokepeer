@@ -2,7 +2,7 @@
 class TestProtocol < TinyTest::Case
   def test_version_y_nombres
     assert_equal(2, P2P::Protocol::VERSION)
-    assert_equal("0.4.0-beta.5", P2P::MOD_VERSION)
+    assert_equal("0.5.0-beta.1", P2P::MOD_VERSION)
     assert_equal("2.18", P2P::Protocol::GAME_VERSION)
     assert_equal("HELLO", P2P::Protocol.name_for(P2P::Protocol::HELLO))
     assert_equal("PONG", P2P::Protocol.name_for(P2P::Protocol::PONG))
@@ -35,11 +35,11 @@ class TestProtocol < TinyTest::Case
 
   def test_nombre_no_ascii_no_rompe_el_codec
     frame = P2P::Protocol.encode_message(P2P::Protocol::HELLO,
-      "name" => "José", "trainer_id" => 7)
+      "name" => "JosÃ©", "trainer_id" => 7)
     type, values = P2P::Protocol.decode_frame(frame)
     assert_equal(P2P::Protocol::HELLO, type)
     # En Ruby 1.8 los strings son bytes: se compara la secuencia UTF-8.
-    assert_equal(P2P::Protocol.binary("José"), values["name"])
+    assert_equal(P2P::Protocol.binary("JosÃ©"), values["name"])
   end
 
   def test_ping_pong_y_reject

@@ -6,6 +6,8 @@ class TestDistKit < TinyTest::Case
 
   # Los .rb del kit deben ser copias exactas de los fuentes del repo.
   MAPA = {
+    "P2P/game.rb"       => "src/p2p/game.rb",
+    "P2P/anil.rb"       => "src/p2p/anil.rb",
     "P2P/core.rb"       => "src/p2p/core.rb",
     "P2P/crypto.rb"     => "src/p2p/crypto.rb",
     "P2P/link.rb"       => "src/p2p/link.rb",
@@ -63,6 +65,8 @@ class TestDistKit < TinyTest::Case
                  "dist/P2P/gfx no coincide con src/gfx")
     assets.each do |nombre, lienzo|
       datos = lienzo.scaled(ArtGen::SCALE).to_png
+      datos = datos.dup
+      datos.force_encoding("ASCII-8BIT") if datos.respond_to?(:force_encoding)
       [GFX_SRC, GFX_DIST].each do |dir|
         ruta = File.join(dir, nombre + ".png")
         assert(File.open(ruta, "rb") { |f| f.read } == datos,

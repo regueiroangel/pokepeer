@@ -101,6 +101,14 @@ begin
     end
   end
 
+  # Perfil de Pokemon Anil (Essentials v21): las constantes del juego ya
+  # existen cuando el loader instala.
+  if MODE == "anil"
+    module Essentials; VERSION = "21.1"; end
+    module GameData; end
+    module Settings; GAME_VERSION = "4.14"; end
+  end
+
   Object.send(:remove_const, :Graphics) if MODE == "sin_graphics"
 
   # La entrada de mkxp.json no debe lanzar excepcion sin clases de juego.
@@ -271,6 +279,20 @@ begin
   antes = Scene_Map.updates
   scene.update
   check_equal(antes + 1, Scene_Map.updates, "el update original de Scene_Map no se llama")
+
+  if MODE == "anil"
+    check(P2P::Game.modern?, "el loader no detecto Pokemon Anil")
+    check_equal("4.14", P2P::Runtime.instance.identity["game"], "version del handshake")
+    check(!Interpreter.method_defined?(:p2p_command_101_without_online),
+          "en Anil no se debe parchear la recepcionista")
+    check(P2P::Loader.debug_key_enabled?, "F7 debe estar habilitado sin $DEBUG en Anil")
+    $scene = scene
+    Input.triggers = [Input::F7]
+    scene.update
+    check($scene.is_a?(P2POnlineMenu), "F7 no abrio el menu en Anil")
+    puts "OK anil"
+    exit 0
+  end
 
   # F7 ya no es el acceso normal: sin $DEBUG no abre nada.
   check(Interpreter.method_defined?(:p2p_command_101_without_online),
@@ -524,6 +546,13 @@ RUBY
     estado, salida = probe("sin_graphics")
     assert_equal(0, estado, "subproceso 'sin_graphics' fallo:\n#{salida}")
     assert_include(salida, "OK sin_graphics", salida)
+  end
+
+  # Pokemon Anil: sin recepcionista, F7 abre el menu y el handshake lleva 4.14.
+  def test_preload_en_anil_abre_con_f7_y_no_toca_la_recepcionista
+    estado, salida = probe("anil")
+    assert_equal(0, estado, "subproceso 'anil' fallo:\n#{salida}")
+    assert_include(salida, "OK anil", salida)
   end
 
   def test_loader_y_preload_sin_hilos_ni_apis_prohibidas

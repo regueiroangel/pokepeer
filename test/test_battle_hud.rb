@@ -278,7 +278,7 @@ class TestRivalBalls < TinyTest::Case
     P2P::BattleHud::Hook.update(nil)   # sin HUD abierto no hace nada
     loader = File.read(File.join($P2P_ROOT, "src/p2p_loader.rb"))
     assert_include(loader, '"battle_engine.rb",')
-    assert_include(loader, '"battle_hud.rb"]')
+    assert_include(loader, '"battle_hud.rb"')
     fuente = File.read(File.join($P2P_ROOT, "src/p2p/battle_hud.rb"))
     assert_nil(fuente[/Thread|Marshal\.(load|dump)|require_relative|JSON\.|__dir__|\.then\b|&\.|pbRandom|p2p_rng/],
                "el HUD no usa APIs prohibidas ni el PRNG del combate")

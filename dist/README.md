@@ -1,14 +1,16 @@
-# PokePeer - kit de instalacion para Pokemon Z v2.18
+# PokePeer - kit de instalacion para Pokemon Z v2.18 y Pokemon Anil v4.14
 
-PokePeer anade un menu Online a tu copia de **Pokemon Z v2.18**, al que se entra hablando con la recepcionista de cualquier Centro Pokemon. Dos jugadores pueden crear una sala y conectarse directamente entre si (peer a peer), sin servidor de juego y sin pagar nada.
+PokePeer anade un menu Online a tu copia de **Pokemon Z v2.18** o **Pokemon Anil v4.14**. En Z se entra hablando con la recepcionista de cualquier Centro Pokemon; en Anil se entra pulsando **F7** en el mapa. Dos jugadores pueden crear una sala y conectarse directamente entre si (peer a peer), sin servidor de juego y sin pagar nada. **Un jugador de Z y otro de Anil no pueden conectarse.**
+
+En Anil estan adaptados sala, codigos, Ctrl+V, intercambio y pantalla Online. El **combate link sigue desactivado** porque su motor de batalla es distinto.
 
 Este kit **no necesita Ruby** y **no repackea** `Data/Scripts.rxdata`. Solo copia una carpeta `P2P\` y anade una linea a `mkxp.json`.
 
 ## Requisitos
 
-- Una copia **legal** de **Pokemon Z v2.18** que ya arranque y funcione en tu PC.
+- Una copia **legal** de **Pokemon Z v2.18** o **Pokemon Anil v4.14** que ya arranque y funcione en tu PC.
 - **Windows 10 u 11**.
-- Los dos jugadores deben tener la **misma version del juego (v2.18)** y la **misma instalacion** (mismo hash de datos). Si uno tiene datos distintos, la conexion se rechaza.
+- Los dos jugadores deben tener el **mismo juego y version** (los dos Z v2.18 o los dos Anil v4.14) y la **misma instalacion** (mismo hash de datos). Si uno tiene datos distintos, la conexion se rechaza.
 - Por Internet: **codigo de sala** (sin instalar nada mas) o **Tailscale** como alternativa. En LAN no hace falta nada mas.
 
 ## Instalar
@@ -26,13 +28,14 @@ Si te sale un aviso de SmartScreen o de tu antivirus, elige **Permitir / Ejecuta
 
 ## Abrir el menu Online
 
-Entra en cualquier **Centro Pokemon** y habla con la **recepcionista** de pelo castano rojizo (mostrador de la izquierda, junto a las flores; es la que ofrece "Recordar movimiento"). Entre sus opciones aparece **Online**: eligela y se abre la pantalla Online, con fondo pixel animado: a la izquierda las opciones (**Combatir**, **Intercambiar**, **Salir**), a la derecha la tarjeta **Enlace** con tu entrenador y el de tu amigo, y arriba el estado de la conexion. Muevete con las flechas, **C** para elegir y **X** para volver al Centro (la conexion sigue abierta; **Salir** la corta). Si la pantalla nueva no pudiera montarse (por ejemplo, si falta la carpeta `P2P\gfx`), el menu sale igual con las ventanas de siempre.
+- **En Pokemon Z:** entra en cualquier **Centro Pokemon** y habla con la **recepcionista** de pelo castano rojizo (mostrador de la izquierda, junto a las flores; es la que ofrece "Recordar movimiento"). Entre sus opciones aparece **Online**: eligela y se abre la pantalla Online, con fondo pixel animado: a la izquierda las opciones (**Combatir**, **Intercambiar**, **Salir**), a la derecha la tarjeta **Enlace** con tu entrenador y el de tu amigo, y arriba el estado de la conexion. Muevete con las flechas, **C** para elegir y **X** para volver al Centro (la conexion sigue abierta; **Salir** la corta). Si la pantalla nueva no pudiera montarse (por ejemplo, si falta la carpeta `P2P\gfx`), el menu sale igual con las ventanas de siempre.
+- **En Pokemon Anil:** no hay recepcionista. Carga la partida y pulsa **F7** en el mapa para abrir la pantalla Online. **F8 es del turbo.** El combate link no esta disponible en este juego.
 
 Al combatir, en la eleccion de nivel hay una opcion **No retar**: volver atras (X) ya no manda el reto.
 
 - **Si no hay nadie en el Centro** (hay un tramo de la historia en el que desaparecen los NPC, tambien la recepcionista y el anciano del PC): lee el **Tablon de Misiones** (en la pared del fondo, a la izquierda de donde estaria la recepcionista). Despues del texto el juego pregunta si quieres abrir el menu Online. Si dices que no, ves los encargos como siempre. Funciona en todos los Centros menos uno (mapa 463).
-- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.4.0-beta.5`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
-- **F7 ya no abre el menu en una partida normal.** Solo funciona con el juego en modo depuracion (`$DEBUG`), para pruebas; tambien Ctrl+O. **F8 es del turbo.**
+- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.5.0-beta.1`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
+- **En Pokemon Z, F7 ya no abre el menu en una partida normal.** Solo funciona con `$DEBUG`, para pruebas; tambien Ctrl+O. **F8 es del turbo.** En Anil F7 abre siempre.
 
 ## Jugar por Internet con codigo
 
@@ -136,7 +139,7 @@ Si algo no conecta, revisa que el host tenga la sala creada y que ambos PCs siga
   - Si `P2P\p2p.log` no existe despues de abrir el juego, mkxp no ejecuto el preload. Usa la via alternativa de inyeccion en `Scripts.rxdata` que explica el README del repositorio (esa via si requiere Ruby).
 - **Se rechaza la conexion / dice version o hash distinto.**
   - `versiones distintas de PokePeer`: el mensaje dice la version del anfitrion y la del invitado. Instalad los dos el mismo kit.
-  - Los dos deben tener **Pokemon Z v2.18** y la **misma instalacion** (mismos datos). Copia la carpeta del juego completa en ambos PCs.
+  - Los dos deben tener el **mismo juego** (Pokemon Z v2.18 o Pokemon Anil v4.14) y la **misma instalacion** (mismos datos). Copia la carpeta del juego completa en ambos PCs.
 - **No conecta en LAN.**
   - Usa la IPv4 real (`ipconfig`), no `127.0.0.1` ni la IP de Tailscale.
   - Permite `Game.exe` en el Firewall de Windows en **redes privadas**.

@@ -1,0 +1,126 @@
+# Pokémon Añil — adaptación de PokePeer
+
+**Fecha:** 02/12/2026 (integración de `main` v0.4.0-beta.4)
+**Ruta analizada originalmente:** `/home/regueiroangel/work/games/pokemon-anil/v4.1.1/Pokemon Anil`
+**Versión objetivo del fork:** v4.14 (la versión leída de `Settings::GAME_VERSION`; el análisis de APIs se hizo sobre la copia v4.1.1 disponible localmente)
+**Scripts extraídos:** `/home/regueiroangel/work/games/pokemon-anil/analysis/scripts` (450 archivos)
+**Objetivo:** adaptar PokePeer sin reescribir el núcleo de red ni cambiar el comportamiento en Pokémon Z.
+
+---
+
+## 1. Resumen ejecutivo
+
+**Se puede adaptar con cambios pequeños.** Pokémon Añil es tecnológicamente *más nuevo* que Pokémon Z, pero el motor sigue siendo mkxp-z y conserva justo las APIs de las que depende PokePeer (`Win32API`/MiniFFI, `SystemFunction036`, `preloadScript`, `Input.gets`, `Input.clipboard`, `Scene_Map`, `Graphics.update`). El núcleo de red (`core.rb`, `link.rb`, `crypto.rb`) **no se ha tocado**.
+
+Lo que sí cambia es la capa de juego:
+
+| | Pokémon Z v2.18 | Pokémon Añil v4.1.1 |
+|---|---|---|
+| Motor | mkxp-z 1.3.0 | mkxp-z 2.4.2/d13f35c (2025-10-28) |
+| Ruby | 1.8.7 de 32 bits | 3.x (`Ruby Library 3.3.0`, cadenas `3.2.0` en `Game.exe`) |
+| Essentials | v16.x | **v21.1** |
+| `Scripts.rxdata` | 4,88 MB / 255 scripts | 1,26 MB / 450 scripts |
+| Entrenador | `$Trainer`, `trainertype` (entero) | **`$player`**, `trainer_type` (símbolo) |
+| Mensajes | `Kernel.pbMessageFreeText` | **método privado de `Object`** (`def` de primer nivel) |
+| Entrada al menú | recepcionista del Centro + F7 con `$DEBUG` | **F7 siempre** (no hay recepcionista en el juego) |
+
+La versión va en el handshake (`GAME_VERSION`), así que **Z y Añil no se pueden conectar entre sí**; se rechazan con el motivo «juego distinto». Eso es lo correcto: no comparten datos.
+
+---
+
+## 2. Evidencia del juego
+
+Datos leídos de la instalación real, no supuestos:
+
+- `mkxp.json`: `windowTitle = "Pokémon Añil 4.0"`, 512×384, `vsync`, `subImageFix`. **No trae `preloadScript`** (PokePeer lo añade; el instalador ya sabe crear la clave o appended a un array existente).
+- `Game.exe`: PE32+ x86-64. El binario contiene las cadenas `Win32API`, `MiniFFI`, `SystemFunction036`, `preloadScript`. Es decir: el `Win32API.new("ws2_32", …)` de `core.rb` y el RNG de `crypto.rb` siguen teniendo sitio.
+- `Settings.rb:10` → `GAME_VERSION = "4.1.1"`. `Settings.rb:674` → `Essentials::VERSION = "21.1"`. `Settings.rb:676` → `MKXPZ_VERSION = "2.4.2/d13f35c"`.
+- `MKXP_Compatibility.rb:2` confirma el motor; `:67` avisa si `System::VERSION` no coincide con lo esperado.
+- `preload.rb` del juego parchea `Dir.exists?`/`File.exists?` para Ruby ≥ 3.2. Está **dormido** (no hay `preloadScript` en `mkxp.json`); se ha decidido **no activarlo** para no cambiar el arranque del juego (misma decisión que con Z, issue #9).
+- `HTTP_Utilities.rb:53` conserva `pbDownloadToString`, pero ahora usa `HTTPLite`, no los sockets de la vieja `006 - Sockets.rb`. PokePeer no lo usa: trae su propio STUN sobre UDP.
+
+### APIs de PokePeer comprobadas en Añil
+
+| API que usa PokePeer | Dónde está en Añil | Resultado |
+|---|---|---|
+| `Scene_Map` / `Scene_Map#miniupdate` | `038 - Scene_Map.rb:121` | Sí |
+| `Graphics.width/height`, `Graphics.update` | mkxp-z RGSS | Sí |
+| `Window_CommandPokemon` | `318 - UI_PokeMart.rb:482`, `299 - UI_PauseMenu.rb:9` | Sí |
+| `Window_UnformattedTextPokemon.newWithSize` | `299 - UI_PauseMenu.rb:12` | Sí |
+| `pbMessageFreeText` | `094 - Messages.rb:904` | Sí, pero en `Object`, no en `Kernel` |
+| `pbMessage` | `094 - Messages.rb:723` | Igual que arriba |
+| `Input.gets`, `Input.clipboard`, `Input.triggerex?` | `428 - Easy Debug Terminal.rb:153-165`, `095 - TextEntry.rb` | Sí |
+| `$game_temp.message_window_showing`, `$game_system.menu_disabled` | `059 - Game_Temp.rb:20`, `046 - Game_System.rb:14` | Sí |
+| `F7` como tecla libre | no aparece en los 450 scripts (`F8` sí: `426 - Turbo.rb`) | Sí |
+| `$player` / `trainer_type` | `033 - Game_SaveValues.rb:6`, `294 - Player.rb:73`, `291 - Trainer_Class.rb:4-7` | Sí |
+
+---
+
+## 3. Cambios aplicados (mínimos)
+
+Todo queda en una rama aparte (`feat/pokemon-anil`). No se ha modificado el protocolo de red, el cifrado ni el instalador en profundidad.
+
+1. **`src/p2p/game.rb` (nuevo).** Perfil del juego. Detecta Essentials v20/v21 en tiempo de ejecución (se carga en preload, cuando `Settings` todavía no existe). Expone:
+   - `version` → lee `Settings::GAME_VERSION` en Añil; `"2.18"` en Z.
+   - `trainer`, `trainer_type_id`, `gender` → `$player`/`trainer_type` en Añil, `$Trainer`/`trainertype` en Z. El `trainer_type` simbólico se normaliza a entero con FNV-1a de 16 bits, determinista.
+   - `receptionist?` y `menu_key_always?` → el loader decide si parchea la recepcionista y si F7 abre siempre.
+2. **`src/p2p_loader.rb`.** Añade `game.rb` a la carga, no instala `npc.rb` en Añil y habilita F7 sin `$DEBUG` solo en Añil. En Z el comportamiento es el de siempre.
+3. **`src/p2p/runtime.rb`.** La identidad del handshake usa `P2P::Game.version/trainer/trainer_type_id/gender` en vez de constantes y `$Trainer`.
+4. **`src/p2p/menu.rb`.** Helper `p2p_send_game` que llama a `Kernel.pbMessage*` en Z y al método privado de `Object` en Añil. Sin él, la caja de pegar código y los avisos en pantalla fallarían en v21.
+5. **`dist/P2P/`** resincronizado byte a byte con `src/` (lo comprueba `test_dist_kit.rb`).
+6. **Tests:** 177 en verde. Nuevos `test/test_game.rb` (perfil, entrenador v16/v21, identidad), un test de `test_menu_api.rb` con `pbMessageFreeText` estilo v21 y un modo `anil` en `test_preload.rb` que verifica instalación sin recepcionista, versión 4.1.1 y F7 sin `$DEBUG`.
+
+### Por qué no se ha tocado el resto
+
+- `core.rb` llama a `ws2_32` con `Win32API` y ya convierte los enteros sin signo de MiniFFI. El binario de Añil contiene `MiniFFI`, así que la conversión sigue siendo necesaria y válida.
+- `crypto.rb` usa `SystemFunction036` (presente en el `.exe`) con alternativa Ruby.
+- El instalador ya **añade** una entrada a `preloadScript` sin borrar las existentes; en Añil crea la clave. No activa el `preload.rb` del juego, igual que en Z.
+- El menú usa `Window_CommandPokemon` y `Window_UnformattedTextPokemon`, que existen en v21.
+
+---
+
+## 4. Riesgos y lo que queda por probar
+
+1. **Sin prueba real en Windows.** El menú y la conexión están verificados en simulación; faltan dos PCs con Añil v4.1.1. Es el mismo riesgo que había con Z.
+2. **`Win32API` en mkxp-z 2.4.2.** La cadena está en el binario, pero no se ha ejecutado. Si una build futura lo quitara, haría falta un backend con `socket.rb` (está en `Ruby Library 3.3.0/x64-mingw-ucrt/socket.so`). No se ha hecho porque sería un cambio mucho mayor.
+3. **`Input::F7`.** F7 está libre en los scripts del juego; si una build de mkxp-z lo reserva, las alternativas del loader (`triggerex?(0x76)`, Ctrl+O) siguen ahí.
+4. **`preload.rb` dormido.** Si una futura build de Añil usa Ruby ≥ 3.2 y llama a `Dir.exists?`, hará falta activarlo (A/B aparte, como en Z).
+5. **Intercambio:** adaptado y con el guardado de v21 (`Game.save` y Multi Save). Falta la prueba real entre dos instancias de Añil (conexión, revisión, animación, guardado y reconciliación tras un corte).
+6. **Combate:** no portado. El motor de combate de Essentials v21 (`Battle`) no es compatible con `battle_engine.rb`; el menú de Añil no ofrece Combatir.
+
+### Prueba mínima en Windows
+
+1. Copiar `dist/P2P` y ejecutar `instalar.bat` arrastrando la carpeta `Pokemon Anil`.
+2. Comprobar que `mkxp.json` queda con `"preloadScript": ["P2P/p2p_preload.rb"]` y que el juego arranca.
+3. Cargar partida, pulsar **F7** en el mapa → debe abrirse el menú Online (en Z sigue haciendo falta la recepcionista o `$DEBUG`).
+4. Repetir «Crear sala online» / «Unirse online» en dos PCs. El menú debe mostrar el nombre del otro entrenador (no «Jugador») y su ID.
+5. Si falla, adjuntar `P2P\p2p.log` de los dos jugadores.
+
+---
+
+## 5. Integración con v0.5.0-beta.1
+
+Tras fusionar `main`, el fork incluye también intercambio, combate lockstep,
+combate aleatorio, pantalla Online animada, Ctrl+V, reconexión y cancelar
+elección. Lo específico de v21 está concentrado en `src/p2p/game.rb` (perfil) y
+`src/p2p/anil.rb` (codec y adaptadores de interfaz).
+
+**Intercambio en Añil:** adaptado. `src/p2p/anil.rb` sustituye el códec por
+`PAK1`, usa `$player`/`$player.party`, cambia la revisión a
+`P2P::Game.call(:pbMessage, ...)`, guarda con `Game.save` (la ranura activa de
+Multi Save) y hace la copia previa con `SaveData.get_full_path`. El menú de Añil
+ya no ofrece **Combatir**.
+
+**Combate link en Añil:** desactivado. `battle_engine.rb` depende de
+`PokeBattle_Battle` de Essentials v16, inexistente en v21; el loader no engancha
+el motor ni `Scene_Map#update`. El combate aleatorio tampoco está portado:
+`random_team.rb` usa APIs de v16 (`PBMoveData`, `pbGetEvolvedFormData`,
+`PBEggGroups`, `PBItems`).
+
+## 6. Anexo: rutas
+
+- Juego: `/home/regueiroangel/work/games/pokemon-anil/v4.1.1/Pokemon Anil`
+- Scripts extraídos + índice: `/home/regueiroangel/work/games/pokemon-anil/analysis/`
+- Código del mod: `/home/regueiroangel/work/pokepeer/src/`
+- Kit: `/home/regueiroangel/work/pokepeer/dist/`
+- Analisis anterior: [`analysis-pokemon-z.md`](analysis-pokemon-z.md)

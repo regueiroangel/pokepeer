@@ -277,6 +277,10 @@ module P2P
     # "Combatir": reta al otro jugador (o cancela el reto si ya hay uno).
     # Si acepta, el menu se cierra solo y el combate empieza en el mapa.
     def battle_challenge
+      if defined?(P2P::Game) && !P2P::Game.battle_supported?
+        @status = "El combate online no esta disponible en este juego."
+        return
+      end
       session = @runtime.respond_to?(:session) ? @runtime.session : nil
       link = battle_link
       if !session || !session.connected? || !link
@@ -495,8 +499,8 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
       show = proc do |message|
         if @view
           P2P::UI::Notice.run(message, ticker)
-        elsif Kernel.respond_to?(:pbMessage)
-          Kernel.pbMessage(message)
+        else
+          p2p_message(message)
         end
       end
       # Misma funcion con opciones: devuelve el indice; cancelar = ultima.
@@ -504,8 +508,7 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
         if @view
           P2P::UI::Picker.run(message, options, ticker)
         else
-          Kernel.respond_to?(:pbMessage) ?
-            Kernel.pbMessage(message, options, options.length) : 0
+          p2p_message(message, options, options.length) || 0
         end
       end
       log = proc { |message| p2p_menu_log(message) }
@@ -572,8 +575,8 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
         # Antes volvia al mapa sin decir nada: parecia que "Online" no hacia
         # nada. Ahora se explica en pantalla.
         begin
-          Kernel.pbMessage("El menu Online se cerro por un error " +
-                           "(#{error.class}: #{error.message}). Detalles en P2P/p2p.log.") if Kernel.respond_to?(:pbMessage)
+          p2p_message("El menu Online se cerro por un error " +
+                      "(#{error.class}: #{error.message}). Detalles en P2P/p2p.log.")
         rescue Exception
         end
         return_to_previous if $scene.equal?(self)
@@ -689,6 +692,19 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
 
     private
 
+    # Kernel.pbMessage en Essentials v16; metodo privado de Object en v21.
+    def p2p_call_game(nombre, *args)
+      if defined?(P2P::Game)
+        P2P::Game.call(nombre, *args)
+      elsif Kernel.respond_to?(nombre)
+        Kernel.send(nombre, *args)
+      end
+    end
+
+    def p2p_message(*args)
+      p2p_call_game(:pbMessage, *args)
+    end
+
     def p2p_build_view
       return nil unless defined?(P2P::UI) && P2P::UI.respond_to?(:available?)
       unless P2P::UI.available?
@@ -731,8 +747,8 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
         p2p_menu_log("Input.text_input no disponible: #{error.class}: #{error.message}")
       end
       begin
-        Kernel.pbMessageFreeText(message.to_s, prefill.to_s, false, 48,
-                                 Graphics.width - 64)
+        p2p_call_game(:pbMessageFreeText, message.to_s, prefill.to_s, false, 48,
+                      Graphics.width - 64)
       ensure
         begin
           Input.text_input = previous if changed && !previous.nil?
@@ -750,7 +766,7 @@ if defined?(Window_CommandPokemon) && defined?(Window_UnformattedTextPokemon) &&
     def p2p_trade_tick
       return unless defined?(P2P::Trade) && P2P::Trade.respond_to?(:menu_tick)
       P2P::Trade.menu_tick(@runtime, P2P::Trade::GameAdapter.new,
-                           proc { |text| Kernel.pbMessage(text) if Kernel.respond_to?(:pbMessage) })
+                           proc { |text| p2p_message(text) })
     rescue Exception => error
       p2p_menu_log("intercambio: #{error.class}: #{error.message}")
     end

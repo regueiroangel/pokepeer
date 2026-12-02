@@ -277,6 +277,10 @@ module P2P
     # "Combatir": reta al otro jugador (o cancela el reto si ya hay uno).
     # Si acepta, el menu se cierra solo y el combate empieza en el mapa.
     def battle_challenge
+      if defined?(P2P::Game) && !P2P::Game.battle_supported?
+        @status = "El combate online no esta disponible en este juego."
+        return
+      end
       session = @runtime.respond_to?(:session) ? @runtime.session : nil
       link = battle_link
       if !session || !session.connected? || !link

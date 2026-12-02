@@ -134,16 +134,23 @@ module ArtGen
     end
 
     def to_png
-      raw = ""
+      raw = "".dup
+      raw.force_encoding("ASCII-8BIT") if raw.respond_to?(:force_encoding)
       @h.times do |y|
         raw << 0.chr
         row = @px[y * @w, @w]
         raw << row.flatten.pack("C*")
       end
       chunk = lambda do |type, data|
-        [data.size].pack("N") + type + data + [Zlib.crc32(type + data)].pack("N")
+        t = type.dup
+        d = data.dup
+        t.force_encoding("ASCII-8BIT") if t.respond_to?(:force_encoding)
+        d.force_encoding("ASCII-8BIT") if d.respond_to?(:force_encoding)
+        [d.size].pack("N") + t + d + [Zlib.crc32(t + d)].pack("N")
       end
-      "\x89PNG\r\n\x1a\n" +
+      png = "\x89PNG\r\n\x1a\n".dup
+      png.force_encoding("ASCII-8BIT") if png.respond_to?(:force_encoding)
+      png +
         chunk.call("IHDR", [@w, @h, 8, 6, 0, 0, 0].pack("NNCCCCC")) +
         chunk.call("IDAT", Zlib::Deflate.deflate(raw, 9)) +
         chunk.call("IEND", "")
