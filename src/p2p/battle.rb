@@ -15,6 +15,10 @@ module P2P
   module Protocol
     # Blob con el equipo (sin esquema: viaja por Session#send_bulk).
     BATTLE_TEAM = 36 unless const_defined?(:BATTLE_TEAM)
+    # Cancelar una eleccion ya enviada (fase de comandos, docs/combate.md
+    # «Cancelar la eleccion»): ok 0 = el invitado lo pide, ok 1 = el
+    # anfitrion lo acepta.
+    BATTLE_CANCEL = 37 unless const_defined?(:BATTLE_CANCEL)
 
     # Esquemas del combate (30-39). Se registran con Protocol.register (base
     # comun) desde aqui, sin tocar protocol.rb.
@@ -29,8 +33,12 @@ module P2P
       BATTLE_SEED => [["id", :i], ["seed", :i], ["host_team", :s],
                       ["guest_team", :s]],
       # seq: punto de decision; battler: indice canonico; kind/a/b/c: accion
+      # rev: revision de la eleccion (sube cada vez que se cancela y se vuelve
+      # a elegir); peer: en la del anfitrion, la revision del invitado con la
+      # que se compromete el turno.
       BATTLE_CHOICE => [["id", :i], ["seq", :i], ["battler", :i], ["kind", :i],
-                        ["a", :i], ["b", :i], ["c", :i]],
+                        ["a", :i], ["b", :i], ["c", :i], ["rev", :i], ["peer", :i]],
+      BATTLE_CANCEL => [["id", :i], ["seq", :i], ["battler", :i], ["rev", :i], ["ok", :i]],
       # Hash del estado al empezar la fase de comandos del turno "turn".
       # parts: hash de cada parte (para saber cual difiere).
       BATTLE_HASH => [["id", :i], ["turn", :i], ["hash", :s], ["parts", :s]],
@@ -39,7 +47,8 @@ module P2P
     } unless const_defined?(:BATTLE_SCHEMAS)
 
     BATTLE_SCHEMAS.keys.sort.each do |type|
-      register(type, NAMES[type] || "BATTLE_#{type}", BATTLE_SCHEMAS[type])
+      name = type == BATTLE_CANCEL ? "BATTLE_CANCEL" : "BATTLE_#{type}"
+      register(type, NAMES[type] || name, BATTLE_SCHEMAS[type])
     end
     register(BATTLE_TEAM, "BATTLE_TEAM", nil)
 
@@ -652,15 +661,55 @@ module P2P
       true
     end
 
-    def send_choice(seq, battler, kind, a = 0, b = 0, c = 0)
-      log("eleccion #{seq} (b#{battler}): kind=#{kind} a=#{a} b=#{b} c=#{c}")
+    def send_choice(seq, battler, kind, a = 0, b = 0, c = 0, rev = 0, peer = 0)
+      log("eleccion #{seq} (b#{battler}): kind=#{kind} a=#{a} b=#{b} c=#{c}" +
+          (rev > 0 ? " rev=#{rev}" : "") + (peer > 0 ? " compromete rev #{peer}" : ""))
       transmit(Protocol::BATTLE_CHOICE, "seq" => seq, "battler" => battler,
-           "kind" => kind, "a" => a, "b" => b, "c" => c)
+           "kind" => kind, "a" => a, "b" => b, "c" => c, "rev" => rev, "peer" => peer)
     end
 
     # Eleccion recibida para ese punto y combatiente, o nil.
     def take_choice(seq, battler)
       @choices.delete([seq.to_i, battler.to_i])
+    end
+
+    # Sin sacarla: para ver si ya llego (y con que revision).
+    def peek_choice(seq, battler)
+      @choices[[seq.to_i, battler.to_i]]
+    end
+
+    # --- Cancelar la eleccion (fase de comandos) ---------------------------
+    # El anfitrion arbitra: su eleccion no sale hasta que tiene la del
+    # invitado, y al mandarla (con peer = revision del invitado) el turno
+    # queda comprometido. El invitado pide cancelar con send_cancel; el
+    # anfitrion lo acepta con accept_cancel si aun no se comprometio.
+
+    # Invitado: pide retirar su eleccion `rev` de (seq, battler).
+    def send_cancel(seq, battler, rev)
+      log("pide cancelar la eleccion #{seq} (b#{battler}) rev=#{rev}")
+      transmit(Protocol::BATTLE_CANCEL, "seq" => seq, "battler" => battler,
+               "rev" => rev, "ok" => 0)
+    end
+
+    # Anfitrion: peticion de cancelar pendiente para (seq, battler) -> rev o nil.
+    def take_cancel_request(seq, battler)
+      @cancel_requests.delete([seq.to_i, battler.to_i])
+    end
+
+    # Anfitrion: retira la eleccion `rev` (y las anteriores) y lo confirma.
+    def accept_cancel(seq, battler, rev)
+      key = [seq.to_i, battler.to_i]
+      @cancelled[key] = [@cancelled[key].to_i, rev.to_i].max
+      choice = @choices[key]
+      @choices.delete(key) if choice && choice[:rev].to_i <= rev.to_i
+      log("acepta cancelar la eleccion #{seq} (b#{battler}) rev=#{rev}")
+      transmit(Protocol::BATTLE_CANCEL, "seq" => seq, "battler" => battler,
+               "rev" => rev, "ok" => 1)
+    end
+
+    # Invitado: ¿el anfitrion acepto cancelar la revision `rev`?
+    def cancel_accepted?(seq, battler, rev)
+      @cancel_acks[[seq.to_i, battler.to_i]].to_i >= rev.to_i && rev.to_i > 0
     end
 
     def pending_choices
@@ -856,9 +905,24 @@ module P2P
       when Protocol::BATTLE_SEED then on_seed(values) if id == @battle_id
       when Protocol::BATTLE_CHOICE
         return unless id == @battle_id
-        @choices[[values["seq"].to_i, values["battler"].to_i]] = {
+        key = [values["seq"].to_i, values["battler"].to_i]
+        rev = values["rev"].to_i
+        if @cancelled[key] && rev <= @cancelled[key]
+          log("eleccion #{key[0]} (b#{key[1]}) rev=#{rev} ignorada: ya se cancelo")
+          return
+        end
+        @choices[key] = {
           :kind => values["kind"].to_i, :a => values["a"].to_i,
-          :b => values["b"].to_i, :c => values["c"].to_i }
+          :b => values["b"].to_i, :c => values["c"].to_i,
+          :rev => rev, :peer => values["peer"].to_i }
+      when Protocol::BATTLE_CANCEL
+        return unless id == @battle_id
+        key = [values["seq"].to_i, values["battler"].to_i]
+        if values["ok"].to_i == 1
+          @cancel_acks[key] = [@cancel_acks[key].to_i, values["rev"].to_i].max
+        else
+          @cancel_requests[key] = values["rev"].to_i
+        end
       when Protocol::BATTLE_HASH
         return unless id == @battle_id
         @remote_hashes[values["turn"].to_i] = [values["hash"].to_s, values["parts"].to_s]
@@ -1097,6 +1161,9 @@ module P2P
       @desync = nil
       @incoming_info = nil
       @choices = {}
+      @cancel_requests = {}
+      @cancel_acks = {}
+      @cancelled = {}
       @local_hashes = {}
       @remote_hashes = {}
     end

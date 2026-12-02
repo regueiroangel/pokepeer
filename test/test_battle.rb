@@ -1366,7 +1366,9 @@ class TestBattleLockstep < TinyTest::Case
     assert(@logs.any? { |l| l.include?("DESYNC en el turno 1") && l.include?("b0") },
            "el log debe decir turno y parte: #{@logs.grep(/DESYNC/).inspect}")
     assert(@logs.any? { |l| l.include?("DESYNC detalle local b0") })
-    assert(@battle_a.scene.messages.any? { |m| m.include?("Desincronizacion") })
+    # Lo puede detectar primero cualquiera de los dos (el otro lo cuenta como
+    # "se paro por una desincronizacion (detectada por ...)").
+    assert(@battle_a.scene.messages.any? { |m| m =~ /desincronizacion/i })
     assert_equal(0, @battle_a.decision)
   end
 
@@ -1406,8 +1408,12 @@ class TestBattleLockstep < TinyTest::Case
     assert(proxy.is_a?(P2P::SceneMirror::Proxy), "el invitado juega con la escena espejada")
     assert(proxy.mirror?)
     interna = proxy.scene
-    assert_equal([0, 0], interna.command_calls, "el menu de accion se pide para el de abajo")
-    assert_equal([0, 0], interna.fight_calls, "la lista de movimientos sale para el de abajo")
+    # Cuantas veces sale el menu depende de si la rendicion del anfitrion
+    # llega antes del segundo turno del invitado; siempre para el de abajo.
+    assert(!interna.command_calls.empty? && interna.command_calls.uniq == [0],
+           "el menu de accion se pide para el de abajo: #{interna.command_calls.inspect}")
+    assert(!interna.fight_calls.empty? && interna.fight_calls.uniq == [0],
+           "la lista de movimientos sale para el de abajo: #{interna.fight_calls.inspect}")
     # El anfitrion juega sin espejo y pide igualmente el 0 (su indice real).
     assert(!@battle_a.scene.is_a?(P2P::SceneMirror::Proxy))
     assert_equal([0, 0], @battle_a.scene.command_calls)

@@ -133,21 +133,7 @@ module P2P
         p2p_check_stop
         seq = p2p_next_seq
         needed = (0...4).select { |i| p2p_needs_command?(i) }
-        picks = {}
-        needed.each do |i|
-          next unless p2p_local?(i)
-          choice = p2p_local_command(i)
-          if choice[:kind] == :forfeit
-            p2p_forfeit
-            return
-          end
-          picks[i] = choice
-          @p2p_link.send_choice(seq, i, choice[:kind], choice[:a], choice[:b], choice[:c])
-        end
-        needed.each do |i|
-          next if p2p_local?(i)
-          picks[i] = p2p_wait_choice(seq, i)
-        end
+        picks = p2p_command_round(seq, needed)
         # Mismo orden y mismas llamadas en los dos juegos: el menu ya dejo
         # su eleccion en @choices, se borra y se registra igual que la remota.
         needed.each do |i|
@@ -161,6 +147,110 @@ module P2P
         end
         needed.each { |i| p2p_apply_choice(i, picks[i]) }
       end
+    end
+
+    # Elecciones de la fase de comandos, con CANCELAR mientras el otro no ha
+    # elegido (docs/combate.md, «Cancelar la eleccion»). El anfitrion
+    # arbitra: su eleccion no sale hasta tener la del invitado, y al salir
+    # (con peer = revision del invitado) el turno queda comprometido.
+    #   - Anfitrion: B mientras espera -> vuelve al menu (no viaja nada).
+    #   - Invitado: B mientras espera -> pide cancelar; vuelve al menu cuando
+    #     el anfitrion lo acepta. Si se cruza con el compromiso, gana el
+    #     compromiso y vale la eleccion que ya habia mandado.
+    # Si solo elige uno de los dos (el otro recarga, etc.) no hay cancelar.
+    def p2p_command_round(seq, needed)
+      local = needed.select { |i| p2p_local?(i) }
+      remote = needed.reject { |i| p2p_local?(i) }
+      rev = 0
+      loop do
+        rev += 1
+        mine = {}
+        local.each do |i|
+          choice = p2p_local_command(i)
+          p2p_forfeit if choice[:kind] == :forfeit
+          mine[i] = choice
+        end
+        if local.empty? || remote.empty?
+          mine.each { |i, c| @p2p_link.send_choice(seq, i, c[:kind], c[:a], c[:b], c[:c]) }
+          remote.each { |i| mine[i] = p2p_wait_choice(seq, i) }
+          return mine
+        end
+        result = @p2p_local == 0 ? p2p_host_commit(seq, mine, remote, rev) :
+                                   p2p_guest_commit(seq, mine, remote, rev)
+        return result unless result == :cancelled
+        p2p_clear_local(local)
+      end
+    end
+
+    CANCEL_HINT = "(B: cambiar tu eleccion)" unless const_defined?(:CANCEL_HINT)
+
+    def p2p_host_commit(seq, mine, remote, rev)
+      p2p_wait_loop(proc { CANCEL_HINT }) do
+        result = nil
+        # Primero las peticiones de cancelar del invitado: sin compromiso
+        # todavia, se aceptan (y su eleccion se descarta).
+        remote.each do |i|
+          req = @p2p_link.take_cancel_request(seq, i)
+          @p2p_link.accept_cancel(seq, i, req) if req
+        end
+        if remote.all? { |i| @p2p_link.peek_choice(seq, i) }
+          theirs = {}
+          remote.each { |i| theirs[i] = @p2p_link.take_choice(seq, i) }
+          peer = theirs.values.map { |c| c[:rev].to_i }.max
+          mine.each do |i, c|
+            @p2p_link.send_choice(seq, i, c[:kind], c[:a], c[:b], c[:c], rev, peer)
+          end
+          result = mine.merge(theirs)
+        elsif p2p_cancel_pressed?
+          p2p_log("cancela su eleccion #{seq} (rev #{rev}) antes de que #{p2p_remote_name} elija")
+          result = :cancelled
+        end
+        result
+      end
+    end
+
+    def p2p_guest_commit(seq, mine, remote, rev)
+      mine.each { |i, c| @p2p_link.send_choice(seq, i, c[:kind], c[:a], c[:b], c[:c], rev, 0) }
+      cancelling = false
+      hint = proc { cancelling ? "(cancelando tu eleccion...)" : CANCEL_HINT }
+      p2p_wait_loop(hint) do
+        result = nil
+        if remote.all? { |i| @p2p_link.peek_choice(seq, i) }
+          theirs = {}
+          remote.each { |i| theirs[i] = @p2p_link.take_choice(seq, i) }
+          theirs.each_value do |c|
+            if c[:peer].to_i != rev
+              p2p_desync("#{p2p_remote_name} cerro el turno con tu eleccion #{c[:peer]} " +
+                         "y la tuya es la #{rev}")
+            end
+          end
+          p2p_log("cancelar llego tarde: #{p2p_remote_name} ya habia elegido") if cancelling
+          result = mine.merge(theirs)
+        elsif cancelling
+          result = :cancelled if mine.keys.all? { |i| @p2p_link.cancel_accepted?(seq, i, rev) }
+        elsif p2p_cancel_pressed?
+          cancelling = true
+          mine.each_key { |i| @p2p_link.send_cancel(seq, i, rev) }
+        end
+        result
+      end
+    end
+
+    # Deja como antes del menu lo que registro (movimiento y mega).
+    def p2p_clear_local(local)
+      local.each do |i|
+        @choices[i][0] = 0
+        @choices[i][1] = 0
+        @choices[i][2] = nil
+        @choices[i][3] = -1
+        side = pbIsOpposing?(i) ? 1 : 0
+        owner = pbGetOwnerIndex(i)
+        @megaEvolution[side][owner] = -1 if @megaEvolution[side][owner] == i
+      end
+    end
+
+    def p2p_cancel_pressed?
+      @scene.respond_to?(:p2p_cancel_pressed?) && @scene.p2p_cancel_pressed? ? true : false
     end
 
     def p2p_needs_command?(i)
@@ -435,13 +525,19 @@ module P2P
     # desync o caida del otro paran el combate; reconectando no cuenta para
     # el tiempo limite; pasado el limite se pregunta si seguir esperando.
     def p2p_wait_choice(seq, index)
+      p2p_wait_loop { @p2p_link.take_choice(seq, index) }
+    end
+
+    # Bucle de espera: el bloque devuelve el resultado o nil para seguir.
+    # hint: proc con un texto extra para la ventana (o nil).
+    def p2p_wait_loop(hint = nil)
       waited = 0.0
       last = @p2p_clock.call.to_f
       begin
         loop do
           @p2p_link.poll_inbox
-          choice = @p2p_link.take_choice(seq, index)
-          return choice if choice
+          result = yield
+          return result unless result.nil?
           p2p_check_stop
           now = @p2p_clock.call.to_f
           paused = (@p2p_link.connection == :paused)
@@ -468,6 +564,8 @@ module P2P
           else
             text = "Esperando a #{p2p_remote_name}..."
           end
+          extra = (hint && !paused) ? hint.call : nil
+          text = "#{text} #{extra}" if extra
           p2p_wait_frame(text)
         end
       ensure
@@ -1108,6 +1206,12 @@ module P2P
           pbGraphicsUpdate
           Input.update
           pbFrameUpdate(cw)
+        end
+
+        # B mientras se espera al otro: cancelar la eleccion (Input ya se
+        # actualizo en p2p_wait_frame).
+        def p2p_cancel_pressed?
+          Input.trigger?(Input::B)
         end
 
         def p2p_wait_done

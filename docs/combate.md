@@ -66,11 +66,23 @@ Cada punto de decisión tiene un número (`seq`) que los dos calculan igual, por
 | Cambio a mitad de turno | `pbSwitchInBetween` (`085:1756`; lo llaman Botón Escape, Mudar, Ida y Vuelta… `081:3764/3786`) | El dueño del combatiente |
 
 - El lado local elige con los menús del juego (`pbCommandMenu`, `pbFightMenu`, `pbSwitch` de la escena, `088 - PokeBattle_Scene.rb:2331/2402/2649`) y manda `BATTLE_CHOICE` (tipo, movimiento/Pokémon, objetivo, mega). **Nada se manda hasta que hay una elección confirmada.**
-- **Volver atrás con B** mientras el turno no se haya enviado: en la lista de movimientos, B vuelve al menú de acción (el juego lo trae, `088:2402` devuelve -1); en la pantalla de equipo, B vuelve al menú de acción (cancancel); y en el menú de acción, B no confirma nada — el menú se vuelve a pedir (`pbCommandMenuEx` solo devuelve -1 con B en el índice 2 de dobles, `088:2398`, y el bucle del motor repite). No hizo falta tocar `BATTLE_CHOICE`: la cancelación es local, antes del envío.
+- **Volver atrás con B** mientras el turno no se haya enviado: en la lista de movimientos, B vuelve al menú de acción (el juego lo trae, `088:2402` devuelve -1); en la pantalla de equipo, B vuelve al menú de acción (cancancel); y en el menú de acción, B no confirma nada — el menú se vuelve a pedir (`pbCommandMenuEx` solo devuelve -1 con B en el índice 2 de dobles, `088:2398`, y el bucle del motor repite). Esa vuelta atrás es local, antes de confirmar; para cambiar una elección **ya confirmada** ver «Cancelar la elección».
 - El lado remoto **no usa la IA**: espera la `BATTLE_CHOICE` de ese `seq` y combatiente.
 - Después, en los dos juegos y en el mismo orden, se borra lo que dejó el menú y se registran las dos elecciones con las mismas llamadas (`pbRegisterMove`, `pbAutoChooseMove`, `pbRegisterSwitch`, `pbRegisterMegaEvolution`). Una elección remota que no vale aquí es una desincronización.
 - Mochila y Ball: «No se pueden usar objetos de la mochila en un combate online». Huir = **rendirse** (con confirmación) → `BATTLE_END` de rendición; el otro gana.
 - Megaevolución: el que elige comprueba su Mega Aro y su interruptor (`pbCanMegaEvolve?`, `085:2049`); el otro solo comprueba que el Pokémon puede (`hasMega?`, no ha megaevolucionado). Para el índice local, `pbHasMegaRing` mira la mochila local (`085:687-694` daba siempre `true` al otro lado). Volver atrás con B cancela también la mega pendiente.
+
+### Cancelar la elección
+
+En la fase de comandos se puede **cambiar la elección ya confirmada mientras el otro no ha elegido**: la ventana de espera dice «Esperando a X… (B: cambiar tu elección)» y B vuelve al menú de acción. Para que los dos juegos usen siempre la misma elección aunque los mensajes se crucen, **el anfitrión arbitra**:
+
+- El anfitrión **no manda su elección al confirmarla**: la guarda y la manda cuando tiene la del invitado. Ese envío lleva `peer` = la revisión del invitado con la que se cierra el turno: **es el compromiso**. Desde ahí nadie puede cancelar.
+- **Anfitrión cancela** (B mientras el invitado no ha elegido): vuelve al menú. No viaja nada, porque su elección aún no había salido.
+- **Invitado cancela** (B mientras el anfitrión no ha elegido): manda `BATTLE_CANCEL` (ok 0) con la revisión de su elección. Si el anfitrión aún no se ha comprometido, la acepta (ok 1), descarta esa elección y el invitado vuelve al menú («cancelando tu elección…» mientras tanto). Las peticiones se atienden **antes** de mirar si ya está la elección del otro.
+- **Si se cruzan** (el invitado pide cancelar justo cuando el anfitrión se compromete), gana el compromiso: el invitado recibe la elección del anfitrión con `peer` igual a su revisión y sigue con la elección que ya había mandado. El anfitrión ignora la petición, que llega tarde. En el log: «cancelar llegó tarde».
+- Cada elección lleva su revisión (`rev`, sube en cada cambio). El anfitrión ignora una elección de una revisión ya cancelada, y el invitado comprueba que `peer` es su revisión actual (si no, es una desincronización).
+- Solo en la fase de comandos y cuando eligen los dos. Si solo elige uno (el otro recarga Hiperrayo, etc.), o en los sustitutos tras debilitarse y los cambios a mitad de turno, todo sigue como antes, sin cancelar.
+- Las elecciones cambiadas no tocan la simulación ni el hash: al final se registran, en los dos juegos y en el mismo orden, solo las del compromiso.
 
 ### Hash y desincronización
 
@@ -115,10 +127,11 @@ El reto (`BATTLE_CHALLENGE`) lleva `format=singles` y las reglas en texto `clave
 | 30 | `BATTLE_CHALLENGE` | id, formato (`singles`), reglas (`heal=1;items=0;mega=1`, `level=50/100` si se eligió y `team=random` en el modo aleatorio), nonce, versión del mod |
 | 31 | `BATTLE_ACCEPT` | id, ok, nonce, motivo |
 | 32 | `BATTLE_SEED` | id, semilla, hash del equipo del anfitrión, hash del equipo del invitado |
-| 33 | `BATTLE_CHOICE` | id, seq, combatiente, tipo (1 movimiento, 2 cambio, 3 automático), a, b, c |
+| 33 | `BATTLE_CHOICE` | id, seq, combatiente, tipo (1 movimiento, 2 cambio, 3 automático), a, b, c, revisión, peer (compromiso del anfitrión) |
 | 34 | `BATTLE_HASH` | id, turno, hash, hash de cada parte |
 | 35 | `BATTLE_END` | id, motivo (terminado, rendición, desincronización, sin respuesta, cancelado, error), decisión, hash, texto |
 | 36 | `BATTLE_TEAM` | blob (sin esquema, por `send_bulk`): id + equipo |
+| 37 | `BATTLE_CANCEL` | id, seq, combatiente, revisión, ok (0 el invitado pide cancelar, 1 el anfitrión lo acepta) |
 
 Se registran con `Protocol.register` desde `battle.rb`.
 

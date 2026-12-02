@@ -2,6 +2,17 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.4.0-beta.4] - 2026-12-02
+
+Los dos jugadores deben tener la misma versión (cambian los mensajes de las elecciones).
+
+### Añadido
+- **Cambiar la elección mientras el otro no ha elegido:** en la espera del turno, B vuelve al menú para elegir otra cosa («Esperando a X… (B: cambiar tu elección)»). El anfitrión arbitra para que los dos juegos usen siempre la misma elección: su elección sale cuando tiene la del invitado y eso cierra el turno; si la petición de cancelar del invitado se cruza con ese cierre, vale la elección que ya había mandado. Detalle en [`docs/combate.md`](docs/combate.md#cancelar-la-elección).
+- Instalador y desinstalador: ya no se cierran solos al terminar.
+
+### Pruebas
+- 363 tests: invitado y anfitrión cancelan y cambian de movimiento (con los dos juegos de acuerdo en el hash), cancelar que llega tarde, revisiones canceladas que se ignoran. Dos tests de lockstep que dependían del orden de llegada de los mensajes ya no dependen de él.
+
 ## [0.4.0-beta.3] - 2026-12-01
 
 Combate aleatorio mejorado. Los dos jugadores deben instalar la misma versión (el reto aleatorio cambia de protocolo).
