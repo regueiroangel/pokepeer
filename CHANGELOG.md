@@ -2,6 +2,15 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.5.0-beta.3] - 2026-12-02
+
+### Corregido
+- El entrenador del combate en Añil usa un `trainer_type` válido de la partida local, no un `:PLAYER` inventado.
+- El códec v21 desactiva el Modo Random mientras codifica o decodifica: el Pokémon recibido conserva la especie, habilidad y tipo del blob y no los vuelve a sortear con la partida que lo recibe.
+
+### Pruebas
+- 406 tests en verde y los dos probes de Anil (intercambio y combate) en verde.
+
 ## [0.5.0-beta.2] - 2026-12-02
 
 ### Añadido

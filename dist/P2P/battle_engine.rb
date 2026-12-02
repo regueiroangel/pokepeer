@@ -1773,7 +1773,13 @@ module P2P
       name = info["name"].to_s
       name = "Entrenador" if name.empty?
       if defined?(::NPCTrainer) && defined?(::Battle) && !defined?(::PokeBattle_Trainer)
-        trainer = ::NPCTrainer.new(name, :PLAYER)
+        type = nil
+        if defined?(P2P::Game) && P2P::Game.respond_to?(:trainer)
+          player = P2P::Game.trainer
+          type = player.trainer_type if player && player.respond_to?(:trainer_type)
+        end
+        type ||= :PLAYER
+        trainer = ::NPCTrainer.new(name, type)
       else
         trainer = PokeBattle_Trainer.new(name, info["trainertype"].to_i)
       end

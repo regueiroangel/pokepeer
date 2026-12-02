@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/regueiroangel/pokepeer/releases"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.5.0--beta.2-blue"></a>
+  <a href="https://github.com/regueiroangel/pokepeer/releases"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.5.0--beta.3-blue"></a>
   <img alt="Estado: beta" src="https://img.shields.io/badge/estado-beta%20experimental-orange">
   <img alt="Plataforma: Windows" src="https://img.shields.io/badge/plataforma-Windows%2010%2F11-informational">
   <img alt="Ruby 1.8.7" src="https://img.shields.io/badge/Ruby-1.8.7-red">
@@ -123,7 +123,7 @@ Detalle técnico: [`enlace-directo`](docs/enlace-directo.md), [`intercambio`](do
 
 ## Estado
 
-**Beta experimental.** Última versión: **v0.5.0-beta.2**.
+**Beta experimental.** Última versión: **v0.5.0-beta.3**.
 
 | Función | Estado |
 |---|---|

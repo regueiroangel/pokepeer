@@ -16,6 +16,24 @@ module P2P
       defined?(P2P::Game) && P2P::Game.modern?
     end
 
+    # El plugin Modo Random de Anil puede cambiar especie, habilidad o tipo al
+    # crear un Pokemon. Al decodificar un blob hay que crearlo con los datos
+    # reales del blob, no con los de la partida que recibe.
+    def self.without_randomizer
+      global = defined?($PokemonGlobal) ? $PokemonGlobal : nil
+      unless global && global.respond_to?(:random_enabled) &&
+             global.respond_to?(:random_enabled=)
+        return yield
+      end
+      was = global.random_enabled
+      global.random_enabled = false
+      begin
+        yield
+      ensure
+        global.random_enabled = was
+      end
+    end
+
     def self.game_class(name)
       Object.const_defined?(name) ? Object.const_get(name) : nil
     end
@@ -274,8 +292,8 @@ module P2P
       end
       codec = defined?(P2P::PokemonCodec) ? P2P::PokemonCodec : nil
       if codec
-        override(codec, :encode) { |pkmn, *| P2P::Anil.encode(pkmn) }
-        override(codec, :decode) { |blob, *| P2P::Anil.decode(blob) }
+        override(codec, :encode) { |pkmn, *| P2P::Anil.without_randomizer { P2P::Anil.encode(pkmn) } }
+        override(codec, :decode) { |blob, *| P2P::Anil.without_randomizer { P2P::Anil.decode(blob) } }
         override(codec, :check) { |pkmn| P2P::Anil.check(pkmn) }
         override(codec, :identity) { |pkmn| P2P::Anil.identity(pkmn) }
         override(codec, :species_name) { |species| P2P::Anil.species_name(species) }
