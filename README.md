@@ -5,7 +5,7 @@
 <h1 align="center">PokePeer</h1>
 
 <p align="center">
-  <b>Intercambia y combate online en <i>Pokémon Z</i> y <i>Pokémon Añil</i> pasándoos solo dos códigos por chat.</b><br>
+  <b>Intercambia online en <i>Pokémon Z</i> y <i>Pokémon Añil</i>; combate en <i>Pokémon Z</i>. Solo dos códigos por chat.</b><br>
   Sin servidores, sin abrir puertos y sin escribir IPs.
 </p>
 
