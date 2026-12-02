@@ -2,7 +2,7 @@
 class TestProtocol < TinyTest::Case
   def test_version_y_nombres
     assert_equal(2, P2P::Protocol::VERSION)
-    assert_equal("0.4.0-beta.4", P2P::MOD_VERSION)
+    assert_equal("0.4.0-beta.5", P2P::MOD_VERSION)
     assert_equal("2.18", P2P::Protocol::GAME_VERSION)
     assert_equal("HELLO", P2P::Protocol.name_for(P2P::Protocol::HELLO))
     assert_equal("PONG", P2P::Protocol.name_for(P2P::Protocol::PONG))

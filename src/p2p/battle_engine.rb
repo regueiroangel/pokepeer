@@ -22,10 +22,15 @@
 module P2P
   module LinkBattle
     attr_reader :p2p_link, :p2p_rng, :p2p_local, :p2p_seq, :p2p_outcome
+    # Reloj de la eleccion en curso (P2P::TurnClock) o nil entre elecciones.
+    # Solo presentacion y plazo de espera: no es estado de la simulacion.
+    attr_reader :p2p_turn
 
     # opts: :seed, :local_index (0 anfitrion / 1 invitado), :names
-    # ({0 => nombre, 1 => nombre}), :clock, :turn_limit, :turn_warn, :end_wait,
-    # :mirror (invitado: la escena se ve desde su lado, docs/combate.md Fase 4)
+    # ({0 => nombre, 1 => nombre}), :clock, :turn_limit, :turn_warn,
+    # :turn_critical, :turn_sync, :end_wait,
+    # :mirror (invitado: la escena se ve desde su lado, docs/combate.md Fase 4),
+    # :hud (false: sin HUD; los tests con dos batallas en un mismo proceso)
     def p2p_setup(link, opts = {})
       @p2p_link = link
       @p2p_local = opts[:local_index].to_i
@@ -35,7 +40,12 @@ module P2P
       @p2p_names = opts[:names] || {}
       @p2p_turn_limit = (opts[:turn_limit] || P2P::BattleLink::TURN_LIMIT).to_f
       @p2p_turn_warn = (opts[:turn_warn] || P2P::BattleLink::TURN_WARN).to_f
+      @p2p_turn_critical = (opts[:turn_critical] || P2P::BattleLink::TURN_CRITICAL).to_f
+      @p2p_turn_sync = (opts[:turn_sync] || P2P::BattleLink::TURN_SYNC_MAX).to_f
       @p2p_end_wait = (opts[:end_wait] || P2P::BattleLink::END_WAIT).to_f
+      @p2p_turn = nil
+      @p2p_hud = nil
+      @p2p_hud_tried = (opts[:hud] == false)
       @p2p_outcome = nil
       @p2p_mirror = opts[:mirror] ? true : false
       # Modo aleatorio: las megapiedras vienen con el equipo al azar, asi que
@@ -158,27 +168,37 @@ module P2P
     #     el anfitrion lo acepta. Si se cruza con el compromiso, gana el
     #     compromiso y vale la eleccion que ya habia mandado.
     # Si solo elige uno de los dos (el otro recarga, etc.) no hay cancelar.
+    # El reloj de la eleccion (docs/combate.md, «Temporizador y equipo del
+    # rival») empieza aqui, cuando el otro juego tambien ha llegado a este
+    # turno, y sigue igual si se cancela y se vuelve al menu.
     def p2p_command_round(seq, needed)
+      return {} if needed.empty?
       local = needed.select { |i| p2p_local?(i) }
       remote = needed.reject { |i| p2p_local?(i) }
       rev = 0
-      loop do
-        rev += 1
-        mine = {}
-        local.each do |i|
-          choice = p2p_local_command(i)
-          p2p_forfeit if choice[:kind] == :forfeit
-          mine[i] = choice
+      p2p_turn_begin(@turncount.to_i)
+      begin
+        loop do
+          rev += 1
+          mine = {}
+          local.each do |i|
+            @p2p_turn.mode = :choosing if @p2p_turn
+            choice = p2p_local_command(i)
+            p2p_forfeit if choice[:kind] == :forfeit
+            mine[i] = choice
+          end
+          if local.empty? || remote.empty?
+            mine.each { |i, c| @p2p_link.send_choice(seq, i, c[:kind], c[:a], c[:b], c[:c]) }
+            remote.each { |i| mine[i] = p2p_wait_choice(seq, i) }
+            return mine
+          end
+          result = @p2p_local == 0 ? p2p_host_commit(seq, mine, remote, rev) :
+                                     p2p_guest_commit(seq, mine, remote, rev)
+          return result unless result == :cancelled
+          p2p_clear_local(local)
         end
-        if local.empty? || remote.empty?
-          mine.each { |i, c| @p2p_link.send_choice(seq, i, c[:kind], c[:a], c[:b], c[:c]) }
-          remote.each { |i| mine[i] = p2p_wait_choice(seq, i) }
-          return mine
-        end
-        result = @p2p_local == 0 ? p2p_host_commit(seq, mine, remote, rev) :
-                                   p2p_guest_commit(seq, mine, remote, rev)
-        return result unless result == :cancelled
-        p2p_clear_local(local)
+      ensure
+        p2p_turn_end
       end
     end
 
@@ -363,18 +383,23 @@ module P2P
     def pbSwitchInBetween(index, lax, cancancel)
       p2p_guard do
         seq = p2p_next_seq
-        if p2p_local?(index)
-          pick = p2p_ui_switch(index, lax, cancancel)
-          @p2p_link.send_choice(seq, index, P2P::BattleLink::SWITCH, pick, -1, 0)
+        p2p_turn_begin
+        begin
+          if p2p_local?(index)
+            pick = p2p_ui_switch(index, lax, cancancel)
+            @p2p_link.send_choice(seq, index, P2P::BattleLink::SWITCH, pick, -1, 0)
+            return pick
+          end
+          choice = p2p_wait_choice(seq, index)
+          pick = choice[:a]
+          valid = (pick == -1 && cancancel) ||
+                  (pick >= 0 && (lax ? pbCanSwitchLax?(index, pick, false) :
+                                       pbCanSwitch?(index, pick, false)))
+          p2p_desync("cambio invalido al Pokemon #{pick}") unless valid
           return pick
+        ensure
+          p2p_turn_end
         end
-        choice = p2p_wait_choice(seq, index)
-        pick = choice[:a]
-        valid = (pick == -1 && cancancel) ||
-                (pick >= 0 && (lax ? pbCanSwitchLax?(index, pick, false) :
-                                     pbCanSwitch?(index, pick, false)))
-        p2p_desync("cambio invalido al Pokemon #{pick}") unless valid
-        return pick
       end
     end
 
@@ -404,18 +429,23 @@ module P2P
         end
         return if needed.empty?
         picks = {}
-        needed.each do |index|
-          next unless p2p_local?(index)
-          picks[index] = p2p_ui_switch(index, true, false)
-          @p2p_link.send_choice(seq, index, P2P::BattleLink::SWITCH, picks[index], -1, 0)
-        end
-        needed.each do |index|
-          next if p2p_local?(index)
-          pick = p2p_wait_choice(seq, index)[:a]
-          unless pick >= 0 && pbCanSwitchLax?(index, pick, false)
-            p2p_desync("sustituto invalido #{pick} para el indice #{index}")
+        p2p_turn_begin
+        begin
+          needed.each do |index|
+            next unless p2p_local?(index)
+            picks[index] = p2p_ui_switch(index, true, false)
+            @p2p_link.send_choice(seq, index, P2P::BattleLink::SWITCH, picks[index], -1, 0)
           end
-          picks[index] = pick
+          needed.each do |index|
+            next if p2p_local?(index)
+            pick = p2p_wait_choice(seq, index)[:a]
+            unless pick >= 0 && pbCanSwitchLax?(index, pick, false)
+              p2p_desync("sustituto invalido #{pick} para el indice #{index}")
+            end
+            picks[index] = pick
+          end
+        ensure
+          p2p_turn_end
         end
         switched = []
         needed.each do |index|
@@ -444,6 +474,9 @@ module P2P
     # combate son copias) y comprobando el resultado con el otro.
     def pbEndOfBattle(canlose = false)
       begin
+        # Las Poke Balls del rival con el resultado final (el ultimo
+        # debilitado no abre ninguna eleccion despues).
+        @p2p_hud.refresh_rival if @p2p_hud
         total, summary, list = P2P::BattleDigest.compute(self, @p2p_rng)
         @p2p_link.finish!(@decision, total)
         outcome = p2p_outcome_for(@decision)
@@ -523,44 +556,47 @@ module P2P
 
     # Espera la eleccion del otro para (seq, indice). Mientras: rendicion,
     # desync o caida del otro paran el combate; reconectando no cuenta para
-    # el tiempo limite; pasado el limite se pregunta si seguir esperando.
+    # el tiempo limite; acabado el reloj se pregunta si seguir esperando.
     def p2p_wait_choice(seq, index)
       p2p_wait_loop { @p2p_link.take_choice(seq, index) }
     end
 
     # Bucle de espera: el bloque devuelve el resultado o nil para seguir.
     # hint: proc con un texto extra para la ventana (o nil).
+    # El plazo es el reloj de la eleccion en curso (el mismo que ensena el
+    # HUD): cuenta desde que empezo la eleccion, no desde que se empieza a
+    # esperar. Fuera de una eleccion (no deberia pasar) hay uno propio.
     def p2p_wait_loop(hint = nil)
-      waited = 0.0
-      last = @p2p_clock.call.to_f
+      clock = @p2p_turn
+      clock ||= P2P::TurnClock.new(@p2p_turn_limit, @p2p_turn_warn,
+                                   @p2p_turn_critical, @p2p_clock.call.to_f)
+      clock.mode = :waiting
       begin
         loop do
           @p2p_link.poll_inbox
           result = yield
           return result unless result.nil?
           p2p_check_stop
-          now = @p2p_clock.call.to_f
           paused = (@p2p_link.connection == :paused)
-          waited += (now - last) unless paused
-          last = now
-          if waited >= @p2p_turn_limit
+          clock.tick(@p2p_clock.call.to_f, paused)
+          if clock.expired?
             p2p_wait_done
             answer = @scene.pbShowCommands("#{p2p_remote_name} no responde desde hace " +
-              "#{waited.to_i} s. Que quieres hacer?",
+              "#{clock.elapsed.to_i} s. Que quieres hacer?",
               ["Seguir esperando", "Terminar el combate"], 0)
             if answer == 1
               @p2p_link.abandon!
               p2p_stop("Combate terminado: #{p2p_remote_name} no respondia. " +
                        "No cuenta y tu equipo esta como antes.")
             end
-            waited = 0.0
-            last = @p2p_clock.call.to_f
+            p2p_log("sigue esperando a #{p2p_remote_name} (otros #{@p2p_turn_limit.to_i} s)")
+            clock.restart(@p2p_clock.call.to_f)
             next
           end
           if paused
             text = "Reconectando con #{p2p_remote_name}... (el combate esta en pausa)"
-          elsif waited >= @p2p_turn_warn
-            text = "Esperando a #{p2p_remote_name}... (#{(@p2p_turn_limit - waited).ceil} s)"
+          elsif clock.phase == :warn || clock.phase == :critical
+            text = "Esperando a #{p2p_remote_name}... (#{clock.seconds_left} s)"
           else
             text = "Esperando a #{p2p_remote_name}..."
           end
@@ -571,6 +607,66 @@ module P2P
       ensure
         p2p_wait_done
       end
+    end
+
+    # --- Temporizador y HUD (solo presentacion) ------------------------------
+
+    # Empieza el reloj de un punto de decision. sync_turn (fase de comandos):
+    # el reloj no corre hasta que llega el BATTLE_HASH del otro para ese
+    # turno (que ya se mandaba), como mucho @p2p_turn_sync segundos.
+    def p2p_turn_begin(sync_turn = nil)
+      now = @p2p_clock.call.to_f
+      opts = {}
+      unless sync_turn.nil?
+        link = @p2p_link
+        opts[:ready] = proc {
+          link.respond_to?(:remote_turn_ready_at) ? link.remote_turn_ready_at(sync_turn) : now
+        }
+        opts[:hold_max] = @p2p_turn_sync
+      end
+      @p2p_turn = P2P::TurnClock.new(@p2p_turn_limit, @p2p_turn_warn,
+                                     @p2p_turn_critical, now, opts)
+      p2p_turn_tick
+      hud = p2p_hud
+      hud.refresh_rival if hud
+      @p2p_turn
+    end
+
+    def p2p_turn_end
+      @p2p_turn = nil
+    end
+
+    # Avanza el reloj de la eleccion en curso y lo devuelve (o nil). Lo
+    # llaman las esperas y el HUD en cada frame, tambien dentro de los menus.
+    def p2p_turn_tick
+      clock = @p2p_turn
+      return nil unless clock
+      paused = @p2p_link ? (@p2p_link.connection == :paused) : false
+      clock.tick(@p2p_clock.call.to_f, paused)
+    end
+
+    # Equipo del rival (el otro jugador) en la batalla canonica: el HUD solo
+    # lo lee para sus Poke Balls.
+    def p2p_rival_party
+      pbParty(1 - @p2p_local) || []
+    end
+
+    # HUD del combate (battle_hud.rb): Poke Balls del rival y temporizador.
+    # Se monta en la primera eleccion, con la escena ya en pantalla. Sin
+    # clases graficas o si falla, nil: el combate sigue igual sin HUD.
+    def p2p_hud
+      return @p2p_hud if @p2p_hud_tried
+      @p2p_hud_tried = true
+      @p2p_hud = defined?(P2P::BattleHud) ? P2P::BattleHud.open(self, @scene) : nil
+    end
+
+    # Libera el HUD al terminar la batalla (fin, rendicion, abortada o
+    # error), despues de que la escena se haya cerrado.
+    def pbStartBattle(canlose = false)
+      super
+    ensure
+      P2P::BattleHud.close(self) if defined?(P2P::BattleHud)
+      @p2p_hud = nil
     end
 
     # Para el combate si el otro se rindio, se desincronizo o se fue.
@@ -1567,6 +1663,9 @@ module P2P
       0
     ensure
       P2P::BattleRng.current = nil
+      # Red de seguridad: el HUD (temporizador, Poke Balls) nunca se queda en
+      # el mapa, aunque la batalla no llegara a empezar o lanzara un error.
+      P2P::BattleHud.close if defined?(P2P::BattleHud)
       link.release! if link
       Input.update if defined?(Input)
     end

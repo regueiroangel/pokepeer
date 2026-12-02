@@ -31,7 +31,7 @@ Entra en cualquier **Centro Pokemon** y habla con la **recepcionista** de pelo c
 Al combatir, en la eleccion de nivel hay una opcion **No retar**: volver atras (X) ya no manda el reto.
 
 - **Si no hay nadie en el Centro** (hay un tramo de la historia en el que desaparecen los NPC, tambien la recepcionista y el anciano del PC): lee el **Tablon de Misiones** (en la pared del fondo, a la izquierda de donde estaria la recepcionista). Despues del texto el juego pregunta si quieres abrir el menu Online. Si dices que no, ves los encargos como siempre. Funciona en todos los Centros menos uno (mapa 463).
-- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.4.0-beta.4`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
+- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.4.0-beta.5`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
 - **F7 ya no abre el menu en una partida normal.** Solo funciona con el juego en modo depuracion (`$DEBUG`), para pruebas; tambien Ctrl+O. **F8 es del turbo.**
 
 ## Jugar por Internet con codigo
@@ -162,7 +162,7 @@ Puedes ejecutar ambos `.bat` las veces que quieras: no duplican la entrada ni so
 ## Que incluye el kit
 
 - `instalar.bat` y `desinstalar.bat`.
-- `P2P\core.rb`, `P2P\crypto.rb`, `P2P\link.rb`, `P2P\protocol.rb`, `P2P\transport.rb`, `P2P\session.rb`, `P2P\runtime.rb`, `P2P\menu.rb`, `P2P\ui.rb`, `P2P\npc.rb`, `P2P\pokemon_codec.rb`, `P2P\trade.rb`, `P2P\trade_ui.rb`, `P2P\battle.rb`, `P2P\random_team.rb`, `P2P\battle_engine.rb`, `P2P\p2p_loader.rb` y `P2P\p2p_preload.rb`: solo codigo Ruby de PokePeer, mas la carpeta `P2P\gfx\` con el arte propio de la pantalla Online (15 PNG pequenos).
+- `P2P\core.rb`, `P2P\crypto.rb`, `P2P\link.rb`, `P2P\protocol.rb`, `P2P\transport.rb`, `P2P\session.rb`, `P2P\runtime.rb`, `P2P\menu.rb`, `P2P\ui.rb`, `P2P\npc.rb`, `P2P\pokemon_codec.rb`, `P2P\trade.rb`, `P2P\trade_ui.rb`, `P2P\battle.rb`, `P2P\random_team.rb`, `P2P\battle_engine.rb`, `P2P\battle_hud.rb`, `P2P\p2p_loader.rb` y `P2P\p2p_preload.rb`: solo codigo Ruby de PokePeer, mas la carpeta `P2P\gfx\` con el arte propio de la pantalla Online (15 PNG pequenos).
 - Al intercambiar, el kit crea `P2P\intercambios\` (intercambios pendientes e historial) y `P2P\copias\` (copias de la partida antes de guardar).
 - La opcion Online de la recepcionista (y la pregunta del Tablon de Misiones cuando no hay nadie) se anade en memoria mientras juegas: no se modifica ningun mapa ni `Scripts.rxdata`.
 - No se toca el `preload.rb` propio del juego: sigue como estaba.

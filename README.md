@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/regueiroangel/pokepeer/releases"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.4.0--beta.4-blue"></a>
+  <a href="https://github.com/regueiroangel/pokepeer/releases"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.4.0--beta.5-blue"></a>
   <img alt="Estado: beta" src="https://img.shields.io/badge/estado-beta%20experimental-orange">
   <img alt="Plataforma: Windows" src="https://img.shields.io/badge/plataforma-Windows%2010%2F11-informational">
   <img alt="Ruby 1.8.7" src="https://img.shields.io/badge/Ruby-1.8.7-red">
@@ -40,7 +40,7 @@ a peer), sin depender de ningún servidor de juego.
 | | |
 |---|---|
 | **Intercambiar** | Cada uno elige un Pokémon con la pantalla del equipo del juego, revisa el del otro y aceptáis. Se guarda la partida (con copia previa) y sale la animación de intercambio, con evolución por intercambio incluida. Si la conexión se corta a mitad, el intercambio se completa o se anula solo. |
-| **Combatir** | Combate individual con la pantalla de combate del juego y nivel a elegir (como están, 50 o 100) o modo **Aleatorio**: 6 Pokémon al azar para cada uno, a nivel 50, en su última evolución y con movimientos y objetos coherentes; los dos equipos los deciden los dos juegos a la vez y se enseñan antes de empezar. **Tu partida no cambia:** sin EXP, dinero ni objetos gastados. Megaevolución, rendirse con «Huir» y pausa si se corta la conexión. |
+| **Combatir** | Combate individual con la pantalla de combate del juego y nivel a elegir (como están, 50 o 100) o modo **Aleatorio**: 6 Pokémon al azar para cada uno, a nivel 50, en su última evolución y con movimientos y objetos coherentes; los dos equipos los deciden los dos juegos a la vez y se enseñan antes de empezar. **Tu partida no cambia:** sin EXP, dinero ni objetos gastados. Megaevolución, rendirse con «Huir», pausa si se corta la conexión, temporizador visible en cada elección y las Poké Balls que le quedan al rival. |
 | **Conectar** | Por **códigos** de ida y vuelta por WhatsApp/Discord (conexión directa y cifrada), o por **LAN / IP:puerto** y Tailscale. |
 
 La pantalla Online tiene fondo pixel animado, tarjetas de opciones con el estilo
@@ -112,7 +112,7 @@ Detalle técnico: [`enlace-directo`](docs/enlace-directo.md), [`intercambio`](do
 
 ## Estado
 
-**Beta experimental.** Última versión: **v0.4.0-beta.4**.
+**Beta experimental.** Última versión: **v0.4.0-beta.5**.
 
 | Función | Estado |
 |---|---|
@@ -148,6 +148,7 @@ src/              Código del mod (fuente de verdad)
     pokemon_codec.rb  Pokémon por la red con lista blanca de campos
     trade.rb, trade_ui.rb       Intercambio
     battle.rb, battle_engine.rb Combate link (lockstep)
+    battle_hud.rb   Temporizador y Poké Balls del rival en el combate
   gfx/            Arte de la pantalla Online (generado por tools/gen_ui_art.rb)
 dist/             Kit para jugadores: P2P/ (copia exacta de src/) + .bat
 test/             Suite sin gems

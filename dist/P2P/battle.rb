@@ -306,6 +306,135 @@ module P2P
     end
   end
 
+  # Reloj de una eleccion del combate (docs/combate.md, «Temporizador»).
+  # Logica pura. El motor (battle_engine.rb) crea uno al empezar cada punto
+  # de decision (fase de comandos, sustituto tras debilitarse, cambio a mitad
+  # de turno) y lo avanza en sus esperas; el HUD (battle_hud.rb) lo avanza y
+  # lo ensena en cada frame, tambien dentro de los menus del juego.
+  #
+  #   * Cuenta `limit` segundos desde que empieza la eleccion, para los dos
+  #     igual: mientras eliges y mientras esperas al otro. Cancelar la
+  #     eleccion no lo reinicia.
+  #   * Mientras la conexion esta en pausa (reconectando) no corre.
+  #   * Con `ready` (fase de comandos) no empieza hasta que el otro juego
+  #     llega al mismo punto (ready devuelve cuando llego, o nil), como mucho
+  #     `hold_max` segundos: asi los dos relojes van a la par aunque uno tarde
+  #     mas en ver las animaciones.
+  #   * Al acabarse no hace nada por si mismo: el motor pregunta a quien
+  #     espera si sigue esperando (como antes) y `restart` da otra vuelta.
+  #
+  # No es estado de la simulacion: no lo lee el hash (BattleDigest) ni toca
+  # el PRNG del combate.
+  class TurnClock
+    attr_reader :limit, :warn, :critical, :elapsed
+    # :choosing (eligiendo) o :waiting (esperando al otro); solo informativo.
+    attr_accessor :mode
+
+    def initialize(limit, warn, critical, now, opts = {})
+      @limit = limit.to_f
+      @warn = warn.to_f
+      @critical = critical.to_f
+      @ready = opts[:ready]
+      @hold_max = opts[:hold_max].to_f
+      @last = now.to_f
+      @held = @ready ? true : false
+      @held_for = 0.0
+      @elapsed = 0.0
+      @paused = false
+      @mode = :choosing
+    end
+
+    # Avanza hasta `now`. paused: la conexion esta reconectando (ese rato no
+    # cuenta, ni para el reloj ni para la espera del otro).
+    def tick(now, paused = false)
+      now = now.to_f
+      delta = now - @last
+      delta = 0.0 if delta < 0
+      previous = @last
+      @last = now if now > @last
+      @paused = paused ? true : false
+      if @held
+        ready_at = nil
+        begin
+          ready_at = @ready.call
+        rescue Exception
+          ready_at = nil
+        end
+        if ready_at
+          # Cuenta desde que estan los dos, nunca desde antes de esta eleccion.
+          @held = false
+          from = [ready_at.to_f, previous].max
+          delta = from < now ? now - from : 0.0
+        else
+          @held_for += delta unless @paused
+          return self if @held_for < @hold_max
+          # El otro no llega: el reloj empieza igualmente.
+          @held = false
+          delta = @held_for - @hold_max
+        end
+      end
+      @elapsed += delta unless @paused
+      self
+    end
+
+    # Esperando a que el otro llegue a esta eleccion (aun no cuenta).
+    def held?
+      @held
+    end
+
+    # La conexion estaba en pausa en el ultimo tick.
+    def paused?
+      @paused
+    end
+
+    def remaining
+      left = @limit - @elapsed
+      left > 0 ? left : 0.0
+    end
+
+    # Segundos que se ensenan (redondeo hacia arriba: 2:00 el primer segundo).
+    def seconds_left
+      remaining.ceil.to_i
+    end
+
+    def expired?
+      !@held && @elapsed >= @limit
+    end
+
+    def fraction
+      @limit > 0 ? remaining / @limit : 0.0
+    end
+
+    # :paused, :held, :expired, :critical, :warn o :normal.
+    def phase
+      return :paused if @paused
+      return :held if @held
+      return :expired if expired?
+      return :critical if remaining <= @critical
+      return :warn if @elapsed >= @warn
+      :normal
+    end
+
+    # Otra vuelta completa (quien espera eligio «Seguir esperando»).
+    def restart(now)
+      @elapsed = 0.0
+      @held = false
+      @last = now.to_f
+      self
+    end
+
+    def text
+      TurnClock.format(seconds_left)
+    end
+
+    # "m:ss"
+    def self.format(seconds)
+      s = seconds.to_i
+      s = 0 if s < 0
+      sprintf("%d:%02d", s / 60, s % 60)
+    end
+  end
+
   # Controlador de un combate con el otro jugador: reto, aceptacion,
   # intercambio de equipos y semilla, y durante el combate elecciones,
   # hashes y final. No dibuja nada: el menu y battle_engine.rb lo consultan.
@@ -395,8 +524,16 @@ module P2P
     # esta reconectando.
     CHALLENGE_TIMEOUT = 60.0 unless const_defined?(:CHALLENGE_TIMEOUT)
     EXCHANGE_TIMEOUT = 45.0 unless const_defined?(:EXCHANGE_TIMEOUT)
+    # Reloj de cada eleccion (P2P::TurnClock, docs/combate.md «Temporizador»):
+    # TURN_LIMIT segundos desde que empieza la eleccion; a los TURN_WARN se
+    # avisa (amarillo) y en los ultimos TURN_CRITICAL parpadea en rojo. Si se
+    # acaba mientras esperas al otro, se pregunta si seguir esperando.
     TURN_LIMIT = 120.0 unless const_defined?(:TURN_LIMIT)
     TURN_WARN = 60.0 unless const_defined?(:TURN_WARN)
+    TURN_CRITICAL = 10.0 unless const_defined?(:TURN_CRITICAL)
+    # En la fase de comandos el reloj espera, como mucho esto, a que el otro
+    # juego llegue al mismo turno (su BATTLE_HASH de ese turno).
+    TURN_SYNC_MAX = 30.0 unless const_defined?(:TURN_SYNC_MAX)
     END_WAIT = 15.0 unless const_defined?(:END_WAIT)
 
     # BATTLE_CHOICE kind
@@ -716,6 +853,14 @@ module P2P
       @choices.keys
     end
 
+    # Momento (reloj local) en que llego el BATTLE_HASH del otro para ese
+    # turno, o nil: el otro juego ya esta eligiendo ese turno. Lo usa el
+    # temporizador para empezar a contar a la vez en los dos juegos aunque
+    # uno vea las animaciones y el otro no (sin mensajes nuevos).
+    def remote_turn_ready_at(turn)
+      @remote_hash_at[turn.to_i]
+    end
+
     # Guarda el hash local del turno, lo manda y compara si ya llego el otro.
     def send_hash(turn, hash, summary, detail = nil)
       @local_hashes[turn.to_i] = [hash.to_s, summary.to_s, detail]
@@ -926,6 +1071,7 @@ module P2P
       when Protocol::BATTLE_HASH
         return unless id == @battle_id
         @remote_hashes[values["turn"].to_i] = [values["hash"].to_s, values["parts"].to_s]
+        @remote_hash_at[values["turn"].to_i] ||= now
         compare_hash(values["turn"].to_i)
       when Protocol::BATTLE_END then on_end(values) if id == @battle_id
       end
@@ -1166,6 +1312,7 @@ module P2P
       @cancelled = {}
       @local_hashes = {}
       @remote_hashes = {}
+      @remote_hash_at = {}
     end
 
     def now

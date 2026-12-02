@@ -79,7 +79,7 @@ Reglas: mensajes de funciones antes del saludo, trozos que no cuadran (empiezan 
 ### 3. Juego
 
 - `trade.rb` + `trade_ui.rb`: oferta, confirmación en dos fases, aplicación, guardado (hecho, ver `docs/intercambio.md`).
-- `battle.rb` + `battle_engine.rb` (**hecho**, Fase 3): combate individual en lockstep; ver [`combate.md`](combate.md).
+- `battle.rb` + `battle_engine.rb` (**hecho**, Fase 3): combate individual en lockstep; `battle_hud.rb`: temporizador y Poké Balls del rival (solo presentación). Ver [`combate.md`](combate.md).
 
 ## Protocolo
 

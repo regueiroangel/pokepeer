@@ -2,6 +2,22 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.4.0-beta.5] - 2026-12-02
+
+Los dos jugadores deben tener la misma versión. No cambian los mensajes, pero sí desde cuándo cuenta el plazo de cada elección, así que `MOD_VERSION` sube para no mezclar versiones.
+
+### Añadido
+- **Temporizador visible en el combate online:** arriba a la derecha, la cuenta atrás de la elección en curso (2:00), con el estilo del juego y una barra con los colores de la de PS. Se ve mientras eliges (también en la lista de movimientos y en la pantalla de equipo) y mientras esperas al otro; en amarillo cuando queda 1 minuto, en rojo parpadeando en los últimos 10 s, y en gris con «II» (parado) mientras la conexión se recupera. Entre elecciones se oculta. Detalle en [`docs/combate.md`](docs/combate.md#temporizador-y-equipo-del-rival).
+- **Pokémon que le quedan al rival:** debajo de la caja de su Pokémon, la misma fila de Poké Balls que el juego enseña al empezar un combate contra un entrenador NPC, fija todo el combate: 6 huecos, con Ball normal, con problema de estado o debilitada por cada Pokémon de su equipo y vacíos en los que faltan. Se cargan del juego sus gráficos (Balls, `ballempty` y la barra `battleLineup`) y se usan su regla, su separación y su colocación; solo baja 14 px para no tapar la caja del rival, que en la entrada aún no está. Van ordenadas por estado y no por hueco, y solo enseñan lo que el combate ya ha enseñado (nada de especies ni movimientos). Cada jugador ve las del otro.
+- `tools/ingame_battle_test.rb`: prueba del combate con el HUD dentro del juego real, con capturas (solo pruebas).
+
+### Cambiado
+- **El plazo de cada elección cuenta desde que empieza la elección**, igual para los dos (antes, cada uno contaba desde que él empezaba a esperar y quien elegía no veía ningún reloj). La pregunta «Seguir esperando / Terminar el combate» sale cuando ese reloj llega a 0 mientras esperas; si tardaste en elegir, sale antes que antes. No hay movimiento automático ni derrota por tiempo. En la fase de comandos el reloj empieza cuando los dos juegos han llegado al turno (con el aviso que ya se mandaba), para que ver o no las animaciones no gaste tiempo.
+
+### Pruebas
+- 392 tests en verde con Ruby 1.8.7 (eran 364): reloj (avisos, final, pausa, espera al otro, «Seguir esperando»), plazo desde el principio de la elección, cancelar sin reiniciar el reloj, el rival de cada lado, Poké Balls ordenadas y sin datos del Pokémon en los 6 huecos de la fila del juego (vacíos incluidos) y con su geometría, que el hash y el PRNG no cambian, y el HUD con clases gráficas falsas (montaje, fases, pausa, liberación en todos los caminos, fallos y un combate espejado con los mismos hashes).
+- Dentro del juego real con dos copias por LAN y un combate NPC real para comparar la fila: ver «Prueba dentro del juego» en [`docs/combate.md`](docs/combate.md#prueba-dentro-del-juego).
+
 ## [0.4.0-beta.4] - 2026-12-02
 
 Los dos jugadores deben tener la misma versión (cambian los mensajes de las elecciones).
