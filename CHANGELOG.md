@@ -2,6 +2,14 @@
 
 Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.5.0-beta.5] - 2026-12-02
+
+### Añadido
+- **Modo aleatorio en Pokémon Añil:** `random_anil.rb` usa el generador de equipos del propio juego (`RandomTeamGenerator` del plugin Cable Club) para preparar 6 Pokémon a nivel 50 y los manda por el intercambio normal de equipos. En Z se mantiene el lockstep de equipos decididos por los dos juegos.
+
+### Pruebas
+- 407 tests en verde y los probes de intercambio/combate de Anil, incluido el equipo aleatorio local.
+
 ## [0.5.0-beta.4] - 2026-12-02
 
 ### Añadido

@@ -2,7 +2,8 @@
 
 > **Z v2.18 y Añil v4.14.** En Añil el combate normal se adapta con
 > `battle_anil.rb` a la API `Battle` de Essentials v21. El **modo aleatorio**
-> todavía no está portado. La escena del invitado ya se espeja. Falta la
+> usa el generador local del juego en cada lado (no el lockstep de equipos
+> decididos por los dos de Z). La escena del invitado ya se espeja. Falta la
 > prueba real entre dos instancias de Añil.
 
 Combate individual entre dos jugadores conectados, con la escena y el motor de batalla del propio juego. Código: `src/p2p/battle.rb` (red, PRNG, hash y controlador; lógica pura) y `src/p2p/battle_engine.rb` (lo que cambia en `PokeBattle_Battle` y el arranque desde el mapa). Usa la base común (`src/p2p/pokemon_codec.rb` y `Session#send_message` / `send_bulk` / `take`, ver [`architecture.md`](architecture.md#2b-base-común-de-las-funciones-pokémon-por-la-red-y-blobs)).

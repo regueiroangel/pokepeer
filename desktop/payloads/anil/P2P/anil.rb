@@ -284,12 +284,8 @@ module P2P
 
     def self.install_adapters
       return false unless active?
-      # El modo aleatorio aun genera equipos con APIs de v16; en Anil se
-      # ofrecen los modos normales. Combatir si esta disponible (battle_anil.rb).
-      if defined?(P2P::MenuModel)
-        P2P::MenuModel::LEVEL_OPTIONS.delete("Aleatorio") if defined?(P2P::MenuModel::LEVEL_OPTIONS)
-        P2P::MenuModel::LEVEL_BY_NAME.delete("Aleatorio") if defined?(P2P::MenuModel::LEVEL_BY_NAME)
-      end
+      # El modo aleatorio de Anil usa el generador local del juego
+      # (random_anil.rb) y luego el intercambio normal de equipos.
       codec = defined?(P2P::PokemonCodec) ? P2P::PokemonCodec : nil
       if codec
         override(codec, :encode) { |pkmn, *| P2P::Anil.without_randomizer { P2P::Anil.encode(pkmn) } }

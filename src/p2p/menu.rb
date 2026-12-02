@@ -165,7 +165,7 @@ module P2P
     # eleccion viaja en el reto. El nombre manda, nunca la posicion.
     # "No retar" va la ultima: cancelar (X) devuelve la ultima opcion, y antes
     # eso era "Todos a nivel 100" y mandaba el reto sin querer.
-    # "Aleatorio": cada uno combate con 6 Pokemon al azar a nivel 50, todos
+    # "Aleatorio": en Z los dos equipos se generan a la vez (random_team.rb);\n    # en Anil cada jugador lleva 6 Pokemon al azar de su juego (random_anil.rb).
     # en su ultima evolucion (random_team.rb; docs/combate.md).
     LEVEL_OPTIONS = ["Como estan", "Todos a nivel 50", "Todos a nivel 100",
                      "Aleatorio", "No retar"] unless const_defined?(:LEVEL_OPTIONS)
@@ -309,12 +309,23 @@ module P2P
         @status = "No se envio ningun reto."
         return
       end
-      return battle_challenge_random(link) if nivel == :random
+      if nivel == :random
+        if defined?(P2P::AnilRandom) && P2P::AnilRandom.available?
+          unless P2P::AnilRandom.prepare
+            @status = "No se pudo generar el equipo aleatorio de este juego."
+            return
+          end
+          nivel = 50
+        else
+          return battle_challenge_random(link)
+        end
+      end
       if link.challenge!(nivel)
         @status = "Reto enviado a #{link.peer_name}" +
                   (nivel.to_i > 0 ? " (todos a nivel #{nivel})" : "") +
                   ". Esperando respuesta...\nSi acepta, el combate empieza solo."
       else
+        P2P::AnilRandom.clear if defined?(P2P::AnilRandom)
         @status = link.result ? link.result[:text].to_s : "no se pudo retar"
       end
     end

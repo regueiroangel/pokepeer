@@ -1357,6 +1357,9 @@ module P2P
       # Blob del equipo local: $Trainer.party por el codec de la base.
       def local_team_blob
         return @team_provider.call if @team_provider
+        if defined?(P2P::AnilRandom) && P2P::AnilRandom.team
+          return P2P::BattleTeam.encode(P2P::AnilRandom.team)
+        end
         party = if defined?(P2P::Game)
                   P2P::Game.party(P2P::Game.trainer)
                 else

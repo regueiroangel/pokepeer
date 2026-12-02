@@ -1830,6 +1830,7 @@ module P2P
       # Red de seguridad: el HUD (temporizador, Poke Balls) nunca se queda en
       # el mapa, aunque la batalla no llegara a empezar o lanzara un error.
       P2P::BattleHud.close if defined?(P2P::BattleHud)
+      P2P::AnilRandom.clear if defined?(P2P::AnilRandom)
       link.release! if link
       Input.update if defined?(Input)
     end
