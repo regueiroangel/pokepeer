@@ -81,7 +81,7 @@ sh desktop/empaquetar.sh           # Linux
 ```
 
 Los paquetes quedan en `desktop/dist/`. Hoy las versiones
-son betas (`desktop-v0.5.0-beta.N`) y se publican como *pre-release*.
+son betas (`desktop-v0.5.0-beta.N`) y se publican en Releases.
 
 ## Desarrollo
 

@@ -1,6 +1,6 @@
 # Registro de cambios
 
-Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
+Todas las versiones publicadas son **betas de prueba**. Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [0.5.0-beta.7] - 2026-12-04
 
