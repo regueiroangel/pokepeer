@@ -10,11 +10,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/regueiroangel/pokepeer/releases"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.5.0--beta.7-blue"></a>
+  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.7"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.5.0--beta.7-blue"></a>
   <img alt="Estado: beta" src="https://img.shields.io/badge/estado-beta%20experimental-orange">
   <img alt="Plataforma: Windows" src="https://img.shields.io/badge/plataforma-Windows%2010%2F11-informational">
   <img alt="Ruby 1.8.7" src="https://img.shields.io/badge/Ruby-1.8.7-red">
   <img alt="Sin servidores" src="https://img.shields.io/badge/servidores-ninguno-brightgreen">
+</p>
+
+<p align="center">
+  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.7"><b>⬇ Instalar la última beta (v0.5.0-beta.7)</b></a>
 </p>
 
 <p align="center">
@@ -72,7 +76,7 @@ Necesitas Windows 10/11 y tu copia de **Pokémon Z v2.18/v2.19** o **Pokémon A�
 funcionando. Los dos jugadores tenéis que tener la **misma versión del juego y de PokePeer**,
 y en Z la misma versión (v2.18 o v2.19).
 
-1. Descarga el kit (`.zip`) desde [Releases](https://github.com/regueiroangel/pokepeer/releases) y descomprímelo.
+1. Descarga el kit (`.zip`) desde la [última release](https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.7) y descomprímelo.
 2. Doble clic en `instalar.bat` y arrastra la carpeta del juego sobre la ventana. Verás `INSTALADO`. (Guarda una copia de seguridad de `mkxp.json`.)
 3. Abre `Game.exe`, carga tu partida y entra en cualquier **Centro Pokémon**.
 4. Habla con la **recepcionista** (la del mostrador de la izquierda, la que ofrece «Recordar movimiento») y elige **Online**. Si no hay nadie en el Centro, lee el **Tablón de Misiones**: pregunta si quieres abrir el menú.
