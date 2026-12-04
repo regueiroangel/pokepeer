@@ -333,15 +333,26 @@ class TestAuditoria < TinyTest::Case
           ejecutar_bat(pwsh, dir, "instalar.bat", destino)
         end
         resultado = File.read(destino)
-        assert_equal(1, resultado.scan("\"P2P/p2p_preload.rb\"").length,
-          "#{etiqueta}: entrada ausente o duplicada")
         datos = JSON.parse(json5_a_json(resultado))
-        assert(datos["preloadScript"].include?("P2P/p2p_preload.rb"),
-          "#{etiqueta}: preloadScript no queda activo")
-        ejecutar_bat(pwsh, dir, "desinstalar.bat", destino)
-        sin = File.read(destino)
-        assert_nil(sin["P2P/p2p_preload.rb"], "#{etiqueta}: desinstalar no quita la entrada")
-        JSON.parse(json5_a_json(sin))
+        activos = datos["preloadScript"]
+        assert_equal(1, activos.count { |ruta| ruta == "P2P/p2p_preload.rb" },
+          "#{etiqueta}: entrada ausente o duplicada en la clave activa")
+        # Un cambio del usuario posterior a la instalacion debe sobrevivir a
+        # desinstalar (el .bak no se restaura en bloque).
+        if resultado.include?('"vsync": false')
+          File.open(destino, "wb") { |f| f.write(resultado.sub('"vsync": false', '"vsync": true')) }
+          ejecutar_bat(pwsh, dir, "desinstalar.bat", destino)
+          sin = File.read(destino)
+          assert_include(sin, '"vsync": true',
+            "#{etiqueta}: desinstalar perdio un cambio posterior del usuario")
+        else
+          ejecutar_bat(pwsh, dir, "desinstalar.bat", destino)
+          sin = File.read(destino)
+        end
+        sin_datos = JSON.parse(json5_a_json(sin))
+        assert(!sin_datos["preloadScript"].to_a.include?("P2P/p2p_preload.rb"),
+          "#{etiqueta}: desinstalar no quita la entrada activa")
+
       end
     ensure
       FileUtils.rm_rf(base)
@@ -387,6 +398,10 @@ class TestAuditoria < TinyTest::Case
     casos << ["preload vacio", "{\n  \"preloadScript\": [],\n  \"vsync\": false\n}\n"]
     casos << ["comentario al final", "{\r\n  \"rgssVersion\": 1,\r\n  \"vsync\": false // sin vsync\r\n}\r\n"]
     casos << ["multilinea con comentario", "{\n  \"preloadScript\": [\n    \"a.rb\" // el mio\n  ],\n  \"windowTitle\": \"http://x//y\"\n}\n"]
+    # Falso positivo del issue P0: la entrada solo aparece comentada. El
+    # instalador debe anadir la entrada real a la clave activa.
+    casos << ["entrada solo en comentario", "{\n  // \"P2P/p2p_preload.rb\"\n  \"vsync\": false\n}\n"]
+    casos << ["entrada en bloque comentado", "{\n  /* \"P2P/p2p_preload.rb\" */\n  \"vsync\": false\n}\n"]
     casos
   end
 end

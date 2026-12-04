@@ -1,8 +1,8 @@
 # Pokémon Añil — adaptación de PokePeer
 
-**Fecha:** 02/12/2026 (integración de `main` v0.4.0-beta.4)
+**Fecha:** 04/12/2026 (estado actualizado a v0.5.0-beta.7; análisis original de la integración de `main` v0.4.0-beta.4)
 **Ruta analizada originalmente:** `/home/regueiroangel/work/games/pokemon-anil/v4.1.1/Pokemon Anil`
-**Versión objetivo del fork:** v4.14 (la versión leída de `Settings::GAME_VERSION`; el análisis de APIs se hizo sobre la copia v4.1.1 disponible localmente)
+**Versión objetivo del fork:** v4.14 (nombre de la carpeta del juego); `Settings::GAME_VERSION` informa **4.1.1**, que es la versión que viaja en el handshake. El análisis de APIs se hizo sobre la copia local disponible.
 **Scripts extraídos:** `/home/regueiroangel/work/games/pokemon-anil/analysis/scripts` (450 archivos)
 **Objetivo:** adaptar PokePeer sin reescribir el núcleo de red ni cambiar el comportamiento en Pokémon Z.
 
@@ -14,7 +14,7 @@
 
 Lo que sí cambia es la capa de juego:
 
-| | Pokémon Z v2.18 | Pokémon Añil v4.1.1 |
+| | Pokémon Z v2.18/v2.19 | Pokémon Añil v4.14 (`GAME_VERSION 4.1.1`) |
 |---|---|---|
 | Motor | mkxp-z 1.3.0 | mkxp-z 2.4.2/d13f35c (2025-10-28) |
 | Ruby | 1.8.7 de 32 bits | 3.x (`Ruby Library 3.3.0`, cadenas `3.2.0` en `Game.exe`) |
@@ -68,7 +68,7 @@ La integración está en la línea principal desde **0.5.0-beta.1**. No se ha mo
 3. **`src/p2p/runtime.rb`.** La identidad del handshake usa `P2P::Game.version/trainer/trainer_type_id/gender` en vez de constantes y `$Trainer`.
 4. **`src/p2p/menu.rb`.** Helper `p2p_send_game` que llama a `Kernel.pbMessage*` en Z y al método privado de `Object` en Añil. Sin él, la caja de pegar código y los avisos en pantalla fallarían en v21.
 5. **`dist/P2P/`** resincronizado byte a byte con `src/` (lo comprueba `test_dist_kit.rb`).
-6. **Tests:** 177 en verde. Nuevos `test/test_game.rb` (perfil, entrenador v16/v21, identidad), un test de `test_menu_api.rb` con `pbMessageFreeText` estilo v21 y un modo `anil` en `test_preload.rb` que verifica instalación sin recepcionista, versión 4.1.1 y F7 sin `$DEBUG`.
+6. **Tests:** la suite está en 416 en verde (beta.7; en beta.6 eran 407). Nuevos `test/test_game.rb` (perfil, entrenador v16/v21, identidad), un test de `test_menu_api.rb` con `pbMessageFreeText` estilo v21 y un modo `anil` en `test_preload.rb` que verifica instalación sin recepcionista, versión 4.1.1 y F7 sin `$DEBUG`.
 
 ### Por qué no se ha tocado el resto
 
@@ -81,12 +81,12 @@ La integración está en la línea principal desde **0.5.0-beta.1**. No se ha mo
 
 ## 4. Riesgos y lo que queda por probar
 
-1. **Sin prueba real en Windows.** El menú y la conexión están verificados en simulación; faltan dos PCs con Añil v4.1.1. Es el mismo riesgo que había con Z.
-2. **`Win32API` en mkxp-z 2.4.2.** La cadena está en el binario, pero no se ha ejecutado. Si una build futura lo quitara, haría falta un backend con `socket.rb` (está en `Ruby Library 3.3.0/x64-mingw-ucrt/socket.so`). No se ha hecho porque sería un cambio mucho mayor.
-3. **`Input::F7`.** F7 está libre en los scripts del juego; si una build de mkxp-z lo reserva, las alternativas del loader (`triggerex?(0x76)`, Ctrl+O) siguen ahí.
-4. **`preload.rb` dormido.** Si una futura build de Añil usa Ruby ≥ 3.2 y llama a `Dir.exists?`, hará falta activarlo (A/B aparte, como en Z).
-5. **Intercambio:** adaptado y con el guardado de v21 (`Game.save` y Multi Save). Falta la prueba real entre dos instancias de Añil (conexión, revisión, animación, guardado y reconciliación tras un corte).
-6. **Combate:** no portado. El motor de combate de Essentials v21 (`Battle`) no es compatible con `battle_engine.rb`; el menú de Añil no ofrece Combatir.
+1. **Prueba real parcial.** Ya se ejecutaron dos `Game.exe` de Añil v4.14 por LAN en un mismo PC: conexión, intercambio de equipos, turnos 0-2 del combate y hashes iguales. Falta probar entre dos PCs en redes distintas y un combate o intercambio completos de principio a fin. Tampoco hay prueba documentada entre un PC con Z y otro con Añil: no conectan entre sí.
+2. **`Win32API` en mkxp-z 2.4.2.** La cadena está en el binario, pero en la ruta real de Añil la red se hace con `core_anil.rb` y `socket.so` de Ruby 3.3 (los sockets de Win32API de 32 bits fallaban en Anil x64). Si una build futura cambiara esto, haría falta otro backend; no se ha hecho porque sería un cambio mucho mayor.
+3. **`Input::F7`.** F7 está libre en los scripts del juego y se usó en la prueba local para abrir el menú; si una build de mkxp-z lo reserva, las alternativas del loader (`triggerex?(0x76)`, Ctrl+O) siguen ahí.
+4. **`preload.rb` dormido.** La comparación A/B quedó cerrada en beta.7: el kit solo añade `P2P/p2p_preload.rb` y **no** activa el `preload.rb` del juego. Si una futura build de Añil usa Ruby ≥ 3.2 y llama a `Dir.exists?`, habrá que revisarlo entonces.
+5. **Intercambio:** adaptado y con el guardado de v21 (`Game.save` y Multi Save). Falta la prueba real completa entre dos instancias de Añil (conexión, revisión, animación, guardado y reconciliación tras un corte).
+6. **Combate:** adaptado a la API `Battle` de v21 con `battle_anil.rb`. El **espejo de escena del invitado está desactivado temporalmente desde beta.6** porque se colgaba en la fase de ataque; sin espejo el combate avanza y los hashes coinciden. La prueba real solo llegó a los turnos 0-2, así que falta confirmar un combate completo. El **modo aleatorio** usa el generador local del juego en cada lado, no el lockstep de equipos decididos por los dos de Z.
 
 ### Prueba mínima en Windows
 
@@ -98,12 +98,13 @@ La integración está en la línea principal desde **0.5.0-beta.1**. No se ha mo
 
 ---
 
-## 5. Integración con v0.5.0-beta.2
+## 5. Integración con v0.5.0-beta.7
 
 Tras fusionar `main`, el fork incluye intercambio, combate lockstep, pantalla
 Online animada, Ctrl+V, reconexión y cancelar elección. Lo específico de v21 está
 concentrado en `src/p2p/game.rb` (perfil), `src/p2p/anil.rb` (codec y adaptadores
-de interfaz) y `src/p2p/battle_anil.rb` (combate).
+de interfaz) y `src/p2p/battle_anil.rb` (combate); el modo aleatorio local está en
+`src/p2p/random_anil.rb` y las correcciones de red en `src/p2p/core_anil.rb`.
 
 **Intercambio en Añil:** adaptado. `src/p2p/anil.rb` sustituye el códec por
 `PAK1`, usa `$player`/`$player.party`, cambia la revisión a
@@ -114,9 +115,13 @@ Multi Save) y hace la copia previa con `SaveData.get_full_path`.
 `Battle`/`Battle::Battler`/`Battle::Move`/`Battle::Scene`, usa las elecciones con
 símbolos (`:UseMove`, `:SwitchOut`, `:None`) y `battle_anil.rb` aporta el menú,
 la conversión de elecciones, el cambio de Pokémon y la ventana de espera de v21.
-El **modo aleatorio** todavía no está portado (`random_team.rb` usa APIs de v16:
-`PBMoveData`, `pbGetEvolvedFormData`, `PBEggGroups`, `PBItems`) y la escena del
-invitado no se espeja. Falta la prueba real entre dos instancias de Añil.
+El **modo aleatorio** se añadió en beta.5 con `random_anil.rb`: usa el generador
+del propio juego en cada lado (no el lockstep de equipos decididos por los dos de
+Z, que en `random_team.rb` emplea APIs de v16). La escena del invitado se espejó
+en beta.4 y volvió a **desactivarse en beta.6** por el cuelgue en la fase de
+ataque; sin espejo el combate avanza con hashes iguales. La prueba real con dos
+instancias solo llegó a los turnos 0-2: falta confirmar intercambio y combate
+completos.
 
 ## 6. Anexo: rutas
 
@@ -124,4 +129,4 @@ invitado no se espeja. Falta la prueba real entre dos instancias de Añil.
 - Scripts extraídos + índice: `/home/regueiroangel/work/games/pokemon-anil/analysis/`
 - Código del mod: `/home/regueiroangel/work/pokepeer/src/`
 - Kit: `/home/regueiroangel/work/pokepeer/dist/`
-- Analisis anterior: [`analysis-pokemon-z.md`](analysis-pokemon-z.md)
+- Analisis anterior de Z y detalle de combate: [`combate.md`](combate.md) e [`../CHANGELOG.md`](../CHANGELOG.md).

@@ -28,30 +28,32 @@ echo.
 
 set "TMPJSON=%GAME%\mkxp.json.p2p.tmp"
 
-rem --- 3) Restaurar backup o quitar solo la entrada ---
-if exist "%GAME%\mkxp.json.p2p.bak" (
-    echo Restaurando mkxp.json desde mkxp.json.p2p.bak...
-    copy /Y "%GAME%\mkxp.json.p2p.bak" "%GAME%\mkxp.json" >nul
-    if errorlevel 1 goto :restorefail
-    move /Y "%GAME%\mkxp.json.p2p.bak" "%GAME%\mkxp.json.p2p.restaurado" >nul
-    echo Backup conservado como mkxp.json.p2p.restaurado.
-) else (
-    echo No hay backup: quitando solo la entrada P2P/p2p_preload.rb...
-    where powershell >nul 2>&1
-    if errorlevel 1 goto :nopowershell
-    copy /Y "%GAME%\mkxp.json" "%TMPJSON%" >nul
-    if errorlevel 1 goto :tmpfail
-    set "P2P_MKXP=%TMPJSON%"
-    rem La ruta va por entorno (apostrofes) y LastIndexOf salta esta linea, que tambien contiene el marcador.
-    set "P2P_SELF=%~f0"
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=Get-Content -LiteralPath $env:P2P_SELF -Raw; $i=$t.LastIndexOf('P2PPSBEGIN'); $c=$t.Substring($i); $c=$c.Substring($c.IndexOf([char]10)+1); Invoke-Expression $c"
-    if errorlevel 1 goto :psfail
-    findstr /C:"P2P/p2p_preload.rb" "%TMPJSON%" >nul
-    if not errorlevel 1 goto :verifyfail
-    move /Y "%TMPJSON%" "%GAME%\mkxp.json" >nul
-    if errorlevel 1 goto :movefail
-    set "TMPJSON="
-)
+rem --- 3) Quitar SOLO la entrada activa del mkxp.json ACTUAL ---
+rem mkxp.json.p2p.bak es solo una copia de seguridad: NO se restaura en bloque
+rem porque borraria cambios del usuario (resolucion, controles, etc.).
+echo Quitando solo la entrada P2P/p2p_preload.rb de la clave activa...
+where powershell >nul 2>&1
+if errorlevel 1 goto :nopowershell
+copy /Y "%GAME%\mkxp.json" "%TMPJSON%" >nul
+if errorlevel 1 goto :tmpfail
+set "P2P_MKXP=%TMPJSON%"
+set "P2P_VERIFY=0"
+rem La ruta va por entorno (apostrofes) y LastIndexOf salta esta linea, que tambien contiene el marcador.
+set "P2P_SELF=%~f0"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=Get-Content -LiteralPath $env:P2P_SELF -Raw; $i=$t.LastIndexOf('P2PPSBEGIN'); $c=$t.Substring($i); $c=$c.Substring($c.IndexOf([char]10)+1); Invoke-Expression $c"
+if errorlevel 1 goto :psfail
+
+rem Verificacion con PowerShell: exit 2 = la entrada sigue activa.
+set "P2P_VERIFY=1"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=Get-Content -LiteralPath $env:P2P_SELF -Raw; $i=$t.LastIndexOf('P2PPSBEGIN'); $c=$t.Substring($i); $c=$c.Substring($c.IndexOf([char]10)+1); Invoke-Expression $c"
+if errorlevel 2 goto :verifyfail
+if errorlevel 1 goto :verifyfail
+set "P2P_VERIFY=0"
+move /Y "%TMPJSON%" "%GAME%\mkxp.json" >nul
+if errorlevel 1 goto :movefail
+set "TMPJSON="
+echo Entrada P2P quitada; tus demas cambios en mkxp.json se conservan.
+if exist "%GAME%\mkxp.json.p2p.bak" echo Copia de seguridad conservada: mkxp.json.p2p.bak
 
 echo.
 rem --- 4) Borrar carpeta P2P solo si el usuario dice SI ---
@@ -76,7 +78,8 @@ echo ==========================================================
 echo   DESINSTALADO
 echo ==========================================================
 echo.
-echo mkxp.json ha vuelto a su estado anterior.
+echo Solo se quito la entrada P2P de la clave activa preloadScript.
+echo Los cambios que hicieras despues de instalar se conservan.
 echo Si quieres volver a instalar, ejecuta instalar.bat de nuevo.
 echo.
 echo Pulsa una tecla para cerrar esta ventana.
@@ -95,9 +98,6 @@ goto :fail
 echo ERROR: PowerShell no esta disponible en este Windows.
 echo No se ha tocado mkxp.json. Hazlo a mano con un editor de texto:
 echo   quita "P2P/p2p_preload.rb" de la clave activa preloadScript.
-goto :fail
-:restorefail
-echo ERROR: no se pudo restaurar mkxp.json desde el backup.
 goto :fail
 :tmpfail
 echo ERROR: no se pudo crear la copia temporal de mkxp.json.
@@ -122,56 +122,97 @@ exit /b 1
 rem P2PPSBEGIN - bloque PowerShell embebido (no se ejecuta como batch)
 $ErrorActionPreference = 'Stop'
 $target = $env:P2P_MKXP
+$entry = '"P2P/p2p_preload.rb"'
+$pat = '(?m)^([ \t]*"preloadScript"[ \t]*:[ \t]*\[)([^\]]*?)(\])'
+
+# Enmascara // y /* */ fuera de comillas conservando longitud y saltos de linea.
+function Get-CodeMask([string]$s) {
+    $sb = New-Object System.Text.StringBuilder
+    $q = $false; $line = $false; $block = $false
+    $i = 0
+    while ($i -lt $s.Length) {
+        $ch = $s[$i]
+        $nx = if ($i + 1 -lt $s.Length) { $s[$i + 1] } else { [char]0 }
+        if ($line) {
+            if ($ch -eq "`n" -or $ch -eq "`r") { [void]$sb.Append($ch) } else { [void]$sb.Append(' ') }
+            if ($ch -eq "`n") { $line = $false }
+            $i++; continue
+        }
+        if ($block) {
+            if ($ch -eq '*' -and $nx -eq '/') {
+                [void]$sb.Append(' '); [void]$sb.Append(' ')
+                $i += 2; $block = $false; continue
+            }
+            if ($ch -eq "`n" -or $ch -eq "`r") { [void]$sb.Append($ch) } else { [void]$sb.Append(' ') }
+            $i++; continue
+        }
+        if ($q) {
+            [void]$sb.Append($ch)
+            if ($ch -eq '\' -and $nx -eq '"') { [void]$sb.Append($nx); $i += 2; continue }
+            if ($ch -eq '"') { $q = $false }
+            $i++; continue
+        }
+        if ($ch -eq '"') { $q = $true; [void]$sb.Append($ch); $i++; continue }
+        if ($ch -eq '/' -and $nx -eq '/') {
+            [void]$sb.Append(' '); [void]$sb.Append(' ')
+            $i += 2; $line = $true; continue
+        }
+        if ($ch -eq '/' -and $nx -eq '*') {
+            [void]$sb.Append(' '); [void]$sb.Append(' ')
+            $i += 2; $block = $true; continue
+        }
+        [void]$sb.Append($ch)
+        $i++
+    }
+    return $sb.ToString()
+}
+
+function Find-ActiveEntry([string]$txt, [string]$ent) {
+    $mk = Get-CodeMask $txt
+    foreach ($m in [regex]::Matches($mk, $pat)) {
+        if ($m.Groups[2].Value.Contains($ent)) { return $m }
+    }
+    return $null
+}
+
 try {
     if (-not $target -or -not (Test-Path -LiteralPath $target)) { throw 'No se encontro la copia temporal de mkxp.json' }
     $text = [IO.File]::ReadAllText($target)
-    $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
-    $entry = '"P2P/p2p_preload.rb"'
-    if (-not $text.Contains($entry)) { exit 0 }
-    $pat = '(?m)^([ \t]*"preloadScript"[ \t]*:[ \t]*\[)([^\]]*?)(\])'
-    $m = [regex]::Match($text, $pat)
-    if ($m.Success) {
-        $open = $m.Groups[1].Value
-        $body = $m.Groups[2].Value
-        $close = $m.Groups[3].Value
-        if ($body.Contains("`n")) {
-            $parts = $body -split "`r?`n"
-            $removedEndsComma = $false
-            $out = New-Object System.Collections.Generic.List[string]
-            foreach ($p in $parts) {
-                if ($p.Contains($entry)) { $removedEndsComma = $p.TrimEnd().EndsWith(',') }
-                else { $out.Add($p) }
-            }
-            $hasEntry = $false
-            foreach ($p in $out) { if ($p -match '"[^"]+"') { $hasEntry = $true } }
-            if (-not $hasEntry) {
-                $newBody = ''
-            } else {
-                if (-not $removedEndsComma) {
-                    for ($i = $out.Count - 1; $i -ge 0; $i--) {
-                        $t = $out[$i]
-                        if ($t.Trim().Length -gt 0) { $out[$i] = $t -replace ',\s*$', ''; break }
-                    }
-                }
-                $newBody = $out -join $nl
-            }
-            $newText = $text.Substring(0, $m.Index) + $open + $newBody + $close + $text.Substring($m.Index + $m.Length)
-        } else {
-            $nb = $body
-            $nb = [regex]::Replace($nb, '"P2P/p2p_preload\.rb"\s*,\s*', '')
-            $nb = [regex]::Replace($nb, ',\s*"P2P/p2p_preload\.rb"', '')
-            $nb = [regex]::Replace($nb, '"P2P/p2p_preload\.rb"', '')
-            $newText = $text.Substring(0, $m.Index) + $open + $nb + $close + $text.Substring($m.Index + $m.Length)
-        }
-    } else {
-        $nb = $text
-        $nb = [regex]::Replace($nb, '"P2P/p2p_preload\.rb"\s*,\s*', '')
-        $nb = [regex]::Replace($nb, ',\s*"P2P/p2p_preload\.rb"', '')
-        $nb = [regex]::Replace($nb, '"P2P/p2p_preload\.rb"', '')
-        $newText = $nb
+    $m = Find-ActiveEntry $text $entry
+
+    if ($env:P2P_VERIFY -eq '1') {
+        if ($m -ne $null) { exit 2 }
+        exit 0
     }
-    if ($newText.Contains($entry)) { throw 'No se pudo quitar la entrada' }
-    [IO.File]::WriteAllText($target, $newText)
+    # Texto solo en comentarios: no tocar nada (y no fallar).
+    if ($m -eq $null) { exit 0 }
+
+    for ($pass = 0; $pass -lt 10; $pass++) {
+        $m = Find-ActiveEntry $text $entry
+        if ($m -eq $null) { break }
+        $bodyStart = $m.Groups[2].Index
+        $body = $text.Substring($bodyStart, $m.Groups[2].Length)
+        $maskBody = $m.Groups[2].Value
+        $pos = $maskBody.IndexOf($entry)
+        if ($pos -lt 0) { throw 'No se encontro la entrada activa' }
+        $beforeMask = $maskBody.Substring(0, $pos)
+        $afterMask = $maskBody.Substring($pos + $entry.Length)
+        $tieneSiguiente = [regex]::IsMatch($afterMask, '"[^"]+"')
+        if ($tieneSiguiente) {
+            $c = $afterMask.IndexOf(',')
+            $removeEnd = $pos + $entry.Length
+            if ($c -ge 0) { $removeEnd = $pos + $entry.Length + $c + 1 }
+            $newBody = $body.Substring(0, $pos) + $body.Substring($removeEnd)
+        } else {
+            $t = $beforeMask.TrimEnd()
+            $removeStart = $pos
+            if ($t.EndsWith(',')) { $removeStart = $pos - ($beforeMask.Length - $t.Length) - 1 }
+            $newBody = $body.Substring(0, $removeStart) + $body.Substring($pos + $entry.Length)
+        }
+        $text = $text.Substring(0, $bodyStart) + $newBody + $text.Substring($bodyStart + $body.Length)
+    }
+    if ((Find-ActiveEntry $text $entry) -ne $null) { throw 'No se pudo quitar la entrada activa' }
+    [IO.File]::WriteAllText($target, $text)
     exit 0
 } catch {
     [Console]::Error.WriteLine('ERROR PowerShell: ' + $_.Exception.Message)

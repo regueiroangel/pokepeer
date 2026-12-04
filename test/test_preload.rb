@@ -118,6 +118,18 @@ begin
   check(P2P::Loader.respond_to?(:installed?), "P2P::Loader no responde a installed?")
   check(!P2P::Loader.installed?, "installed? deberia ser falso sin las clases del juego")
 
+  # A/B cerrada (issue #9): el preload.rb del juego (fix de Zlib) debe quedar
+  # dormido. Si el loader lo cargara, ese archivo falso dejaria una senal.
+  if MODE == "preload_dormido"
+    check(!File.exist?(File.join(ROOT, "preload_juego_activado.txt")),
+          "el loader cargo el preload.rb dormido del juego")
+    Graphics.update
+    check(!File.exist?(File.join(ROOT, "preload_juego_activado.txt")),
+          "el loader activo el preload.rb del juego al bompear un frame")
+    puts "OK preload_dormido"
+    exit 0
+  end
+
   if MODE == "sin_graphics"
     puts "OK sin_graphics"
     exit 0
@@ -546,6 +558,35 @@ RUBY
     estado, salida = probe("sin_graphics")
     assert_equal(0, estado, "subproceso 'sin_graphics' fallo:\n#{salida}")
     assert_include(salida, "OK sin_graphics", salida)
+  end
+
+  # Regresion de la A/B del issue #9: con el preload.rb dormido del juego
+  # junto a P2P, una ejecucion real dejo de escribir p2p.log y Game.exe
+  # desaparecio. El loader no debe cargarlo ni ejecutarlo nunca.
+  def test_loader_no_activa_el_preload_dormido_del_juego
+    File.open(File.join(@tmp, "preload.rb"), "w") do |file|
+      file.write("File.open(File.join(File.dirname(__FILE__), " +
+                 "'preload_juego_activado.txt'), 'w') { |f| f.puts 'activado' }\n")
+    end
+    estado, salida = probe("preload_dormido")
+    assert_equal(0, estado, "subproceso 'preload_dormido' fallo:\n#{salida}")
+    assert_include(salida, "OK preload_dormido", salida)
+    assert(!File.exist?(File.join(@tmp, "preload_juego_activado.txt")),
+           "el loader cargo el preload.rb dormido del juego")
+  end
+
+  # Variante segura documentada: una sola entrada, la de P2P. Ningun archivo
+  # de arranque debe mencionar el preload.rb del juego (ni en la lista de
+  # archivos que carga el loader). \\b evita confundirlo con p2p_preload.rb.
+  def test_documentacion_de_arranque_solo_entrada_p2p
+    preload = File.read(File.join(ROOT, "src/p2p_preload.rb"))
+    loader = File.read(File.join(ROOT, "src/p2p_loader.rb"))
+    assert_include(preload, '"preloadScript": ["P2P/p2p_preload.rb"]',
+                   "la entrada segura documentada debe ser solo P2P/p2p_preload.rb")
+    [["src/p2p_preload.rb", preload], ["src/p2p_loader.rb", loader]].each do |nombre, texto|
+      assert_nil(texto[/\bpreload\.rb\b/],
+                 "#{nombre} menciona el preload.rb dormido del juego; la A/B cerrada dice no activarlo")
+    end
   end
 
   # Pokemon Anil: sin recepcionista, F7 abre el menu y el handshake lleva 4.14.

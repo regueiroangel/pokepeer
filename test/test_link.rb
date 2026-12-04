@@ -713,6 +713,34 @@ class TestLink < TinyTest::Case
     assert(gs.disconnected?)
   end
 
+  # Contrato observado en la maquina real (p2p.log, 2026-12-01 20:24):
+  # 3,5 s sin paquetes -> reconectando; 25 s de ventaja -> "codigos nuevos";
+  # la sesion se desconecta con "transporte cerrado". No es un bug: el par
+  # desaparecio o cambio de direccion y no hay forma de rehandshake sin
+  # codigos nuevos. Se fija aqui para no alargar el timeout ni anadir
+  # reintentos que romperian la compatibilidad con beta.6.
+  def test_corte_largo_25s_cierra_con_codigos_nuevos_y_sesion_desconectada
+    assert_equal(25.0, P2P::Link::RECONNECT_WINDOW)
+    host, guest = conectados
+    hs, gs = sesiones(host, guest)
+    FakeNet.machines[1].offline = true
+    assert(correr([host, guest], [hs, gs], 5) { host.reconnecting? }, "no paso a reconectar")
+    inicio = @clock.call
+    correr([host, guest], [hs, gs], P2P::Link::RECONNECT_WINDOW - 0.1)
+    assert(!host.closed?, "el enlace cerro antes de agotar los 25 s")
+    assert(hs.connected?, "la sesion se corto antes de tiempo: #{hs.last_error}")
+    assert_include(@logs.join("\n"), "sin paquetes del otro jugador en 3.5s: reconectando")
+    assert(correr([host, guest], [hs, gs], 0.5) { host.closed? }, "no cerro al agotar los 25 s")
+    assert(@clock.call - inicio >= P2P::Link::RECONNECT_WINDOW, "cerro antes de 25 s")
+    assert_include(host.last_error, "no volvio en 25s")
+    assert_include(host.last_error, "haced codigos nuevos")
+    correr([host, guest], [hs, gs], 0.2)
+    assert_equal(:disconnected, hs.state)
+    assert_include(hs.last_error, "transporte cerrado")
+    assert_include(hs.last_error, "codigos nuevos")
+    assert_include(@logs.join("\n"), "P2P Session [guest] desconectado: transporte cerrado")
+  end
+
   # El NAT del invitado pierde el mapeo y sale por otro puerto. Si el NAT
   # del anfitrion filtra solo por IP (o no hay NAT), el anfitrion acepta la
   # direccion nueva y todo sigue.

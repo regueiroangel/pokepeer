@@ -1,0 +1,44 @@
+MIT License
+
+Copyright (c) 2026 regueiroangel y colaboradores de PokePeer
+
+Se concede permiso, de forma gratuita, a cualquier persona que obtenga una copia
+de este software y de los archivos de documentación asociados (el "Software"),
+para utilizar el Software sin restricciones, incluyendo, sin limitación, los
+derechos de usar, copiar, modificar, fusionar, publicar, distribuir, sublicenciar
+y/o vender copias del Software, y para permitir a las personas a quienes se les
+proporcione el Software que lo hagan, siempre que se cumplan las condiciones
+siguientes:
+
+El aviso de copyright anterior y este aviso de permiso se incluirán en todas
+las copias o partes sustanciales del Software.
+
+EL SOFTWARE SE PROPORCIONA "TAL CUAL", SIN GARANTÍA DE NINGÚN TIPO, EXPRESA O
+IMPLÍCITA, INCLUYENDO, PERO NO LIMITADO A, LAS GARANTÍAS DE COMERCIABILIDAD,
+APTITUD PARA UN PROPÓSITO PARTICULAR Y NO INFRACCIÓN. EN NINGÚN CASO LOS
+AUTORES O TITULARES DEL COPYRIGHT SERÁN RESPONSABLES DE NINGUNA RECLAMACIÓN,
+DAÑOS U OTRAS RESPONSABILIDADES, YA SEA EN UNA ACCIÓN DE CONTRATO, AGRAVIO O
+DE CUALQUIER OTRO TIPO, QUE SURJAN DE O EN CONEXIÓN CON EL SOFTWARE O SU USO O
+OTRO TRATO CON EL SOFTWARE.
+
+---
+
+Ámbito
+
+Esta licencia cubre únicamente el código, la documentación y el arte propio
+generado por este proyecto (por ejemplo `src/`, `dist/P2P/gfx/` y `tools/`).
+
+Quedan EXPRESAMENTE FUERA DE ESTA LICENCIA:
+
+- *Pokémon Z* y *Pokémon Añil*, sus scripts, datos, mapas, música, gráficos y
+  partidas; son propiedad de sus respectivos autores. Este proyecto no los
+  incluye y exige una copia legal del juego para funcionar.
+- Cualquier material de terceros que pueda aparecer en `desktop/assets/` o en
+  las notas de marketing (por ejemplo la portada de Pokémon Añil procedente de
+  IGDB), cuyo origen se documenta en `desktop/assets/ORIGEN.md`.
+- Código de terceros incorporado en el futuro: conservará su propia licencia y
+  avisos (por ejemplo, código MIT de Showdown/damage-calc).
+
+PokePeer es un proyecto de fans, no oficial, sin ánimo de lucro y no afiliado
+ni respaldado por Nintendo, Game Freak, Creatures Inc., The Pokémon Company ni
+por los autores de los juegos.

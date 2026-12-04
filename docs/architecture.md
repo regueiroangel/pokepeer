@@ -107,7 +107,7 @@ Reglas: mensajes de funciones antes del saludo, trozos que no cuadran (empiezan 
 | 90 | PING | C↔S | timestamp |
 | 91 | PONG | C↔S | timestamp |
 
-El payload de los tipos implementados usa un codec binario con lista blanca (`src/p2p/protocol.rb`): campos `[2 bytes longitud][bytes]`, enteros en decimal ASCII. **No se usa `Marshal` ni `json`.** Los tipos `TRADE_*` y `BATTLE_*` existen solo como constantes reservadas: se descartan antes de decodificar.
+El payload de los tipos implementados usa un codec binario con lista blanca (`src/p2p/protocol.rb`): campos `[2 bytes longitud][bytes]`, enteros en decimal ASCII. **No se usa `Marshal` ni `json`.** Los tipos `TRADE_*` y `BATTLE_*` no son solo constantes reservadas: `protocol.rb` define las constantes y `trade.rb` / `battle.rb` los registran con `Protocol.register` y los usan de verdad.
 
 ## Intercambios
 
@@ -120,7 +120,7 @@ Diseño completo, referencias y pruebas en [`combate.md`](combate.md). Resumen:
 - **Lockstep con orientación canónica:** los dos juegos simulan la misma batalla con el anfitrión en el índice 0 (abajo) y el invitado en el 1 (arriba); solo viajan las elecciones (`BATTLE_CHOICE`, una por punto de decisión numerado igual en los dos).
 - **PRNG propio** (xorshift32) sembrado con los nonces de los dos: `pbRandom`, `pbAIRandom` y los `rand` sueltos del código de batalla (`P2P::BattleRandHook`). Las animaciones, el mapa y la red siguen con el `rand` global y no lo mueven.
 - **Sin IA para el otro lado:** `pbCommandPhase`, `pbSwitch` y `pbSwitchInBetween` esperan la elección por la red; el lado local usa los menús del juego. Después se registran las dos elecciones igual en los dos juegos.
-- **Hash del estado** al empezar cada fase de comandos (`BATTLE_HASH`), por partes; si difiere se para, se dice qué parte y se registra en `P2Pp2p.log`.
+- **Hash del estado** al empezar cada fase de comandos (`BATTLE_HASH`), por partes; si difiere se para, se dice qué parte y se registra en `P2P\p2p.log`.
 - **Sin efectos en la partida:** equipos copiados por el códec, `internalbattle = false`, sin EXP, dinero ni Pokérus, interruptores y variables restaurados al salir.
 - Pendiente (Fase 4): objetos de la mochila y dobles. El espejo de la escena del invitado ya está hecho (ver `docs/combate.md`).
 

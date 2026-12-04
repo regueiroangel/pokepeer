@@ -66,7 +66,7 @@ Si dejan de llegar paquetes un momento (Wi-Fi que parpadea, el NAT cambia de pue
 2. Durante **25 s** (`RECONNECT_WINDOW`) manda un `PUNCH` con `WANT_REPLY|RECONNECTING` cada 0,5 s, **con las mismas claves**, a la última dirección buena y a las dos del código del otro (IP local y pública).
 3. Mientras, la sesión está **en pausa**: ni latido ni timeout. El menú dice `Estado: reconectando... (Ns de 25)` y `Latencia: --`. Lo que la sesión mande se guarda.
 4. Lo primero autenticado que llegue, **venga de la dirección que venga**, recupera el enlace (y si es otra dirección, se cambia a ella). Se reenvía todo lo pendiente con los intentos a cero; los ids de la entrega fiable evitan perder o duplicar frames. La sesión manda un latido enseguida y descarta los `PONG` de antes del corte (darían la duración del corte como latencia).
-5. Si en 25 s no vuelve: se manda `BYE` con motivo (por si el corte era de un solo sentido) y se cierra con «se perdió la conexión y no volvió en 25s. Si alguno cambió de red, haced códigos nuevos».
+5. Si en 25 s no vuelve: se manda `BYE` con motivo (por si el corte era de un solo sentido) y se cierra con «se perdió la conexión y no volvió en 25s. Si alguno cambió de red, haced códigos nuevos». Eso es lo que se vio en un `p2p.log` real de Z: el enlace entró en `reconectando...` y a los 25 s se cerró con ese mensaje, sin recuperarse.
 
 **Corte de un solo sentido** (uno oye y el otro no): el sordo entra en reconexión; el que oye recibe sus `PUNCH` con `RECONNECTING`, se da también por «reconectando» (pausa su sesión y no gasta reintentos) y contesta a la dirección de origen.
 
@@ -90,7 +90,7 @@ Un keepalive (`PUNCH` sin respuesta si en 2,5 s no ha salido nada) evita falsos 
 
 ## Qué está probado
 
-- `ruby test/run_all.rb` → **141 tests, 0 fallos** (0.2.0-beta.3; eran 108 en beta.1). Además pasa con Ruby 1.8.7-p358 real (`P2P_RUBY18`, incluye `test_link.rb`) y con PowerShell real (`P2P_PWSH`).
+- `ruby test/run_all.rb` → **416 tests, 0 fallos** (v0.5.0-beta.7; en beta.6 eran 407, en 0.2.0-beta.3 eran 141 y en beta.1, 108). Además pasa con Ruby 1.8.7-p358 real (`P2P_RUBY18`, incluye `test_link.rb`) y con PowerShell real (`P2P_PWSH`).
 - `test/test_link.rb`, sobre una red UDP falsa con NAT de **mapeo independiente y filtrado restringido** (lo medido en la red del dueño):
   - vectores del RFC 8439 (ChaCha20 §2.3.2, Poly1305 §2.5.2 y AEAD §2.8.2) y manipulación de datos;
   - códigos de ida y vuelta, tolerancias y CRC;
@@ -123,14 +123,12 @@ Un keepalive (`PUNCH` sin respuesta si en 2,5 s no ha salido nada) evita falsos 
 
 ## Qué falta por probar (en Windows, dentro del juego)
 
-1. Que `sendto`/`recvfrom` con las firmas `lpllpl`/`lpllpp` de `Win32API` funcionen en mkxp-z 1.3.0. Siguen el mismo patrón que el juego (`006 - Sockets.rb`), pero no se han ejecutado en Windows.
-2. El portapapeles: `Input.clipboard` de mkxp-z y, si no, `CF_UNICODETEXT`/`CF_TEXT` con `OpenClipboard`/`GetClipboardData`/`GlobalLock`. Si falla, el motivo queda en `P2P\p2p.log`, el juego lo dice al cerrar la caja y el código se ve en pantalla y se puede teclear.
-3. El aviso del firewall de Windows al abrir el socket UDP, y si el tráfico pasa aunque se pulse «Cancelar».
-4. `Kernel.pbMessage` y `Kernel.pbMessageFreeText` con un código de 39 caracteres (ancho de la ventana).
-5. **Dos PCs en redes distintas.** Es la prueba que de verdad importa: hay que apuntar la línea `NAT: …` de los dos `p2p.log`.
-6. Un solo PC con dos copias del juego (conecta por IP local).
-7. **Reconexión de verdad:** con la sesión conectada, desactivar el Wi-Fi de uno 10 s y volver a activarlo: debe salir `reconectando...` y volver solo. Apuntar si el puerto público cambia (`el otro jugador cambio a ...` en el log del otro).
-8. Que el tirón al recibir paquetes ya no se note (antes un frame podía tardar 13-18 ms en crypto; ahora 4-6 ms).
+Ya quedó ejercitado en los logs reales de **Pokémon Z v2.19**: `sendto`/`recvfrom` a través de `Win32API` (hay respuestas de STUN de Google y Cloudflare y un enlace cifrado con sesión y latido), el pegado de códigos con **Ctrl+V** en la caja del juego, y la apertura del menú Online desde la **recepcionista** del Centro Pokémon. También se probaron dos copias en un mismo PC: conectan por IP local y por códigos con la misma IP pública. Lo que sigue pendiente es:
+
+1. **Dos PCs en redes distintas.** Es la prueba que de verdad importa: hay que apuntar la línea `NAT: …` de los dos `p2p.log`. No hay ninguna prueba documentada entre PCs en redes diferentes.
+2. **Reconexión con recuperación real.** En una sesión real un corte terminó con `se perdio la conexion y no volvio en 25s... haced codigos nuevos`; no se ha visto recuperarse sola. La recuperación está cubierta por los tests con red falsa, pero falta provocar un corte de unos 10 s (desactivar el Wi-Fi de uno y volver a activarlo), comprobar que sale `reconectando...` y que vuelve, y apuntar si el puerto público cambia (`el otro jugador cambio a ...` en el log del otro).
+3. El aviso del firewall de Windows al abrir el socket UDP, y si el tráfico pasa aunque se pulse «Cancelar»: no consta en los logs disponibles.
+4. Que el tirón al recibir paquetes ya no se note (antes un frame podía tardar 13-18 ms en crypto; ahora 4-6 ms): no se ha medido dentro del juego.
 
 ## Qué mirar en `P2P\p2p.log`
 

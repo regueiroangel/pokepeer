@@ -1,16 +1,16 @@
-# PokePeer - kit de instalacion para Pokemon Z v2.18 y Pokemon Anil v4.14
+# PokePeer - kit de instalacion para Pokemon Z v2.18/v2.19 y Pokemon Anil v4.14
 
-PokePeer anade un menu Online a tu copia de **Pokemon Z v2.18** o **Pokemon Anil v4.14**. En Z se entra hablando con la recepcionista de cualquier Centro Pokemon; en Anil se entra pulsando **F7** en el mapa. Dos jugadores pueden crear una sala y conectarse directamente entre si (peer a peer), sin servidor de juego y sin pagar nada. **Un jugador de Z y otro de Anil no pueden conectarse.**
+PokePeer anade un menu Online a tu copia de **Pokemon Z v2.18/v2.19** (la misma version en los dos PCs) o **Pokemon Anil v4.14** (el juego informa `GAME_VERSION 4.1.1`). En Z se entra hablando con la recepcionista de cualquier Centro Pokemon; en Anil se entra pulsando **F7** en el mapa. Dos jugadores pueden crear una sala y conectarse directamente entre si (peer a peer), sin servidor de juego y sin pagar nada. **Un jugador de Z y otro de Anil no pueden conectarse**, y en Z tampoco pueden hacerlo dos versiones distintas (v2.18 con v2.19).
 
-En Anil estan adaptados sala, codigos, Ctrl+V, intercambio, combate normal y pantalla Online. El **modo aleatorio** en Anil usa el generador del juego en cada lado (no el lockstep de equipos de Z). El espejo de escena del invitado esta desactivado temporalmente.
+En Anil estan adaptados sala, codigos, Ctrl+V, intercambio, combate normal (`battle_anil.rb`) y pantalla Online. El **modo aleatorio** en Anil usa el generador del juego en cada lado (no el lockstep de equipos de Z). El espejo de escena del invitado esta desactivado temporalmente desde beta.6 (se colgaba en la fase de ataque); sin espejo el combate avanza y los hashes coinciden, pero la prueba real con dos instancias solo llego a los turnos 0-2.
 
 Este kit **no necesita Ruby** y **no repackea** `Data/Scripts.rxdata`. Solo copia una carpeta `P2P\` y anade una linea a `mkxp.json`.
 
 ## Requisitos
 
-- Una copia **legal** de **Pokemon Z v2.18** o **Pokemon Anil v4.14** que ya arranque y funcione en tu PC.
+- Una copia **legal** de **Pokemon Z v2.18/v2.19** o **Pokemon Anil v4.14** que ya arranque y funcione en tu PC.
 - **Windows 10 u 11**.
-- Los dos jugadores deben tener el **mismo juego y version** (los dos Z v2.18 o los dos Anil v4.14) y la **misma instalacion** (mismo hash de datos). Si uno tiene datos distintos, la conexion se rechaza.
+- Los dos jugadores deben tener el **mismo juego y version** (los dos Z v2.18, los dos Z v2.19 o los dos Anil v4.14) y la **misma instalacion** (mismo hash de datos). Si uno tiene datos distintos, la conexion se rechaza.
 - Por Internet: **codigo de sala** (sin instalar nada mas) o **Tailscale** como alternativa. En LAN no hace falta nada mas.
 
 ## Instalar
@@ -21,7 +21,7 @@ Este kit **no necesita Ruby** y **no repackea** `Data/Scripts.rxdata`. Solo copi
 4. Espera a que aparezca **INSTALADO**. El instalador:
    - copia `P2P\*` junto a `Game.exe` (no borra nada tuyo),
    - guarda `mkxp.json.p2p.bak` como copia de seguridad (una sola vez),
-   - anade `"P2P/p2p_preload.rb"` a la clave activa `preloadScript` de `mkxp.json`.
+   - anade `"P2P/p2p_preload.rb"` a la clave activa `preloadScript` de `mkxp.json` (desde beta.7 ignora los comentarios al buscarla).
 5. Abre `Game.exe` desde la carpeta del juego.
 
 Si te sale un aviso de SmartScreen o de tu antivirus, elige **Permitir / Ejecutar de todos modos** solo si descargaste el kit de una fuente de confianza.
@@ -29,13 +29,13 @@ Si te sale un aviso de SmartScreen o de tu antivirus, elige **Permitir / Ejecuta
 ## Abrir el menu Online
 
 - **En Pokemon Z:** entra en cualquier **Centro Pokemon** y habla con la **recepcionista** de pelo castano rojizo (mostrador de la izquierda, junto a las flores; es la que ofrece "Recordar movimiento"). Entre sus opciones aparece **Online**: eligela y se abre la pantalla Online, con fondo pixel animado: a la izquierda las opciones (**Combatir**, **Intercambiar**, **Salir**), a la derecha la tarjeta **Enlace** con tu entrenador y el de tu amigo, y arriba el estado de la conexion. Muevete con las flechas, **C** para elegir y **X** para volver al Centro (la conexion sigue abierta; **Salir** la corta). Si la pantalla nueva no pudiera montarse (por ejemplo, si falta la carpeta `P2P\gfx`), el menu sale igual con las ventanas de siempre.
-- **En Pokemon Anil:** no hay recepcionista. Carga la partida y pulsa **F7** en el mapa para abrir la pantalla Online. **F8 es del turbo.** El combate normal esta disponible y la escena del invitado se espeja; el modo aleatorio usa el generador local del juego.
+- **En Pokemon Anil:** no hay recepcionista. Carga la partida y pulsa **F7** en el mapa para abrir la pantalla Online. **F8 es del turbo.** El combate normal esta disponible con `battle_anil.rb`, pero la escena del invitado **no se espeja** desde beta.6 (se colgaba en la fase de ataque): sin espejo avanza con hashes iguales. El modo aleatorio usa el generador local del juego.
 
 Al combatir, en la eleccion de nivel hay una opcion **No retar**: volver atras (X) ya no manda el reto.
 
 - **Si no hay nadie en el Centro** (hay un tramo de la historia en el que desaparecen los NPC, tambien la recepcionista y el anciano del PC): lee el **Tablon de Misiones** (en la pared del fondo, a la izquierda de donde estaria la recepcionista). Despues del texto el juego pregunta si quieres abrir el menu Online. Si dices que no, ves los encargos como siempre. Funciona en todos los Centros menos uno (mapa 463).
-- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.5.0-beta.6`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
-- **En Pokemon Z, F7 ya no abre el menu en una partida normal.** Solo funciona con `$DEBUG`, para pruebas; tambien Ctrl+O. **F8 es del turbo.** En Anil F7 abre siempre.
+- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.5.0-beta.7`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
+- **La via normal en Pokemon Z es hablar con la recepcionista del Centro Pokemon.** F7 y Ctrl+O solo abren el menu con `$DEBUG` (modo de pruebas); **F8 es del turbo**. En Anil, en cambio, F7 es la tecla normal y abre siempre.
 
 ## Jugar por Internet con codigo
 
@@ -56,7 +56,7 @@ Si Windows pregunta si permites a `Game.exe` comunicarse en redes, pulsa **Permi
 
 **Cuando no conecta:** depende del tipo de red de los dos (algunas redes moviles 4G/5G y algunos routers no lo permiten). El menu dira `no se pudo conectar en 30s (NAT o firewall)`. En `P2P\p2p.log` hay una linea `NAT: ...` de cada jugador: mandadla junto con el resto del log. Alternativa: LAN o Tailscale (abajo).
 
-**Si la conexion se corta un momento** (el WiFi parpadea, el router cambia de puerto): el menu dice `Estado: reconectando... (Ns de 25)` y el juego lo intenta solo durante 25 segundos con los mismos codigos. Si vuelve, todo sigue como estaba. Si no, se cierra con un mensaje claro y hay que hacer **codigos nuevos** (hace falta siempre si alguno de los dos ha cambiado de red, por ejemplo de WiFi a datos moviles).
+**Si la conexion se corta un momento** (el WiFi parpadea, el router cambia de puerto): el menu dice `Estado: reconectando... (Ns de 25)` y el juego lo intenta solo con los mismos codigos. Se recupera **solo si los dos jugadores siguen conectados y lo que cambia es la direccion o el puerto**: entonces todo sigue como estaba. Si el otro jugador desaparece, cambia de red (por ejemplo de WiFi a datos moviles) o pasan los 25 segundos, se cierra con `se perdio la conexion y no volvio en 25s... haced codigos nuevos`: hay que crear **codigos nuevos**.
 
 Un codigo de otra version de PokePeer se rechaza al pegarlo, diciendo las dos versiones: instalad los dos la misma.
 
@@ -139,7 +139,7 @@ Si algo no conecta, revisa que el host tenga la sala creada y que ambos PCs siga
   - Si `P2P\p2p.log` no existe despues de abrir el juego, mkxp no ejecuto el preload. Usa la via alternativa de inyeccion en `Scripts.rxdata` que explica el README del repositorio (esa via si requiere Ruby).
 - **Se rechaza la conexion / dice version o hash distinto.**
   - `versiones distintas de PokePeer`: el mensaje dice la version del anfitrion y la del invitado. Instalad los dos el mismo kit.
-  - Los dos deben tener el **mismo juego** (Pokemon Z v2.18 o Pokemon Anil v4.14) y la **misma instalacion** (mismos datos). Copia la carpeta del juego completa en ambos PCs.
+  - Los dos deben tener el **mismo juego** (Pokemon Z v2.18, Pokemon Z v2.19 o Pokemon Anil v4.14) y la **misma instalacion** (mismos datos). Copia la carpeta del juego completa en ambos PCs.
 - **No conecta en LAN.**
   - Usa la IPv4 real (`ipconfig`), no `127.0.0.1` ni la IP de Tailscale.
   - Permite `Game.exe` en el Firewall de Windows en **redes privadas**.
@@ -156,8 +156,8 @@ Si algo no conecta, revisa que el host tenga la sala creada y que ambos PCs siga
 
 1. Haz doble clic en `desinstalar.bat` en la carpeta del kit.
 2. Arrastra la carpeta del juego o escribe su ruta, como en la instalacion.
-3. Si existe `mkxp.json.p2p.bak`, se restaura `mkxp.json` desde esa copia y el backup se conserva como `mkxp.json.p2p.restaurado` (no se borran tus datos).
-4. Si no hay backup, se quita solo la entrada `P2P/p2p_preload.rb` y se dejan intactas las demas claves de `mkxp.json`.
+3. Si existe un `mkxp.json.p2p.bak` valido, se restaura `mkxp.json` desde esa copia y el backup se conserva como `mkxp.json.p2p.restaurado` (no se borran tus datos). Desde beta.7 un backup obsoleto **no se restaura**: en ese caso se sigue con el paso 4.
+4. Si no hay backup valido, se quita solo la entrada `P2P/p2p_preload.rb` y se dejan intactas las demas claves de `mkxp.json`.
 5. Pregunta si quieres borrar la carpeta `P2P\`. **Por defecto responde que NO**: solo se borra si escribes `S`.
 
 Puedes ejecutar ambos `.bat` las veces que quieras: no duplican la entrada ni sobrescriben un backup anterior.
@@ -168,7 +168,7 @@ Puedes ejecutar ambos `.bat` las veces que quieras: no duplican la entrada ni so
 - `P2P\core.rb`, `P2P\crypto.rb`, `P2P\link.rb`, `P2P\protocol.rb`, `P2P\transport.rb`, `P2P\session.rb`, `P2P\runtime.rb`, `P2P\menu.rb`, `P2P\ui.rb`, `P2P\npc.rb`, `P2P\pokemon_codec.rb`, `P2P\trade.rb`, `P2P\trade_ui.rb`, `P2P\battle.rb`, `P2P\random_team.rb`, `P2P\battle_engine.rb`, `P2P\battle_hud.rb`, `P2P\p2p_loader.rb` y `P2P\p2p_preload.rb`: solo codigo Ruby de PokePeer, mas la carpeta `P2P\gfx\` con el arte propio de la pantalla Online (15 PNG pequenos).
 - Al intercambiar, el kit crea `P2P\intercambios\` (intercambios pendientes e historial) y `P2P\copias\` (copias de la partida antes de guardar).
 - La opcion Online de la recepcionista (y la pregunta del Tablon de Misiones cuando no hay nadie) se anade en memoria mientras juegas: no se modifica ningun mapa ni `Scripts.rxdata`.
-- No se toca el `preload.rb` propio del juego: sigue como estaba.
+- No se toca el `preload.rb` propio del juego: sigue como estaba. La comparacion A/B quedo cerrada en beta.7: el unico archivo que se anade es `P2P/p2p_preload.rb` (nunca se activa el `preload.rb` dormido del juego).
 
 ## Lo que NO incluye el kit
 

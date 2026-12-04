@@ -1,10 +1,14 @@
 # Combate link
 
-> **Z v2.18 y Añil v4.14.** En Añil el combate normal se adapta con
+> **Z v2.18/v2.19 y Añil v4.14.** En Añil el combate normal se adapta con
 > `battle_anil.rb` a la API `Battle` de Essentials v21. El **modo aleatorio**
 > usa el generador local del juego en cada lado (no el lockstep de equipos
-> decididos por los dos de Z). La escena del invitado ya se espeja. Falta la
-> prueba real entre dos instancias de Añil.
+> decididos por los dos de Z). **El espejo de escena del invitado está
+> desactivado temporalmente desde beta.6**: en la prueba real se colgaba en la
+> fase de ataque; sin espejo el combate avanza y los hashes coinciden. Esa
+> prueba con dos instancias solo llegó a los turnos 0-2: falta confirmar el
+> intercambio y el combate completos de principio a fin. Lo que se describe
+> abajo sobre el espejo corresponde a Z.
 
 Combate individual entre dos jugadores conectados, con la escena y el motor de batalla del propio juego. Código: `src/p2p/battle.rb` (red, PRNG, hash y controlador; lógica pura) y `src/p2p/battle_engine.rb` (lo que cambia en `PokeBattle_Battle` y el arranque desde el mapa). Usa la base común (`src/p2p/pokemon_codec.rb` y `Session#send_message` / `send_bulk` / `take`, ver [`architecture.md`](architecture.md#2b-base-común-de-las-funciones-pokémon-por-la-red-y-blobs)).
 
@@ -258,7 +262,7 @@ Resultado del 2-dic-2026 (tres pasadas online y una NPC): mismos hashes en los 6
   - Formas que dependen de la fecha (`getForm` por estación) si los dos PCs están en meses distintos (zonas horarias en el cambio de mes).
   - Iterar un `Hash` con claves `Symbol` en Ruby 1.8.7 (el orden depende del orden de creación de los símbolos en cada proceso). No se ha visto en la lógica de batalla.
   - Que los dos no tengan exactamente la misma instalación (scripts o PBS distintos). El saludo ya compara la versión y el hash de datos.
-- **Espejo de la escena:** cubre lo que la escena ve y le piden a través de `@battle` y de los índices. Si algún método interno de la escena llegara a tocar el combate real por otro camino (no se ha visto en `088`), se vería como un detalle visual fuera de sitio, nunca como desync.
+- **Espejo de la escena:** cubre lo que la escena ve y le piden a través de `@battle` y de los índices. Si algún método interno de la escena llegara a tocar el combate real por otro camino (no se ha visto en `088`), se vería como un detalle visual fuera de sitio, nunca como desync. En Añil el espejo sigue desactivado desde beta.6 por el cuelgue en la fase de ataque (aviso al principio de este documento).
 - Objetos de la mochila (Fase 4): `pbRegisterItem` con la mochila de cada uno y el efecto por la red.
 - Dobles: el código de elecciones ya admite objetivo (`b`) y los índices 2/3, el espejo los cubre (0↔1, 2↔3), pero no se ha probado; falta el formato `doubles` en el reto.
 - Tiempo límite del propio jugador: si el que tiene que elegir no elige, solo el otro puede terminar (no hay elección automática). El temporizador lo hace visible, pero no lo castiga. Propuesta sin implementar: al acabarse el reloj, que quien no ha elegido haga un movimiento automático y determinista (el primero con PP, o Forcejeo), elegido en su juego y mandado como una `BATTLE_CHOICE` normal (no hace falta cambiar el protocolo); y, si se repite, derrota por tiempo (cambio de reglas: `BATTLE_END` con otro motivo y probablemente `MOD_VERSION` nueva).
