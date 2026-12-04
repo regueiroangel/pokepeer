@@ -6,7 +6,7 @@ cargo build --release -p pokepeer-desktop
 if ($LASTEXITCODE -ne 0) { throw 'La compilacion ha fallado' }
 
 $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
-$name = "pokepeer-desktop-v$version-windows-x64"
+$name = "pokepeer-v$version-windows-x64"
 $stage = Join-Path 'dist' $name
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item target/release/pokepeer.exe, LEEME.txt -Destination $stage -Force

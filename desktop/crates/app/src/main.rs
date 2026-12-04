@@ -1,4 +1,4 @@
-//! PokePeer Desktop: lanzador de PokePeer para varios juegos.
+//! PokePeer: lanzador de PokePeer para varios juegos.
 
 #![forbid(unsafe_code)]
 // En Windows la version publicada no abre una consola detras de la ventana.
@@ -58,7 +58,7 @@ fn main() {
     let first = std::env::args().nth(1).unwrap_or_default();
     match first.as_str() {
         "--version" => {
-            println!("PokePeer Desktop {APP_VERSION}");
+            println!("PokePeer {APP_VERSION}");
             return;
         }
         // Lo llama "Aplicaciones instaladas" de Windows.

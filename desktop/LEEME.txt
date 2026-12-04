@@ -1,4 +1,4 @@
-PokePeer Desktop
+PokePeer
 ================
 
 Windows: abre pokepeer.exe.

@@ -4,26 +4,29 @@ Todas las versiones publicadas son **betas de prueba**. Formato inspirado en [Ke
 
 ## [0.5.0-beta.7] - 2026-12-04
 
-### Corregido
-- **Instalador:** lee la clave activa `preloadScript` de `mkxp.json` ignorando comentarios, comprueba que el kit esté completo y que `Game.exe` no esté ejecutándose antes de copiar, y avisa con claridad si falta algo.
-- **Desinstalador:** ya no restaura un backup obsoleto de `mkxp.json`; si la copia no es válida, se limita a quitar la entrada `P2P/p2p_preload.rb` sin tocar las demás claves.
-- **Documentación:** se corrigen las versiones soportadas (Z v2.18/v2.19, Añil v4.14 con `GAME_VERSION 4.1.1`), el estado del combate en Añil, la redacción de la reconexión y los enlaces rotos del índice de `docs/`.
+### Añadido
+- **PokePeer para Windows x64 y Linux x64**: instalador con ventana que busca
+  los juegos, instala, actualiza, repara o quita el mod y abre el juego. En
+  Linux el juego de Windows se abre con Wine (`POKEPEER_WINE`).
+- Es la **única descarga publicada**: el kit de dos `.bat` deja de distribuirse.
 
-### Cambiado
-- **Preload:** se cierra la comparación A/B. El kit solo añade `P2P/p2p_preload.rb` a `preloadScript`; nunca se activa el `preload.rb` dormido del juego.
-- **Reconexión:** la documentación ya no promete más de lo que hace. El enlace por código se recupera solo mientras los dos jugadores siguen conectados y cambia la dirección o el puerto; si el otro desaparece, cambia de red o pasan 25 s, hacen falta códigos nuevos (un registro real de Z terminó con «se perdió la conexión y no volvió en 25s… haced codigos nuevos»). LAN/IP sigue sin reconexión y sin cifrar. No hay prueba documentada entre dos PCs en redes distintas; en Añil la prueba real con dos instancias solo llegó a los turnos 0-2.
-- **Licencia:** el código propio de PokePeer pasa a licencia **MIT** (ver `LICENSE`). Los juegos, sus assets y el arte de terceros quedan excluidos; no se solicita ni se implica permiso de los autores de los juegos.
+### Corregido
+- **Instalar y desinstalar:** lee la clave activa `preloadScript` de `mkxp.json`
+  ignorando comentarios, comprueba que `Game.exe` esté cerrado y conserva los
+  cambios del usuario al quitar PokePeer.
+- **Documentación:** versiones soportadas (Z v2.18/v2.19, Añil v4.14 con
+  `GAME_VERSION 4.1.1`), estado del combate en Añil, redacción de la reconexión
+  y enlaces rotos del índice de `docs/`.
+- **Preload:** cerrada la comparación A/B; nunca se activa el `preload.rb`
+  dormido del juego.
+- **Licencia:** el código propio pasa a **MIT** (ver `LICENSE`); juegos, assets y
+  arte de terceros quedan excluidos.
 
 ### Pruebas
-- **416 tests en verde**, incluidos los nuevos de regresión del instalador y del desinstalador (`test/test_instaladores.rb`) y el caso de entrada solo comentada. La prueba real del bloque PowerShell de los `.bat` se ejecutó con `P2P_PWSH` sobre los `mkxp.json` de prueba, incluidos comentarios `//` y `/* */`, instalando, editando una clave después y desinstalando sin perder el cambio.
-- Además se probaron los `.bat` reales con `cmd` sobre carpetas de juego falsas: instalación desde cero con la entrada solo comentada, desinstalación conservando un cambio del usuario, aborto con `Game.exe` en ejecución sin tocar nada y aborto con un kit incompleto antes de copiar.
-
-## [PokePeer Desktop 0.5.0-beta.7] - 2026-12-04
-
-### Añadido
-- Builds de escritorio **Windows x64 y Linux x64** con el kit 0.5.0-beta.7
-  incrustado. En Linux el juego de Windows se abre con Wine (`POKEPEER_WINE`).
-- Las dos builds se publican como assets de la misma release `v0.5.0-beta.7`.
+- **416 tests en verde** y builds de **Windows y Linux** compiladas; las dos
+  responden `--version` con `PokePeer 0.5.0-beta.7`.
+- Prueba real del instalador con `Game.exe` cerrado, kit completo, entrada solo
+  comentada, desinstalación conservando cambios y aborto con el juego abierto.
 
 ## [0.5.0-beta.6] - 2026-12-02
 

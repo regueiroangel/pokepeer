@@ -1,6 +1,6 @@
 //! Actualizaciones desde las Releases publicas del repositorio.
 //!
-//! Dos cosas se actualizan por separado: la aplicacion (releases `desktop-vX`) y
+//! Dos cosas se actualizan por separado: la aplicacion (releases `vX`) y
 //! el kit del mod (`pokepeer-kit-vX.zip`). Nada se instala sin que su SHA-256
 //! coincida con el que declara GitHub.
 
@@ -147,10 +147,20 @@ fn newest(
 }
 
 /// Version nueva de la aplicacion para esta plataforma.
+///
+/// Acepta el nombre nuevo (`pokepeer-vX-plataforma.zip`, tag `vX`) y el
+/// historico (`pokepeer-desktop-vX-plataforma.zip`, tag `desktop-vX`) para que
+/// las builds antiguas sigan pudiendo actualizarse.
 pub fn app_update(releases: &[Release], current: &Version, include_betas: bool) -> Option<Available> {
     newest(releases, include_betas, current, |release, asset| {
-        let version = Version::parse(release.tag_name.strip_prefix(APP_TAG)?)?;
-        (asset.name == format!("pokepeer-desktop-v{version}-{PLATFORM}.zip")).then_some(version)
+        let etiqueta = release
+            .tag_name
+            .strip_prefix(APP_TAG)
+            .or_else(|| release.tag_name.strip_prefix('v'))?;
+        let version = Version::parse(etiqueta)?;
+        let nuevo = format!("pokepeer-v{version}-{PLATFORM}.zip");
+        let viejo = format!("pokepeer-desktop-v{version}-{PLATFORM}.zip");
+        (asset.name == nuevo || asset.name == viejo).then_some(version)
     })
 }
 
@@ -344,6 +354,7 @@ mod tests {
           {"tag_name":"v0.9.0","draft":true,"prerelease":false,"assets":[{"name":"pokepeer-kit-v0.9.0.zip","browser_download_url":"https://github.com/x","size":1}]},
           {"tag_name":"v0.5.0-beta.1","draft":false,"prerelease":true,"assets":[{"name":"pokepeer-kit-v0.5.0-beta.1.zip","browser_download_url":"https://github.com/y","size":1,"digest":"sha256:00"}]},
           {"tag_name":"v0.4.0","draft":false,"prerelease":false,"assets":[{"name":"pokepeer-kit-v0.4.0.zip","browser_download_url":"https://github.com/z","size":1}]},
+          {"tag_name":"v0.3.0","assets":[{"name":"pokepeer-v0.3.0-windows-x64.zip","browser_download_url":"https://github.com/n","size":1},{"name":"pokepeer-v0.3.0-linux-x64.zip","browser_download_url":"https://github.com/m","size":1}]},
           {"tag_name":"desktop-v0.2.0","assets":[{"name":"pokepeer-desktop-v0.2.0-windows-x64.zip","browser_download_url":"https://github.com/w","size":1},{"name":"pokepeer-desktop-v0.2.0-linux-x64.zip","browser_download_url":"https://github.com/l","size":1}]}
         ]"#;
         parse_releases(json.as_bytes()).unwrap()
@@ -359,10 +370,16 @@ mod tests {
     }
 
     #[test]
-    fn app_updates_only_come_from_desktop_releases_for_this_platform() {
+    fn app_updates_accept_the_old_and_new_asset_names() {
         let found = app_update(&releases(), &Version::parse("0.1.0").unwrap(), false).unwrap();
-        assert_eq!(found.asset.name, format!("pokepeer-desktop-v0.2.0-{PLATFORM}.zip"));
-        assert!(app_update(&releases(), &Version::parse("0.2.0").unwrap(), true).is_none());
+        assert_eq!(found.asset.name, format!("pokepeer-v0.3.0-{PLATFORM}.zip"));
+        let viejo = app_update(&releases(), &Version::parse("0.2.0").unwrap(), true).unwrap();
+        assert_eq!(viejo.asset.name, format!("pokepeer-v0.3.0-{PLATFORM}.zip"));
+        assert!(app_update(&releases(), &Version::parse("0.3.0").unwrap(), true).is_none());
+        // El formato historico sigue aceptandose.
+        let solo_viejo = releases().into_iter().filter(|r| r.tag_name.starts_with("desktop-")).collect::<Vec<_>>();
+        let antiguo = app_update(&solo_viejo, &Version::parse("0.1.0").unwrap(), false).unwrap();
+        assert_eq!(antiguo.asset.name, format!("pokepeer-desktop-v0.2.0-{PLATFORM}.zip"));
     }
 
     #[test]

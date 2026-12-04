@@ -186,7 +186,7 @@ fn this_computer(s: &State, look: &Look) -> El {
 fn about(s: &State, look: &Look) -> El {
     let data = s.store.root().to_path_buf();
     panel(look, "Acerca de")
-        .child(line(format!("PokePeer Desktop {APP_VERSION}"), type_::STRONG, look.text))
+        .child(line(format!("PokePeer {APP_VERSION}"), type_::STRONG, look.text))
         .child(para(
             "Proyecto de fans, sin ánimo de lucro y no oficial. No está afiliado ni respaldado por Nintendo, Game Freak, Creatures Inc., The Pokémon Company ni los autores de cada juego. No incluye ningún juego: necesitas tu propia copia.",
             type_::SMALL,

@@ -1,4 +1,4 @@
-# PokePeer Desktop
+# PokePeer
 
 El **instalador de PokePeer para varios juegos**, con interfaz nativa hecha en
 Rust y [Rune](https://github.com/anomalyco/rune). Windows y Linux.
@@ -20,7 +20,7 @@ de que no está comprobada.
 ## Usarlo
 
 1. Descarga el paquete de tu sistema desde
-   [Releases](https://github.com/regueiroangel/pokepeer/releases) (los `pokepeer-desktop-…`) y descomprímelo.
+   [Releases](https://github.com/regueiroangel/pokepeer/releases) (los `pokepeer-v…`) y descomprímelo.
 2. Abre `pokepeer.exe` (Windows) o `./pokepeer` (Linux).
 3. El asistente busca tus juegos; marca los que quieras y pulsa **Instalar PokePeer**.
 4. Pulsa **Jugar** y abre el menú Online dentro del juego.
@@ -42,8 +42,8 @@ En Linux los juegos son de Windows: hace falta `wine` para abrirlos (o define
 5. Verifica archivo por archivo. Si algo falla, restaura lo que había.
 
 Quitarlo deshace la entrada de `mkxp.json`, borra los archivos del kit y conserva
-`p2p.log`, `intercambios\` y `copias\`. Es compatible en los dos sentidos con los
-`.bat` del kit.
+`p2p.log`, `intercambios\` y `copias\`. Es compatible en los dos sentidos con el
+kit histórico.
 
 ## Dónde guarda sus datos
 
@@ -67,8 +67,9 @@ publica GitHub.
 
 ## Publicar una versión
 
-La aplicación busca sus actualizaciones en releases con etiqueta `desktop-vX.Y.Z`
-y un archivo `pokepeer-desktop-vX.Y.Z-windows-x64.zip` o `…-linux-x64.zip`.
+La aplicación busca sus actualizaciones en releases con etiqueta `vX.Y.Z`
+y un archivo `pokepeer-vX.Y.Z-windows-x64.zip` o `…-linux-x64.zip`.
+El formato histórico `desktop-vX.Y.Z` + `pokepeer-desktop-…` también se acepta.
 Los kits del mod de Pokémon Z se actualizan solos desde los
 `pokepeer-kit-vX.Y.Z.zip` ya publicados.
 
@@ -81,7 +82,7 @@ sh desktop/empaquetar.sh           # Linux
 ```
 
 Los paquetes quedan en `desktop/dist/`. Hoy las versiones
-son betas (`desktop-v0.5.0-beta.N`) y se publican en Releases.
+son betas (`v0.5.0-beta.N`) y se publican en Releases.
 
 ## Desarrollo
 

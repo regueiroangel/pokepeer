@@ -583,7 +583,7 @@ impl State {
     pub fn report(&self, i: usize) -> String {
         let slot = &self.games[i];
         let mut out = format!(
-            "PokePeer Desktop {APP_VERSION} ({})\nJuego: {}\nKit: {}\nInstalado: {}\nEstado: {:?}\n",
+            "PokePeer {APP_VERSION} ({})\nJuego: {}\nKit: {}\nInstalado: {}\nEstado: {:?}\n",
             std::env::consts::OS,
             slot.def.name,
             slot.payload.version,

@@ -7,7 +7,7 @@ cargo build --release -p pokepeer-desktop
 target="${CARGO_TARGET_DIR:-target}"
 
 version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)
-name="pokepeer-desktop-v$version-linux-x64"
+name="pokepeer-v$version-linux-x64"
 mkdir -p "dist/$name"
 cp "$target/release/pokepeer" LEEME.txt "dist/$name/"
 chmod 755 "dist/$name/pokepeer"

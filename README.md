@@ -72,42 +72,24 @@ versión del juego y de PokePeer**; en Z, además, la misma versión (v2.18 o
 v2.19). Z y Añil no conectan entre sí.
 
 Todo está en la [release v0.5.0-beta.7](https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.7).
-Elige una de las dos vías:
-
-### Opción A — Kit de dos `.bat` (Windows 10/11, recomendado)
-
-1. Descarga **`pokepeer-kit-v0.5.0-beta.7.zip`** desde la release y descomprímelo.
-2. Doble clic en `instalar.bat` y arrastra la carpeta del juego sobre la ventana.
-   Espera a ver `INSTALADO`. El instalador comprueba el kit, que `Game.exe` esté
-   cerrado y guarda `mkxp.json.p2p.bak` como copia de seguridad.
-3. Abre `Game.exe`, carga tu partida y entra en cualquier **Centro Pokémon**.
-4. Habla con la **recepcionista** (la del mostrador de la izquierda, la que ofrece
-   «Recordar movimiento») y elige **Online**. Si no hay nadie en el Centro, lee el
-   **Tablón de Misiones**: pregunta si quieres abrir el menú.
-
-Para quitarlo: `desinstalar.bat` (conserva tus demás cambios en `mkxp.json`).
-Guía completa de LAN, Tailscale y problemas frecuentes: [`dist/README.md`](dist/README.md).
-
-### Opción B — PokePeer Desktop (Windows y Linux)
-
-Instalador con ventana que busca tus juegos, instala, actualiza, repara o quita
-el mod y abre el juego. Instala exactamente lo mismo que el kit.
 
 | Sistema | Archivo de la release |
 |---|---|
-| Windows 10/11 (64 bits) | `pokepeer-desktop-v0.5.0-beta.7-windows-x64.zip` |
-| Linux (64 bits, glibc 2.35 o posterior) | `pokepeer-desktop-v0.5.0-beta.7-linux-x64.zip` |
+| Windows 10/11 (64 bits) | `pokepeer-v0.5.0-beta.7-windows-x64.zip` |
+| Linux (64 bits, glibc 2.35 o posterior) | `pokepeer-v0.5.0-beta.7-linux-x64.zip` |
 
 1. Descarga el ZIP de tu sistema y descomprímelo.
 2. Windows: abre `pokepeer.exe`. Linux: `chmod +x ./pokepeer && ./pokepeer`.
 3. Pulsa **Instalar PokePeer** sobre los juegos que detecte (o añade la carpeta
    a mano) y después **Jugar**.
-4. El menú Online se abre igual que en la opción A: recepcionista en **Z**, **F7**
-   en **Añil**.
+4. Abre `Game.exe`, carga tu partida y entra en un **Centro Pokémon**. En **Z**,
+   habla con la **recepcionista** (la del mostrador de la izquierda, la que ofrece
+   «Recordar movimiento») y elige **Online**; si no hay nadie, lee el **Tablón de
+   Misiones**. En **Añil**, pulsa **F7** en el mapa.
 
-En **Linux** el juego es de Windows: PokePeer Desktop necesita **Wine** para
-abrir `Game.exe` (o define `POKEPEER_WINE` con la ruta de tu Wine). La aplicación
-se instala y funciona de forma nativa; solo el juego se ejecuta con Wine. Más
+En **Linux** el juego es de Windows: PokePeer necesita **Wine** para abrir
+`Game.exe` (o define `POKEPEER_WINE` con la ruta de tu Wine). La aplicación se
+instala y funciona de forma nativa; solo el juego se ejecuta con Wine. Más
 detalles: [`desktop/README.md`](desktop/README.md).
 
 ### Si algo falla
@@ -185,7 +167,7 @@ Detalle técnico: [`enlace-directo`](docs/enlace-directo.md), [`intercambio`](do
 - **Sin relay:** si los dos jugadores tienen un NAT «difícil» (algunas redes 4G/5G, CG-NAT o ciertos routers), no conecta. El menú avisa a los 30 s; la alternativa es LAN o [Tailscale](https://tailscale.com/download).
 - La reconexión automática solo vale para el enlace por código, y solo mientras los dos sigan conectados y cambie la dirección o el puerto: si el otro desaparece, cambia de red o pasan 25 s, hacen falta códigos nuevos (el registro real de un corte termina con «se perdió la conexión y no volvió en 25s… haced códigos nuevos»). Por LAN/IP un corte de más de 4,5 s cierra la sesión, y el modo LAN/IP no va cifrado.
 - **Criptografía propia sin auditar** y sin secreto hacia adelante. No protege de un rival con el juego modificado.
-- **Windows 10/11** con el kit `.bat`, o **Windows/Linux** con PokePeer Desktop (en Linux el juego de Windows se abre con Wine). Juegos: **Pokémon Z v2.18/v2.19** o **Pokémon Añil v4.14** (`GAME_VERSION 4.1.1`); no conectan entre sí, ni Z con distinta versión. Android no está soportado.
+- **Windows 10/11** o **Linux** (en Linux el juego de Windows se abre con Wine). Juegos: **Pokémon Z v2.18/v2.19** o **Pokémon Añil v4.14** (`GAME_VERSION 4.1.1`); no conectan entre sí, ni Z con distinta versión. Android no está soportado.
 - En Añil el **combate normal** está adaptado a la API `Battle` de v21 con `battle_anil.rb`, pero la escena del invitado **no se espeja** desde beta.6 (se colgaba en la fase de ataque): sin espejo avanza con hashes iguales. El **modo aleatorio** usa el generador local del juego en cada lado, no el lockstep de equipos decididos por los dos de Z. Intercambio y combate usan la ranura activa de Multi Save y `Game.save`; la prueba real entre dos instancias solo llegó a los turnos 0-2 y falta confirmarlos de principio a fin.
 
 ## Para desarrolladores
@@ -207,7 +189,7 @@ src/              Código del mod (fuente de verdad)
     battle.rb, battle_engine.rb Combate link (lockstep)
     battle_hud.rb   Temporizador y Poké Balls del rival en el combate
   gfx/            Arte de la pantalla Online (generado por tools/gen_ui_art.rb)
-dist/             Kit para jugadores: P2P/ (copia exacta de src/) + .bat
+dist/             Kit legado de P2P/ (copia exacta de src/); ya no se publica
 test/             Suite sin gems
 tools/            Utilidades y pruebas dentro del juego
 docs/             Documentación técnica
