@@ -18,6 +18,13 @@ Todas las versiones publicadas son **pruebas** (prerelease). Formato inspirado e
 - **416 tests en verde**, incluidos los nuevos de regresión del instalador y del desinstalador (`test/test_instaladores.rb`) y el caso de entrada solo comentada. La prueba real del bloque PowerShell de los `.bat` se ejecutó con `P2P_PWSH` sobre los `mkxp.json` de prueba, incluidos comentarios `//` y `/* */`, instalando, editando una clave después y desinstalando sin perder el cambio.
 - Además se probaron los `.bat` reales con `cmd` sobre carpetas de juego falsas: instalación desde cero con la entrada solo comentada, desinstalación conservando un cambio del usuario, aborto con `Game.exe` en ejecución sin tocar nada y aborto con un kit incompleto antes de copiar.
 
+## [PokePeer Desktop 0.5.0-beta.7] - 2026-12-04
+
+### Añadido
+- Builds de escritorio **Windows x64 y Linux x64** con el kit 0.5.0-beta.7
+  incrustado. En Linux el juego de Windows se abre con Wine (`POKEPEER_WINE`).
+- Las dos builds se publican como assets de la misma release `v0.5.0-beta.7`.
+
 ## [0.5.0-beta.6] - 2026-12-02
 
 ### Corregido
