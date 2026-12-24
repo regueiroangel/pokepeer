@@ -34,7 +34,7 @@ Si te sale un aviso de SmartScreen o de tu antivirus, elige **Permitir / Ejecuta
 Al combatir, en la eleccion de nivel hay una opcion **No retar**: volver atras (X) ya no manda el reto.
 
 - **Si no hay nadie en el Centro** (hay un tramo de la historia en el que desaparecen los NPC, tambien la recepcionista y el anciano del PC): lee el **Tablon de Misiones** (en la pared del fondo, a la izquierda de donde estaria la recepcionista). Despues del texto el juego pregunta si quieres abrir el menu Online. Si dices que no, ves los encargos como siempre. Funciona en todos los Centros menos uno (mapa 463).
-- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.5.0-beta.11`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
+- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.6.0`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
 - **La via normal en Pokemon Z es hablar con la recepcionista del Centro Pokemon.** F7 y Ctrl+O solo abren el menu con `$DEBUG` (modo de pruebas); **F8 es del turbo**. En Anil, en cambio, F7 es la tecla normal y abre siempre.
 
 ## Jugar por Internet con codigo
@@ -138,7 +138,7 @@ Si algo no conecta, revisa que el host tenga la sala creada y que ambos PCs siga
   - Comprueba que `P2P\p2p_preload.rb` y los demas `.rb` estan junto a `Game.exe`.
   - Si `P2P\p2p.log` no existe despues de abrir el juego, mkxp no ejecuto el preload. Usa la via alternativa de inyeccion en `Scripts.rxdata` que explica el README del repositorio (esa via si requiere Ruby).
 - **Se rechaza la conexion / dice version o hash distinto.**
-  - `versiones distintas de PokePeer`: el mensaje dice la version del anfitrion y la del invitado. Tambien dice a quien le falta actualizar: tiene que abrir PokePeer y pulsar **Actualizar todo**. Con el kit suelto, instalad los dos el mismo.
+  - `versiones distintas de PokePeer`: el mensaje dice la version del anfitrion y la del invitado. Tambien dice a quien le falta actualizar: tiene que abrir PokePeer y pulsar **Actualizar todo** (o **Actualizar**). Con el kit suelto, instalad los dos el mismo.
   - Los dos deben tener el **mismo juego** (Pokemon Z v2.18, Pokemon Z v2.19 o Pokemon Anil v4.14) y la **misma instalacion** (mismos datos). Copia la carpeta del juego completa en ambos PCs.
 - **No conecta en LAN.**
   - Usa la IPv4 real (`ipconfig`), no `127.0.0.1` ni la IP de Tailscale.

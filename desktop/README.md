@@ -93,8 +93,8 @@ desktop/release.sh                 # Linux y Windows a la vez, en un contenedor 
 compila los dos sistemas en paralelo sobre Ubuntu 22.04 (glibc 2.35) y comprueba
 que la versión del instalador y la del mod coinciden.
 
-Los paquetes quedan en `desktop/dist/`. Hoy las versiones
-son betas (`v0.5.0-beta.N`) y se publican en Releases.
+Los paquetes quedan en `desktop/dist/` y se publican en Releases. Las versiones
+de prueba llevan sufijo (`vX.Y.Z-beta.N`).
 
 ## Desarrollo
 

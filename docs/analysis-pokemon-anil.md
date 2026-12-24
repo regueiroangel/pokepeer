@@ -1,6 +1,6 @@
 # Pokémon Añil — adaptación de PokePeer
 
-**Fecha:** 04/12/2026 (estado actualizado a v0.5.0-beta.11; análisis original de la integración de `main` v0.4.0-beta.4)
+**Fecha:** 04/12/2026 (estado actualizado a v0.6.0; análisis original de la integración de `main` v0.4.0-beta.4)
 **Ruta analizada originalmente:** `/home/regueiroangel/work/games/pokemon-anil/v4.1.1/Pokemon Anil`
 **Versión objetivo del fork:** v4.14 (nombre de la carpeta del juego); `Settings::GAME_VERSION` informa **4.1.1**, que es la versión que viaja en el handshake. El análisis de APIs se hizo sobre la copia local disponible.
 **Scripts extraídos:** `/home/regueiroangel/work/games/pokemon-anil/analysis/scripts` (450 archivos)
@@ -68,7 +68,7 @@ La integración está en la línea principal desde **0.5.0-beta.1**. No se ha mo
 3. **`src/p2p/runtime.rb`.** La identidad del handshake usa `P2P::Game.version/trainer/trainer_type_id/gender` en vez de constantes y `$Trainer`.
 4. **`src/p2p/menu.rb`.** Helper `p2p_send_game` que llama a `Kernel.pbMessage*` en Z y al método privado de `Object` en Añil. Sin él, la caja de pegar código y los avisos en pantalla fallarían en v21.
 5. **`dist/P2P/`** resincronizado byte a byte con `src/` (lo comprueba `test_dist_kit.rb`).
-6. **Tests:** la suite está en 448 en verde (en beta.10 eran 447, en beta.9 eran 442, en beta.8 eran 420, en beta.7 eran 416 y en beta.6, 407). Nuevos `test/test_game.rb` (perfil, entrenador v16/v21, identidad), un test de `test_menu_api.rb` con `pbMessageFreeText` estilo v21 y un modo `anil` en `test_preload.rb` que verifica instalación sin recepcionista, versión 4.1.1 y F7 sin `$DEBUG`.
+6. **Tests:** la suite está en 451 en verde (en beta.11 eran 448, en beta.10 eran 447, en beta.9 eran 442, en beta.8 eran 420, en beta.7 eran 416 y en beta.6, 407). Nuevos `test/test_game.rb` (perfil, entrenador v16/v21, identidad), un test de `test_menu_api.rb` con `pbMessageFreeText` estilo v21 y un modo `anil` en `test_preload.rb` que verifica instalación sin recepcionista, versión 4.1.1 y F7 sin `$DEBUG`.
 
 ### Por qué no se ha tocado el resto
 

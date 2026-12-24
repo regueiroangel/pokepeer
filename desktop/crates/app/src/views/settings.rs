@@ -85,7 +85,7 @@ fn updates(s: &State, look: &Look) -> El {
         .child(setting(
             look,
             "Incluir versiones de prueba",
-            "PokePeer está en beta: casi todas las versiones lo son.",
+            "Traen antes las novedades, con más riesgo de fallos.",
             toggle(look, "include-betas", "Incluir versiones de prueba", s.settings.include_betas, |s| {
                 s.settings.include_betas = !s.settings.include_betas;
                 s.save_settings();

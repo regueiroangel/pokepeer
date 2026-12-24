@@ -295,7 +295,7 @@ module P2P
       order = compare_versions(host_mod, guest_mod)
       return "Actualizad PokePeer los dos" if order == 0
       "Falta actualizar PokePeer en el #{order < 0 ? 'anfitrion' : 'invitado'}: " +
-        "abre PokePeer y pulsa Actualizar todo"
+        "abre PokePeer y pulsa Actualizar"
     end
 
     def check_identity(values)
@@ -336,18 +336,7 @@ module P2P
         return
       end
       reason = check_identity(values)
-      if reason
-        send_reject(reason)
-        @last_error = reason
-        @state = :rejected
-        log("rechazado: #{reason}")
-        # REJECT ya esta en el buffer del sistema; closesocket es ordenado.
-        begin
-          @transport.close
-        rescue Exception
-        end
-        return
-      end
+      return refuse(reason) if reason
       @peer = values
       send_welcome
       @state = :connected
@@ -366,15 +355,26 @@ module P2P
         return
       end
       reason = check_identity(values)
-      if reason
-        disconnect(reason)
-        return
-      end
+      return refuse(reason) if reason
       @peer = values
       @state = :connected
       @last_ping = @clock.call
       log("handshake OK con #{values['name']} (ID #{values['trainer_id']}, " +
           "PokePeer #{Session.describe_version(values)})")
+    end
+
+    # No se puede jugar con el otro: se le dice por que y se cierra.
+    def refuse(reason)
+      send_reject(reason)
+      @last_error = reason
+      @state = :rejected
+      log("rechazado: #{reason}")
+      # Por TCP el REJECT ya esta en el buffer del sistema y closesocket es
+      # ordenado; el enlace directo espera a que el otro lo lea.
+      begin
+        @transport.respond_to?(:finish) ? @transport.finish : @transport.close
+      rescue Exception
+      end
     end
 
     def on_reject(values)

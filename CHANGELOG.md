@@ -1,6 +1,26 @@
 # Registro de cambios
 
-Todas las versiones publicadas son **betas de prueba**. Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
+Las versiones con sufijo `-beta` son de prueba. Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
+
+## [0.6.0] - 2026-12-24
+
+Primera versión sin «beta». No conecta con ninguna beta anterior: los dos
+jugadores tienen que tener la 0.6.0.
+
+### Corregido
+- **Conexión rechazada sin explicación:** con versiones distintas, el jugador de
+  la versión antigua (hasta beta.8) solo veía «el otro jugador cerró el enlace».
+  Ahora quien rechaza espera a que el otro lea el motivo antes de cerrar, y los
+  dos ven quién tiene que actualizar, sea anfitrión o invitado.
+
+### Cambiado
+- El mensaje dice «pulsa Actualizar», que sirve también para las versiones que
+  no tienen «Actualizar todo».
+
+### Pruebas
+- **451 tests del mod y 54 del instalador en verde.**
+- Dentro de los dos juegos, con dos copias en un mismo PC: conexión por códigos y
+  STUN real entre dos 0.6.0, y rechazo con motivo entre 0.6.0 y beta.7.
 
 ## [0.5.0-beta.11] - 2026-12-24
 

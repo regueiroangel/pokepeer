@@ -1,5 +1,5 @@
 # Genera el ZIP del kit de jugadores y su SHA256 para una release.
-# Uso: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_release.ps1 -Version 0.5.0-beta.11
+# Uso: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_release.ps1 -Version 0.6.0
 param(
     [Parameter(Mandatory = $true)]
     [string]$Version

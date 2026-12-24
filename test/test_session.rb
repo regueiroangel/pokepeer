@@ -174,7 +174,7 @@ class TestSession < TinyTest::Case
     otra = P2P::Protocol.normalize_identity(identity("Viejo", 7, :mod => "0.5.0-beta.1"))
     a.send_frame(P2P::Protocol.encode_message(P2P::Protocol::WELCOME, otra))
     guest.update
-    assert_equal(:disconnected, guest.state)
+    assert_equal(:rejected, guest.state)
     assert_include(guest.last_error, "anfitrion 0.5.0-beta.1")
   end
 

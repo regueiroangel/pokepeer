@@ -537,6 +537,9 @@ module P2P
     RTO = 0.3
     ROAM_AFTER = 2.0
     MAX_TRIES = 40
+    # Cierre con mensaje pendiente (ver finish): lo que dura abierto el enlace.
+    FINISH_MIN = 0.5
+    FINISH_MAX = 3.0
 
     attr_reader :state, :role, :code, :last_error, :peer_addr, :public_addr,
                 :local_addr, :nat_info, :stats
@@ -604,6 +607,7 @@ module P2P
         end
       when :reconnecting then reconnect_step(now)
       end
+      close if @finish_at && finished?(now)
     end
 
     # Anfitrion: codigo de vuelta del invitado.
@@ -683,6 +687,15 @@ module P2P
       @socket.close
     end
 
+    # Cierra cuando el otro haya leido lo ultimo que se le mando (el motivo de
+    # un rechazo). Cerrando en el acto, el aviso de cierre llega a la vez, y
+    # las versiones hasta 0.5.0-beta.8 miran el cierre antes que los mensajes:
+    # ese jugador se quedaba sin saber que tenia que actualizar.
+    def finish
+      return close unless connected?
+      @finish_at ||= @clock.call
+    end
+
     def status_text
       case @state
       when :stun then "online: buscando tu IP publica (STUN)..."
@@ -705,6 +718,11 @@ module P2P
       return unless @log
       line = "P2P Link [#{@role}] #{message}"
       @log.respond_to?(:call) ? @log.call(line) : @log.puts(line)
+    end
+
+    def finished?(now)
+      waited = now - @finish_at
+      waited > FINISH_MAX || (waited > FINISH_MIN && @unacked.empty?)
     end
 
     def fail!(reason)

@@ -716,6 +716,60 @@ class TestLink < TinyTest::Case
     assert_include(gs.last_error, "versiones distintas de PokePeer")
   end
 
+  # Hasta 0.5.0-beta.8 se miraba si el enlace estaba cerrado ANTES de leer. El
+  # anfitrion espera al acuse para cerrar, y asi ese jugador tambien ve el
+  # motivo; con paquetes perdidos, se reenvia.
+  def test_motivo_del_rechazo_llega_a_versiones_antiguas
+    host, guest = conectados
+    hs = P2P::Session.new(host, { "name" => "Ana" }, :role => :host, :clock => @clock).start
+    hola = P2P::Protocol.normalize_identity("name" => "Luis", "mod" => "0.5.0-beta.7")
+    guest.send_frame(P2P::Protocol.encode_message(P2P::Protocol::HELLO, hola))
+    motivo = nil
+    60.times do |i|
+      FakeNet.machines[1].offline = (i > 0 && i < 8)
+      step([host, guest])
+      hs.update
+      break if guest.closed?
+      guest.poll.each do |frame|
+        type, values = P2P::Protocol.decode_frame(frame)
+        motivo = values["reason"] if type == P2P::Protocol::REJECT
+      end
+    end
+    assert_include(motivo.to_s, "Falta actualizar PokePeer en el invitado")
+    assert(host.closed?, "el anfitrion no cierra tras el acuse")
+  end
+
+  # Un anfitrion antiguo no compara la version del mod: lo rechaza el invitado,
+  # que tambien le dice el motivo.
+  def test_invitado_que_rechaza_avisa_al_anfitrion
+    host, guest = conectados
+    gs = P2P::Session.new(guest, { "name" => "Luis" }, :role => :guest, :clock => @clock).start
+    hola = P2P::Protocol.normalize_identity("name" => "Ana", "mod" => "0.5.0-beta.7")
+    host.send_frame(P2P::Protocol.encode_message(P2P::Protocol::WELCOME, hola))
+    motivo = nil
+    60.times do
+      step([host, guest])
+      gs.update
+      break if host.closed?
+      host.poll.each do |frame|
+        type, values = P2P::Protocol.decode_frame(frame)
+        motivo = values["reason"] if type == P2P::Protocol::REJECT
+      end
+    end
+    assert_equal(:rejected, gs.state)
+    assert_include(motivo.to_s, "Falta actualizar PokePeer en el anfitrion")
+    assert(guest.closed?, "el invitado no cierra tras el acuse")
+  end
+
+  # Si el otro no contesta, el enlace rechazado se cierra igual.
+  def test_rechazo_sin_acuse_no_deja_el_enlace_abierto
+    host, guest = conectados
+    guest.close
+    host.send_frame("x")
+    host.finish
+    assert(until_true([host], 5) { host.closed? }, "sigue abierto")
+  end
+
   # Avanza el reloj de 50 en 50 ms; con bloque, para en cuanto sea cierto.
   def correr(links, sessions, seconds)
     (seconds / 0.05).to_i.times do
