@@ -4,8 +4,10 @@
 
 use pokepeer_core::install::Step;
 use pokepeer_core::store::Theme;
+use pokepeer_core::update::{Asset, Available, UpdateError};
+use pokepeer_core::version::Version;
 
-use crate::state::{Dialog, Page, State, Task, Trouble, Wizard, WizardStep};
+use crate::state::{AppUpdate, Dialog, Page, State, Task, Trouble, Wizard, WizardStep};
 
 #[allow(clippy::type_complexity)]
 pub const ALL: &[(&str, fn(&mut State))] = &[
@@ -48,6 +50,18 @@ pub const ALL: &[(&str, fn(&mut State))] = &[
         let error = pokepeer_core::install::InstallError::GameRunning;
         s.games[0].trouble = Some(Trouble::new(error.title(), error.advice(), ""));
     }),
+    ("update", |s| update(s, AppUpdate::Idle)),
+    ("updating", |s| update(s, AppUpdate::Downloading)),
+    ("update-restart", |s| update(s, AppUpdate::Ready)),
+    ("update-error", |s| {
+        update(s, AppUpdate::Idle);
+        let error = UpdateError::Offline(String::new());
+        s.updates.trouble = Some(Trouble::new(error.title(), error.advice(), ""));
+    }),
+    ("waiting-game", |s| {
+        home(s);
+        s.games[0].task = Some(Task::Waiting);
+    }),
     ("settings", |s| page(s, Page::Settings)),
     ("confirm-remove", |s| {
         game(s, 0);
@@ -63,6 +77,13 @@ fn page(s: &mut State, page: Page) {
     s.wizard = None;
     s.toast = None;
     s.page = page;
+}
+
+fn update(s: &mut State, state: AppUpdate) {
+    home(s);
+    let asset = Asset { name: String::new(), url: String::new(), size: 0, digest: None };
+    s.updates.app = Version::parse("9.0.0").map(|version| Available { version, asset });
+    s.updates.app_state = state;
 }
 
 fn game(s: &mut State, i: usize) {

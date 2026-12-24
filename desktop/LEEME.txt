@@ -10,6 +10,9 @@ Linux:   abre pokepeer (si no arranca: chmod +x pokepeer).
 3. Pulsa "Jugar". La conexion con tu amigo se hace dentro del juego,
    en el menu Online.
 
+Para actualizar, abre PokePeer y pulsa "Actualizar todo". Los dos jugadores
+necesitais la misma version.
+
 Windows puede avisar de que no reconoce el programa porque no esta firmado:
 "Mas informacion" y despues "Ejecutar de todas formas". Descargalo solo desde
 https://github.com/regueiroangel/pokepeer/releases

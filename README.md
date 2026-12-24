@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.10"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.5.0--beta.10-blue"></a>
+  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.11"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.5.0--beta.11-blue"></a>
   <img alt="Estado: beta" src="https://img.shields.io/badge/estado-beta%20experimental-orange">
   <img alt="Plataforma: Windows y Linux" src="https://img.shields.io/badge/plataforma-Windows%20%7C%20Linux-informational">
   <img alt="Ruby 1.8.7" src="https://img.shields.io/badge/Ruby-1.8.7-red">
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.10"><b>Instalación</b></a>
+  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.11"><b>Instalación</b></a>
 </p>
 
 <p align="center">
@@ -69,12 +69,12 @@ v4.14** que ya funcione en tu PC. Los dos jugadores deben tener la **misma
 versión del juego y de PokePeer**; en Z, además, la misma versión (v2.18 o
 v2.19). Z y Añil no conectan entre sí.
 
-Todo está en la [release v0.5.0-beta.10](https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.10).
+Todo está en la [release v0.5.0-beta.11](https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.11).
 
 | Sistema | Archivo de la release |
 |---|---|
-| Windows 10/11 (64 bits) | `pokepeer-v0.5.0-beta.10-windows-x64.zip` |
-| Linux (64 bits, glibc 2.35 o posterior) | `pokepeer-v0.5.0-beta.10-linux-x64.zip` |
+| Windows 10/11 (64 bits) | `pokepeer-v0.5.0-beta.11-windows-x64.zip` |
+| Linux (64 bits, glibc 2.35 o posterior) | `pokepeer-v0.5.0-beta.11-linux-x64.zip` |
 
 1. Descarga el ZIP de tu sistema y descomprímelo.
 2. Windows: abre `pokepeer.exe`. Linux: `chmod +x ./pokepeer && ./pokepeer`.
@@ -89,6 +89,14 @@ En **Linux** el juego es de Windows: PokePeer necesita **Wine** para abrir
 `Game.exe` (o define `POKEPEER_WINE` con la ruta de tu Wine). La aplicación se
 instala y funciona de forma nativa; solo el juego se ejecuta con Wine. Más
 detalles: [`desktop/README.md`](desktop/README.md).
+
+### Actualizar
+
+Los dos jugadores tienen que llevar **la misma versión**. Cuando hay una nueva,
+PokePeer lo avisa en Inicio: pulsa **Actualizar todo** y se descarga, se reinicia
+y actualiza los juegos instalados. Si tienes un juego abierto, espera a que lo
+cierres. El botón existe desde la beta.11; desde una versión anterior, actualiza
+PokePeer desde su aviso y después pulsa **Actualizar** en cada juego.
 
 ### Si algo falla
 
@@ -148,7 +156,7 @@ Detalle técnico: [`enlace-directo`](docs/enlace-directo.md), [`intercambio`](do
 
 ## Estado
 
-**Beta experimental.** Última versión: **v0.5.0-beta.10**.
+**Beta experimental.** Última versión: **v0.5.0-beta.11**.
 
 | Función | Estado |
 |---|---|

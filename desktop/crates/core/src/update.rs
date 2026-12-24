@@ -21,6 +21,7 @@ use crate::version::Version;
 
 pub const REPOSITORY_URL: &str = "https://github.com/regueiroangel/pokepeer";
 const RELEASES_API: &str = "https://api.github.com/repos/regueiroangel/pokepeer/releases?per_page=40";
+const LATEST_PAGE: &str = "https://github.com/regueiroangel/pokepeer/releases/latest";
 const APP_TAG: &str = "desktop-v";
 const MAX_KIT: u64 = 16 * 1024 * 1024;
 const MAX_APP: u64 = 120 * 1024 * 1024;
@@ -35,6 +36,8 @@ pub struct Asset {
     pub name: String,
     #[serde(rename = "browser_download_url")]
     pub url: String,
+    /// 0 si no se sabe (ver `latest_from_page`).
+    #[serde(default)]
     pub size: u64,
     /// `sha256:...`, calculado por GitHub.
     #[serde(default)]
@@ -101,14 +104,15 @@ impl UpdateError {
     }
 }
 
-fn request(url: &str, limit: u64, timeout: Duration) -> Result<Vec<u8>, UpdateError> {
+fn call(url: &str, timeout: Duration, redirects: u32) -> Result<ureq::http::Response<ureq::Body>, UpdateError> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
         .timeout_connect(Some(Duration::from_secs(8)))
         .https_only(true)
+        .max_redirects(redirects)
         .build()
         .into();
-    let mut response = agent
+    agent
         .get(url)
         .header("User-Agent", AGENT)
         .header("Accept", "application/vnd.github+json, application/octet-stream")
@@ -117,12 +121,53 @@ fn request(url: &str, limit: u64, timeout: Duration) -> Result<Vec<u8>, UpdateEr
             ureq::Error::StatusCode(403 | 429) => UpdateError::Busy,
             ureq::Error::StatusCode(code) => UpdateError::Server(format!("HTTP {code}")),
             other => UpdateError::Offline(other.to_string()),
-        })?;
+        })
+}
+
+fn request(url: &str, limit: u64, timeout: Duration) -> Result<Vec<u8>, UpdateError> {
+    let mut response = call(url, timeout, 10)?;
     response.body_mut().with_config().limit(limit).read_to_vec().map_err(|e| UpdateError::Offline(e.to_string()))
 }
 
+/// Las versiones publicadas. La API de GitHub admite 60 consultas por hora e IP
+/// (y una IP puede ser de mucha gente): si no contesta, se mira la pagina publica.
 pub fn fetch_releases() -> Result<Vec<Release>, UpdateError> {
-    parse_releases(&request(RELEASES_API, 4 * 1024 * 1024, Duration::from_secs(20))?)
+    request(RELEASES_API, 4 * 1024 * 1024, Duration::from_secs(20))
+        .and_then(|json| parse_releases(&json))
+        .or_else(|error| latest_from_page().map(|release| vec![release]).map_err(|_| error))
+}
+
+/// La ultima version sin usar la API: la pagina `releases/latest` redirige a su
+/// etiqueta y la huella sale del `.sha256` publicado junto al paquete.
+pub fn latest_from_page() -> Result<Release, UpdateError> {
+    let response = call(LATEST_PAGE, Duration::from_secs(15), 0)?;
+    let location = response.headers().get("location").and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let tag = tag_of(location).ok_or_else(|| UpdateError::Server("sin la etiqueta de la última versión".into()))?;
+    let base = format!("{REPOSITORY_URL}/releases/download/{tag}/pokepeer-{tag}-{PLATFORM}");
+    let sums = request(&format!("{base}.sha256"), 4096, Duration::from_secs(15))?;
+    release_of(tag, &format!("{base}.zip"), &String::from_utf8_lossy(&sums))
+        .ok_or_else(|| UpdateError::Server("la huella publicada no se entiende".into()))
+}
+
+/// `v1.2.3` de `https://github.com/.../releases/tag/v1.2.3`.
+fn tag_of(location: &str) -> Option<&str> {
+    let tag = location.strip_prefix(REPOSITORY_URL)?.strip_prefix("/releases/tag/")?;
+    let plain = tag.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'));
+    (plain && tag.starts_with('v') && Version::parse(tag).is_some()).then_some(tag)
+}
+
+/// `sums` es la salida de `sha256sum`: la huella y el nombre del paquete.
+fn release_of(tag: &str, url: &str, sums: &str) -> Option<Release> {
+    let name = url.rsplit('/').next()?;
+    let hash = sums.lines().find_map(|line| {
+        let (hash, file) = line.split_once(char::is_whitespace)?;
+        (file.trim_start().trim_start_matches('*').trim_end() == name).then_some(hash)
+    })?;
+    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let asset = Asset { name: name.into(), url: url.into(), size: 0, digest: Some(format!("sha256:{hash}")) };
+    Some(Release { tag_name: tag.into(), draft: false, prerelease: false, assets: vec![asset] })
 }
 
 pub fn parse_releases(json: &[u8]) -> Result<Vec<Release>, UpdateError> {
@@ -186,7 +231,8 @@ pub fn verify(asset: &Asset, bytes: &[u8]) -> Result<(), UpdateError> {
         .as_deref()
         .and_then(|d| d.strip_prefix("sha256:"))
         .ok_or(UpdateError::Untrusted("GitHub no publica su huella"))?;
-    if bytes.len() as u64 != asset.size || !sha256_hex(bytes).eq_ignore_ascii_case(expected) {
+    // El tamano ya lo cubre la huella.
+    if !sha256_hex(bytes).eq_ignore_ascii_case(expected) {
         return Err(UpdateError::Untrusted("la huella no coincide"));
     }
     Ok(())
@@ -390,6 +436,31 @@ mod tests {
         assert!(verify(&asset, b"contenidO").is_err());
         asset.url = "https://example.com/a".into();
         assert!(matches!(download(&asset, 100), Err(UpdateError::Untrusted(_))));
+    }
+
+    #[test]
+    fn the_latest_page_replaces_the_api_when_it_is_busy() {
+        let page = |tag: &str| format!("{REPOSITORY_URL}/releases/tag/{tag}");
+        assert_eq!(tag_of(&page("v0.5.0-beta.11")), Some("v0.5.0-beta.11"));
+        for bad in [
+            page("v1/../../otro"),
+            page("otra"),
+            page(""),
+            "https://example.com/releases/tag/v1.0.0".into(),
+            String::new(),
+        ] {
+            assert_eq!(tag_of(&bad), None, "{bad}");
+        }
+        let name = format!("pokepeer-v9.0.0-{PLATFORM}.zip");
+        let url = format!("{REPOSITORY_URL}/releases/download/v9.0.0/{name}");
+        let hash = sha256_hex(b"paquete");
+        let release = release_of("v9.0.0", &url, &format!("{hash}  {name}\n")).unwrap();
+        let found = app_update(&[release], &Version::parse("0.5.0-beta.10").unwrap(), true).unwrap();
+        assert_eq!(found.version.to_string(), "9.0.0");
+        assert_eq!(verify(&found.asset, b"paquete"), Ok(()));
+        assert!(verify(&found.asset, b"otra cosa").is_err());
+        assert!(release_of("v9.0.0", &url, &format!("{hash}  otro.zip")).is_none());
+        assert!(release_of("v9.0.0", &url, &format!("abc  {name}")).is_none());
     }
 
     #[test]

@@ -11,6 +11,7 @@ use pokepeer_core::games::{self, Compatibility, Game};
 use pokepeer_core::install::{self, Inspection, InstallError, Problem, State as ModState, Step};
 use pokepeer_core::launch;
 use pokepeer_core::payload::Payload;
+use pokepeer_core::process;
 use pokepeer_core::selfinstall::{self, Places};
 use pokepeer_core::store::{Profile, Settings, Store, Theme};
 use pokepeer_core::update::{self, Available, Release, UpdateError};
@@ -24,6 +25,8 @@ use crate::theme::Tone;
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Variable con el proceso al que hay que esperar al reiniciarse.
 pub const RESTART_AFTER: &str = "POKEPEER_RESTART_AFTER";
+/// La copia nueva termina lo que empezo «Actualizar todo»: faltan los juegos.
+pub const UPDATE_GAMES: &str = "POKEPEER_UPDATE_GAMES";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -48,9 +51,14 @@ pub struct Wizard {
 
 #[derive(Clone, Debug)]
 pub enum Task {
-    Installing { step: Step, fraction: f32 },
+    Installing {
+        step: Step,
+        fraction: f32,
+    },
     Removing,
     Downloading,
+    /// Se actualizara en cuanto se cierre el juego.
+    Waiting,
 }
 
 /// Lo que repite el boton "Reintentar".
@@ -183,9 +191,13 @@ pub enum AppUpdate {
 pub struct Updates {
     pub checking: bool,
     pub checked: bool,
+    /// La ultima consulta no obtuvo respuesta.
+    pub failed: bool,
     pub trouble: Option<Trouble>,
     pub app: Option<Available>,
     pub app_state: AppUpdate,
+    /// Reiniciar solo en cuanto no quede ninguna tarea a medias.
+    restart: bool,
 }
 
 pub enum Dialog {
@@ -284,6 +296,9 @@ impl State {
         }
         // La primera vez no se consulta nada hasta terminar el asistente.
         if self.wizard.is_none() {
+            if std::env::var_os(UPDATE_GAMES).is_some() {
+                self.update_games();
+            }
             self.online_checks();
             // Los juegos que falten se buscan solos.
             if self.games.iter().any(|g| matches!(g.status(), Status::NotFound | Status::FolderGone)) {
@@ -479,6 +494,11 @@ impl State {
     }
 
     pub fn run_install(&mut self, i: usize) {
+        self.spawn_install(i, false);
+    }
+
+    /// Con `wait`, si el juego esta abierto espera a que se cierre.
+    fn spawn_install(&mut self, i: usize, wait: bool) {
         self.dialog = None;
         let slot = &mut self.games[i];
         let Some(path) = slot.profile.path.clone() else { return };
@@ -487,9 +507,13 @@ impl State {
         }
         slot.trouble = None;
         slot.just_installed = false;
-        slot.task = Some(Task::Installing { step: Step::Check, fraction: 0.0 });
+        let wait = wait && process::is_running(&path);
+        slot.task = Some(if wait { Task::Waiting } else { Task::Installing { step: Step::Check, fraction: 0.0 } });
         let (def, payload) = (slot.def, slot.payload.clone());
         self.bus.spawn("pokepeer-instalar", move |post| {
+            while wait && process::is_running(&path) {
+                std::thread::sleep(Duration::from_millis(500));
+            }
             let result = install::install(def, &path, &payload, &mut |progress| {
                 post.send(Msg::Progress { game: i, progress });
             });
@@ -634,14 +658,47 @@ impl State {
         usize::from(self.updates.app.is_some()) + self.games.iter().filter(|g| g.release.is_some()).count()
     }
 
-    pub fn update_app(&mut self) {
+    /// Hay algo a medias que no se debe cortar. Esperar a que se cierre un
+    /// juego no cuenta: la copia nueva vuelve a esperar.
+    pub fn busy(&self) -> bool {
+        self.games.iter().any(|g| !matches!(g.task, None | Some(Task::Waiting)))
+    }
+
+    pub fn outdated_games(&self) -> Vec<usize> {
+        (0..self.games.len()).filter(|&i| self.games[i].status() == Status::UpdateAvailable).collect()
+    }
+
+    /// Un solo paso: la aplicacion, reiniciarla y los juegos que ya tenian
+    /// PokePeer. Los juegos van despues porque el mod viaja en la aplicacion.
+    pub fn update_all(&mut self) {
+        if self.updates.app.is_some() {
+            self.update_app();
+        } else {
+            self.update_games();
+        }
+    }
+
+    pub fn update_games(&mut self) {
+        for i in self.outdated_games() {
+            match self.games[i].release.clone() {
+                Some(release) => self.download_kit(i, release),
+                None => self.spawn_install(i, true),
+            }
+        }
+    }
+
+    fn update_app(&mut self) {
         let Some(update) = self.updates.app.clone() else { return };
-        if self.updates.app_state != AppUpdate::Idle || self.headless {
+        if self.updates.app_state != AppUpdate::Idle {
             return;
         }
         let Some(exe) = self.exe.clone() else { return };
+        self.updates.restart = false;
         self.updates.app_state = AppUpdate::Downloading;
         self.updates.trouble = None;
+        if self.headless {
+            return;
+        }
         self.bus.spawn("pokepeer-actualizar", move |post| {
             post.send(Msg::AppUpdated(update::fetch_app(&exe, &update)));
         });
@@ -649,8 +706,11 @@ impl State {
 
     /// Cierra y vuelve a abrir la aplicacion, ya actualizada.
     pub fn restart(&mut self, tx: &mut Tx) {
+        self.updates.restart = false;
         let Some(exe) = &self.exe else { return };
-        match std::process::Command::new(exe).env(RESTART_AFTER, std::process::id().to_string()).spawn() {
+        let mut command = std::process::Command::new(exe);
+        command.env(RESTART_AFTER, std::process::id().to_string()).env(UPDATE_GAMES, "1");
+        match command.spawn() {
             Ok(_) => tx.quit(),
             Err(error) => self.toast(format!("Cierra PokePeer y vuelve a abrirlo ({error})."), Tone::Warn),
         }
@@ -768,13 +828,22 @@ impl State {
     }
 
     /// Aplica los mensajes pendientes. True si cambio algo.
-    pub fn pump(&mut self) -> bool {
+    pub fn pump(&mut self, tx: &mut Tx) -> bool {
         let mut changed = false;
         while let Some(msg) = self.bus.next() {
             self.apply(msg);
             changed = true;
         }
+        if self.should_restart() {
+            self.restart(tx);
+            changed = true;
+        }
         changed
+    }
+
+    /// Reiniciar a mitad de una instalacion dejaria el juego a medias.
+    pub fn should_restart(&self) -> bool {
+        self.updates.restart && self.updates.app_state == AppUpdate::Ready && !self.busy()
     }
 
     pub fn apply(&mut self, msg: Msg) {
@@ -805,7 +874,7 @@ impl State {
                 }
             }
             Msg::Progress { game, progress } => {
-                if matches!(self.games[game].task, Some(Task::Installing { .. })) {
+                if matches!(self.games[game].task, Some(Task::Installing { .. } | Task::Waiting)) {
                     self.games[game].task = Some(Task::Installing { step: progress.step, fraction: progress.fraction });
                 }
             }
@@ -854,18 +923,26 @@ impl State {
                 match result {
                     Ok(releases) => {
                         self.updates.checked = true;
+                        self.updates.failed = false;
                         let found = self.apply_releases(&releases);
                         if manual && found == 0 {
                             self.toast("Ya tienes la última versión.", Tone::Good);
                         }
                     }
-                    // Sin conexion al arrancar no se molesta a nadie.
-                    Err(error) if manual => self.updates.trouble = Some(Trouble::update(&error)),
-                    Err(_) => {}
+                    // Al arrancar no se molesta a nadie: solo se ve en Ajustes.
+                    Err(error) => {
+                        self.updates.failed = true;
+                        if manual {
+                            self.updates.trouble = Some(Trouble::update(&error));
+                        }
+                    }
                 }
             }
             Msg::AppUpdated(result) => match result {
-                Ok(()) => self.updates.app_state = AppUpdate::Ready,
+                Ok(()) => {
+                    self.updates.app_state = AppUpdate::Ready;
+                    self.updates.restart = true;
+                }
                 Err(error) => {
                     self.updates.app_state = AppUpdate::Idle;
                     self.updates.trouble = Some(Trouble::update(&error));

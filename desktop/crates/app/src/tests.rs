@@ -10,10 +10,11 @@ use pokepeer_core::detect::Found;
 use pokepeer_core::games;
 use pokepeer_core::install;
 use pokepeer_core::store::{Profile, Settings, Store, Theme};
+use pokepeer_core::update::{self, Asset, Release, UpdateError};
 use rune::{Env, Runtime};
 
 use crate::bus::Msg;
-use crate::state::{Page, Retry, State, Status, WizardStep};
+use crate::state::{AppUpdate, Page, Retry, State, Status, Task, WizardStep};
 use crate::views;
 
 struct Sandbox(PathBuf);
@@ -282,6 +283,126 @@ fn retry_repeats_whatever_failed() {
     click(&mut ui, "retry");
     finish_tasks(&mut ui);
     assert_eq!(z(&ui), Status::NotInstalled, "reintentar vuelve a quitar, no a instalar");
+}
+
+/// Deja el PokePeer instalado en una version anterior.
+fn age(dir: &Path) {
+    let path = dir.join("P2P/protocol.rb");
+    let current = fs::read_to_string(&path).unwrap();
+    fs::write(path, current.replace(crate::state::APP_VERSION, "0.0.1")).unwrap();
+}
+
+fn release(version: &str) -> Release {
+    let name = format!("pokepeer-v{version}-{}.zip", update::PLATFORM);
+    let asset = Asset { name, url: "https://github.com/x".into(), size: 0, digest: None };
+    Release { tag_name: format!("v{version}"), draft: false, prerelease: false, assets: vec![asset] }
+}
+
+#[test]
+fn one_button_updates_every_outdated_game() {
+    let sandbox = Sandbox::new("update-games");
+    let z_dir = sandbox.with_z();
+    let anil_dir = sandbox.game("Pokemon Anil", "Pokemon Anil");
+    sandbox
+        .store()
+        .save_profile("pokemon-anil", &Profile { path: Some(anil_dir.clone()), ..Profile::default() })
+        .unwrap();
+    let mut ui = open(sandbox.store());
+    assert!(ui.find("home-update").is_none(), "sin nada instalado no hay nada que actualizar");
+    click(&mut ui, "card-pokemon-z");
+    click(&mut ui, "card-pokemon-anil");
+    finish_tasks(&mut ui);
+    assert!(ui.find("home-update").is_none(), "al dia no sale el aviso");
+    age(&z_dir);
+    age(&anil_dir);
+    ui.update(|s, _| s.refresh_all());
+    rest(&mut ui);
+    assert_eq!(ui.state.outdated_games(), [0, 1]);
+    click(&mut ui, "home-update");
+    finish_tasks(&mut ui);
+    assert!(ui.state.games.iter().all(|g| g.status() == Status::Ready));
+    assert!(ui.find("home-update").is_none());
+}
+
+#[test]
+fn updating_the_app_waits_for_running_tasks_before_restarting() {
+    let sandbox = Sandbox::new("update-app");
+    sandbox.with_z();
+    let mut ui = open(sandbox.store());
+    ui.update(|s, _| s.apply(Msg::Releases { manual: false, result: Ok(vec![release("99.0.0")]) }));
+    rest(&mut ui);
+    assert!(screen_text(&ui).contains("99.0.0"));
+    click(&mut ui, "home-update");
+    assert_eq!(ui.state.updates.app_state, AppUpdate::Downloading);
+    // Mientras se descarga se empieza a instalar un juego.
+    click(&mut ui, "card-pokemon-z");
+    assert!(ui.state.busy());
+    ui.update(|s, _| s.apply(Msg::AppUpdated(Ok(()))));
+    assert!(!ui.state.should_restart(), "no se reinicia con una instalacion a medias");
+    finish_tasks(&mut ui);
+    assert!(ui.state.should_restart());
+}
+
+#[test]
+fn a_failed_update_is_explained_and_can_be_retried() {
+    let sandbox = Sandbox::new("update-error");
+    sandbox.with_z();
+    let mut ui = open(sandbox.store());
+    ui.update(|s, _| s.apply(Msg::Releases { manual: false, result: Ok(vec![release("99.0.0")]) }));
+    rest(&mut ui);
+    click(&mut ui, "home-update");
+    ui.update(|s, _| s.apply(Msg::AppUpdated(Err(UpdateError::Disk("lleno".into())))));
+    rest(&mut ui);
+    assert!(screen_text(&ui).contains("No se pudo guardar la actualización"));
+    assert!(!ui.state.should_restart());
+    click(&mut ui, "home-update");
+    assert_eq!(ui.state.updates.app_state, AppUpdate::Downloading);
+}
+
+#[test]
+fn a_silent_check_that_fails_only_shows_in_settings() {
+    let sandbox = Sandbox::new("update-silent");
+    sandbox.with_z();
+    let mut ui = open(sandbox.store());
+    ui.update(|s, _| s.apply(Msg::Releases { manual: false, result: Err(UpdateError::Busy) }));
+    rest(&mut ui);
+    assert!(ui.state.updates.trouble.is_none() && ui.find("home-update").is_none());
+    click(&mut ui, "nav-settings");
+    assert!(screen_text(&ui).contains("No se ha podido comprobar"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn an_open_game_is_updated_once_it_is_closed() {
+    let sandbox = Sandbox::new("update-open");
+    let dir = sandbox.with_z();
+    let mut ui = open(sandbox.store());
+    click(&mut ui, "card-pokemon-z");
+    finish_tasks(&mut ui);
+    age(&dir);
+    ui.update(|s, _| s.refresh_all());
+    // Un proceso que trabaja en la carpeta y se llama Game.exe.
+    let mut game = std::process::Command::new("sh")
+        .args(["-c", "read _", "Game.exe"])
+        .current_dir(&dir)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Recien lanzado todavia no tiene su linea de ordenes en /proc.
+    for _ in 0..200 {
+        if pokepeer_core::process::is_running(&dir) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    ui.update(|s, _| s.update_games());
+    rest(&mut ui);
+    assert!(matches!(ui.state.games[0].task, Some(Task::Waiting)));
+    assert!(ui.state.bus.wait(Duration::from_millis(700)).is_none(), "no toca nada con el juego abierto");
+    drop(game.stdin.take());
+    game.wait().unwrap();
+    finish_tasks(&mut ui);
+    assert_eq!(z(&ui), Status::Ready);
 }
 
 #[test]

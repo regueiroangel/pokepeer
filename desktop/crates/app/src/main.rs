@@ -87,7 +87,7 @@ fn main() {
             s.bus.set_waker(waker);
             s.start();
         }),
-        poll: Some(|s, _, _| s.pump()),
+        poll: Some(|s, _, tx| s.pump(tx)),
         ..AppSpec::new("PokePeer", (1100.0, 740.0), boot, views::view)
     };
     App::new(spec)

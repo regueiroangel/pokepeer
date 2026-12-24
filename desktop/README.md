@@ -62,8 +62,15 @@ reposo. `RUNE_CPU_FIRST=auto` vuelve al renderizado por GPU.
 
 Solo para actualizaciones: consulta las Releases públicas del repositorio en
 `api.github.com` (al abrir, si está activado en Ajustes, y nunca antes de
-terminar el asistente). Nada se instala sin que su SHA-256 coincida con el que
-publica GitHub.
+terminar el asistente). GitHub limita esas consultas a 60 por hora y conexión; si
+no responde, se mira la página de la última versión y el `.sha256` publicado
+junto al paquete. Nada se instala sin que su SHA-256 coincida con el que publica
+GitHub.
+
+**Actualizar todo** (Inicio y Ajustes) descarga PokePeer, lo reinicia y pone al
+día el mod de los juegos que lo tenían instalado. Nunca corta una instalación a
+medias, y si un juego está abierto espera a que se cierre. No se instala nada sin
+pulsar el botón.
 
 ## Publicar una versión
 

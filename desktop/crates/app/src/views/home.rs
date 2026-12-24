@@ -31,14 +31,8 @@ pub fn view(s: &State, look: &Look) -> El {
     if let Some(scan) = &s.scan {
         page = page.child(searching(look, scan.folders, &scan.current));
     }
-    if s.updates.app.is_some() && s.updates.app_state == AppUpdate::Idle {
-        page = page.child(notice(
-            look,
-            Tone::Info,
-            "Hay una versión nueva de PokePeer",
-            "Se instala en un momento y conserva tus juegos, amigos y ajustes.",
-            vec![button("home-update", "Ver actualización").on(look, |s, _| s.page = Page::Settings)],
-        ));
+    if let Some(update) = update_notice(s, look) {
+        page = page.child(update);
     }
     if !s.searching() && s.games.iter().all(|g| g.status() == Status::NotFound) {
         page = page.child(notice(
@@ -58,6 +52,56 @@ pub fn view(s: &State, look: &Look) -> El {
             .items_start()
             .children((0..s.games.len()).map(|i| game_card(s, look, i))),
     )
+}
+
+/// Lo que hay por actualizar, con un solo boton.
+fn update_notice(s: &State, look: &Look) -> Option<El> {
+    let all = |label: &str| {
+        button("home-update", label).primary().icon(&icons::DOWNLOAD).enabled(!s.busy()).on(look, |s, _| s.update_all())
+    };
+    if let Some(app) = &s.updates.app {
+        let version = &app.version;
+        return Some(match (&s.updates.app_state, &s.updates.trouble) {
+            (AppUpdate::Idle, Some(t)) => notice(look, Tone::Bad, &t.title, &t.advice, vec![all("Reintentar")]),
+            (AppUpdate::Idle, None) => notice(
+                look,
+                Tone::Info,
+                &format!("PokePeer {version} disponible"),
+                "Se descarga, PokePeer se reinicia y pone al día tus juegos. Tus partidas no se tocan. Tu amigo necesita la misma versión.",
+                vec![all("Actualizar todo")],
+            ),
+            (AppUpdate::Downloading, _) => notice(
+                look,
+                Tone::Info,
+                &format!("Descargando PokePeer {version}…"),
+                "Al terminar se reinicia solo. No cierres esta ventana.",
+                Vec::new(),
+            ),
+            (AppUpdate::Ready, _) => notice(
+                look,
+                Tone::Good,
+                &format!("PokePeer {version} ya está instalado"),
+                "Falta reiniciar para poner al día tus juegos.",
+                vec![
+                    button("home-restart", "Reiniciar")
+                        .primary()
+                        .icon(&icons::REFRESH)
+                        .enabled(!s.busy())
+                        .on(look, |s, tx| s.restart(tx)),
+                ],
+            ),
+        });
+    }
+    // Con un solo juego ya esta el boton de su tarjeta.
+    (s.outdated_games().len() > 1).then(|| {
+        notice(
+            look,
+            Tone::Warn,
+            "Tus juegos tienen una versión anterior de PokePeer",
+            "Tú y tu amigo necesitáis la misma versión para jugar juntos.",
+            vec![all("Actualizar todo")],
+        )
+    })
 }
 
 pub fn searching(look: &Look, folders: usize, current: &str) -> El {
@@ -153,6 +197,7 @@ fn task_line(look: &Look, id: &str, task: &Task) -> El {
         Task::Installing { step, fraction } => (step.label(), Some(*fraction)),
         Task::Removing => ("Quitando PokePeer…", None),
         Task::Downloading => ("Descargando la última versión…", None),
+        Task::Waiting => ("Cierra el juego para actualizarlo…", None),
     };
     let row_ = row()
         .w_full()

@@ -94,8 +94,11 @@ fn updates(s: &State, look: &Look) -> El {
     let status = match (&s.updates.app, &s.updates.app_state) {
         _ if s.updates.checking => "Buscando…".to_string(),
         (_, AppUpdate::Downloading) => "Descargando y comprobando…".to_string(),
-        (_, AppUpdate::Ready) => "Actualización instalada. Cierra PokePeer y vuelve a abrirlo.".to_string(),
+        (_, AppUpdate::Ready) => "Actualización instalada. Falta reiniciar PokePeer.".to_string(),
         (Some(u), _) => format!("Disponible la versión {} (tienes la {APP_VERSION}).", u.version),
+        (None, _) if s.updates.failed => {
+            format!("No se ha podido comprobar si hay una versión nueva. Tienes la {APP_VERSION}.")
+        }
         (None, _) if s.updates.checked => {
             let games = s.games.iter().filter(|g| g.release.is_some()).count();
             if games > 0 {
@@ -114,12 +117,21 @@ fn updates(s: &State, look: &Look) -> El {
     line_ = line_.child(rune::col().grow(1.0).shrink().child(para(status, type_::BODY, look.muted)));
     if s.updates.app.is_some() && s.updates.app_state == AppUpdate::Idle {
         line_ = line_.child(
-            button("app-update", "Actualizar ahora").primary().icon(&icons::DOWNLOAD).on(look, |s, _| s.update_app()),
+            button("app-update", "Actualizar todo")
+                .primary()
+                .icon(&icons::DOWNLOAD)
+                .enabled(!s.busy())
+                .on(look, |s, _| s.update_all()),
         );
     }
     if s.updates.app_state == AppUpdate::Ready {
-        line_ = line_
-            .child(button("app-restart", "Reiniciar").primary().icon(&icons::REFRESH).on(look, |s, tx| s.restart(tx)));
+        line_ = line_.child(
+            button("app-restart", "Reiniciar")
+                .primary()
+                .icon(&icons::REFRESH)
+                .enabled(!s.busy())
+                .on(look, |s, tx| s.restart(tx)),
+        );
     }
     line_ = line_.child(button("check-now", "Buscar ahora").enabled(!busy).on(look, |s, _| s.check_updates(true)));
     body = body.child(line_);

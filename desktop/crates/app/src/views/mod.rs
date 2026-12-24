@@ -172,6 +172,7 @@ pub fn artwork(s: &State, look: &Look, i: usize, width: f32) -> El {
         Some(Task::Installing { .. }) => ("Instalando…", Tone::Info),
         Some(Task::Removing) => ("Quitando…", Tone::Info),
         Some(Task::Downloading) => ("Descargando…", Tone::Info),
+        Some(Task::Waiting) => ("Esperando", Tone::Warn),
         _ => slot.status().badge(),
     };
     stage.child(

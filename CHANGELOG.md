@@ -2,6 +2,27 @@
 
 Todas las versiones publicadas son **betas de prueba**. Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.5.0-beta.11] - 2026-12-24
+
+No conecta con 0.5.0-beta.10 ni anteriores: los dos jugadores tienen que
+actualizar.
+
+### Añadido
+- **Actualizar todo:** un solo botón en Inicio y en Ajustes descarga PokePeer, lo
+  reinicia y actualiza los juegos que ya lo tenían instalado. Si un juego está
+  abierto, espera a que se cierre. Nada se instala sin pulsarlo.
+
+### Cambiado
+- **Buscar actualizaciones sin el límite de GitHub:** si su API no responde (60
+  consultas por hora y conexión), se usa la página pública de la última versión y
+  su `.sha256`. El paquete se sigue comprobando antes de instalarlo.
+- **Versiones distintas al conectar:** el mensaje del juego dice primero quién
+  tiene que actualizar y cómo, y después la versión de cada uno.
+- Si la descarga falla, el aviso de Inicio dice por qué y permite reintentar.
+
+### Pruebas
+- **448 tests del mod y 54 del instalador en verde.**
+
 ## [0.5.0-beta.10] - 2026-12-24
 
 No conecta con 0.5.0-beta.9 ni anteriores: los dos jugadores tienen que

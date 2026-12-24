@@ -109,6 +109,7 @@ fn task_card(look: &Look, task: &Task) -> El {
         other => {
             let label = match other {
                 Task::Removing => "Quitando PokePeer…",
+                Task::Waiting => "Guarda tu partida y cierra el juego: se actualizará solo.",
                 _ => "Descargando y comprobando la última versión…",
             };
             body = body.child(

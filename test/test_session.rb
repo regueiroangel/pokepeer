@@ -137,6 +137,19 @@ class TestSession < TinyTest::Case
     assert(logs.any? { |line| line.include?("versiones distintas de PokePeer") })
   end
 
+  def test_quien_tiene_que_actualizar
+    cmp = proc { |a, b| P2P::Session.compare_versions(a, b) }
+    assert_equal(-1, cmp.call("0.5.0-beta.9", "0.5.0-beta.10"))
+    assert_equal(1, cmp.call("0.5.0", "0.5.0-beta.10"))
+    assert_equal(1, cmp.call("0.10.0", "0.9.9"))
+    assert_equal(0, cmp.call("0.5.0-beta.10", "0.5.0-beta.10"))
+    assert_equal(-1, cmp.call("", "0.5.0-beta.10"))
+    assert_equal(1, cmp.call("0.5.0-beta.10", ""))
+    assert_include(P2P::Session.update_advice("0.5.0-beta.9", "0.5.0-beta.10"), "en el anfitrion")
+    assert_include(P2P::Session.update_advice("0.5.0-beta.10", "0.5.0-beta.9"), "en el invitado")
+    assert_include(P2P::Session.update_advice("0.5.0", "0.5.0"), "los dos")
+  end
+
   # Mismo protocolo pero otra version del mod: el combate y los blobs pueden
   # ser distintos, asi que se rechaza con las dos versiones.
   def test_version_del_mod_distinta_se_rechaza
@@ -147,6 +160,10 @@ class TestSession < TinyTest::Case
     assert_equal(:rejected, host.state)
     assert_equal(:rejected, guest.state)
     assert_include(guest.last_error, "invitado 0.5.0-beta.1")
+    # Lo que hay que hacer va delante, y es lo mismo en los dos lados.
+    assert_equal(0, guest.last_error.index("Falta actualizar PokePeer en el invitado: abre PokePeer"))
+    assert_equal(host.last_error, guest.last_error)
+    assert(!guest.last_error.include?("protocolo"), "el protocolo es el mismo")
     assert_include(guest.last_error, "anfitrion #{P2P::MOD_VERSION}")
   end
 

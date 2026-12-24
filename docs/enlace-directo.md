@@ -90,7 +90,7 @@ Un keepalive (`PUNCH` sin respuesta si en 2,5 s no ha salido nada) evita falsos 
 
 ## Qué está probado
 
-- `ruby test/run_all.rb` → **447 tests, 0 fallos** (en beta.9 eran 442, en beta.8 eran 420, en beta.7 eran 416, en beta.6 eran 407, en 0.2.0-beta.3 eran 141 y en beta.1, 108). Además pasa con Ruby 1.8.7-p358 real (`P2P_RUBY18`, incluye `test_link.rb`) y con PowerShell real (`P2P_PWSH`).
+- `ruby test/run_all.rb` → **448 tests, 0 fallos** (en beta.10 eran 447, en beta.9 eran 442, en beta.8 eran 420, en beta.7 eran 416, en beta.6 eran 407, en 0.2.0-beta.3 eran 141 y en beta.1, 108). Además pasa con Ruby 1.8.7-p358 real (`P2P_RUBY18`, incluye `test_link.rb`) y con PowerShell real (`P2P_PWSH`).
 - `test/test_link.rb`, sobre una red UDP falsa con NAT de **mapeo independiente y filtrado restringido** (lo medido en la red del dueño):
   - vectores del RFC 8439 (ChaCha20 §2.3.2, Poly1305 §2.5.2 y AEAD §2.8.2) y manipulación de datos;
   - códigos de ida y vuelta, tolerancias y CRC;

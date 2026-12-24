@@ -269,10 +269,33 @@ module P2P
 
     # Texto de version de un lado: "0.2.0-beta.3 (protocolo 2)". Los del
     # protocolo 1 no mandan "mod".
-    def self.describe_version(values)
+    def self.describe_version(values, protocol = true)
       mod = values["mod"].to_s
       mod = "anterior a 0.2.0-beta.3" if mod.empty?
-      "#{mod} (protocolo #{values['protocol']})"
+      protocol ? "#{mod} (protocolo #{values['protocol']})" : mod
+    end
+
+    # Compara "0.5.0-beta.9" y "0.5.0-beta.10": -1, 0 o 1. Una version final va
+    # por delante de sus betas y la vacia (protocolo 1) es la mas antigua.
+    def self.compare_versions(a, b)
+      return 0 if a.to_s == b.to_s
+      one, two = [a, b].map do |text|
+        core, pre = text.to_s.split("-", 2)
+        numbers = core.to_s.split(".").map { |n| n.to_i }
+        numbers << 0 while numbers.size < 3
+        numbers + [pre ? 0 : 1] + pre.to_s.scan(/\d+/).map { |n| n.to_i }
+      end
+      return -1 if a.to_s.empty?
+      return 1 if b.to_s.empty?
+      one <=> two
+    end
+
+    # Quien tiene que actualizar, dicho igual para los dos lados.
+    def self.update_advice(host_mod, guest_mod)
+      order = compare_versions(host_mod, guest_mod)
+      return "Actualizad PokePeer los dos" if order == 0
+      "Falta actualizar PokePeer en el #{order < 0 ? 'anfitrion' : 'invitado'}: " +
+        "abre PokePeer y pulsa Actualizar todo"
     end
 
     def check_identity(values)
@@ -281,12 +304,18 @@ module P2P
       # del combate, el hash de cada turno o el formato de los Pokemon.
       if values["protocol"].to_i != local["protocol"].to_i ||
          values["mod"].to_s != local["mod"].to_s
-        mine = Session.describe_version(local)
-        theirs = Session.describe_version(values)
+        # El protocolo solo se cuenta si es lo que cambia.
+        other = values["protocol"].to_i != local["protocol"].to_i
+        mine = Session.describe_version(local, other)
+        theirs = Session.describe_version(values, other)
         # Con los papeles, el mensaje se entiende igual en los dos lados
         # (el REJECT lleva el texto tal cual al otro).
         host, guest = @role == :host ? [mine, theirs] : [theirs, mine]
-        return "versiones distintas de PokePeer: anfitrion #{host}, invitado #{guest}"
+        mods = [local["mod"].to_s, values["mod"].to_s]
+        mods.reverse! if @role != :host
+        # Lo que hay que hacer va primero: la ventana puede recortar el final.
+        return "#{Session.update_advice(mods[0], mods[1])} (versiones distintas " +
+               "de PokePeer: anfitrion #{host}, invitado #{guest})"
       end
       if values["game"].to_s != local["game"].to_s
         return "version del juego distinta: local=#{local['game']} remoto=#{values['game']}"
