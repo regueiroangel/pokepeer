@@ -111,6 +111,22 @@ class TestTradeFlow < TinyTest::Case
     assert_equal(PBSpecies::MACHOKE, p.guest_game.party[0].species)
   end
 
+  # Lo que dice el otro mientras miro mi equipo se borraba al ofrecer y me
+  # quedaba esperando sin saber por que.
+  def test_el_otro_cancela_mientras_elijo_y_veo_el_motivo
+    flow, ui, peer, p = setup_flow(:guest,
+      { :on_wait => proc { |text, i| i == 2 ? :cancel : nil } }, { :stop_at => :all })
+    p.ht.offer(0)
+    ui.instance_variable_set(:@al_elegir, proc { settle(p, peer, 2); p.hm.cancel("tengo que irme"); settle(p, peer, 2) })
+    def ui.choose_pokemon(*args)
+      @al_elegir.call
+      super
+    end
+    assert_equal("Intercambio cancelado.", flow.run)
+    assert_equal(1, ui.messages.select { |m| m.include?("Ana cancelo: tengo que irme") }.size,
+                 ui.messages.inspect)
+  end
+
   def test_rechazar_en_la_revision_avisa_al_otro
     flow, ui, peer, p = setup_flow(:guest, :reviews => [:cancel])
     assert_equal("Intercambio cancelado.", flow.run)

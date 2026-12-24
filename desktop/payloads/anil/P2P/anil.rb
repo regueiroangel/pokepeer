@@ -6,7 +6,10 @@
 module P2P
   module Anil
     STATS = [:HP, :ATTACK, :DEFENSE, :SPEED, :SPECIAL_ATTACK, :SPECIAL_DEFENSE] unless const_defined?(:STATS)
-    MAGIC = "PAK1" unless const_defined?(:MAGIC)
+    # PAK2 = PAK1 + campos extra (EXTRA_FIELDS). Se siguen leyendo los PAK1:
+    # puede haber diarios de intercambio pendientes de una version anterior.
+    MAGIC = "PAK2" unless const_defined?(:MAGIC)
+    MAGIC_OLD = "PAK1" unless const_defined?(:MAGIC_OLD)
     MAX_MOVES = 4 unless const_defined?(:MAX_MOVES)
     MAX_STR = 256 unless const_defined?(:MAX_STR)
 
@@ -16,21 +19,30 @@ module P2P
       defined?(P2P::Game) && P2P::Game.modern?
     end
 
-    # El plugin Modo Random de Anil puede cambiar especie, habilidad o tipo al
-    # crear un Pokemon. Al decodificar un blob hay que crearlo con los datos
-    # reales del blob, no con los de la partida que recibe.
-    def self.without_randomizer
+    # Reglas de la partida de cada uno (plugins de Anil) que cambian los datos
+    # de un Pokemon al crearlo, leerlo o combatir. En un blob mandan los datos
+    # del blob, y en un combate online los dos juegos tienen que calcular lo
+    # mismo, asi que se apagan mientras dura el bloque:
+    #   random_enabled     Modo Random: especie, habilidad y tipos al azar.
+    #   level_cap_enabled  Level Caps EX: level= y level recortan el nivel al
+    #                      tope de las medallas de ESTA partida.
+    #   challenge_started  Nuzlocke EX: PS a 0 = muerto para siempre, y cada
+    #                      debilitado resta una vida de la partida.
+    NEUTRAL_FLAGS = [:random_enabled, :level_cap_enabled,
+                     :challenge_started] unless const_defined?(:NEUTRAL_FLAGS)
+
+    def self.neutral
       global = defined?($PokemonGlobal) ? $PokemonGlobal : nil
-      unless global && global.respond_to?(:random_enabled) &&
-             global.respond_to?(:random_enabled=)
-        return yield
-      end
-      was = global.random_enabled
-      global.random_enabled = false
+      saved = []
       begin
+        NEUTRAL_FLAGS.each do |name|
+          next unless global && global.respond_to?(name) && global.respond_to?("#{name}=")
+          saved << [name, global.send(name)]
+          global.send("#{name}=", false)
+        end
         yield
       ensure
-        global.random_enabled = was
+        saved.each { |name, value| global.send("#{name}=", value) }
       end
     end
 
@@ -115,7 +127,200 @@ module P2P
       id.to_s
     end
 
-    def self.encode(pkmn)
+    # ---------------------------------------------------------------------
+    # Campos extra (PAK2): lo que un intercambio perdia. Misma lista que
+    # write_pkmn/parse_pkmn del Cable Club del juego, mas los contadores de
+    # evolucion. Cada valor se valida al codificar y al decodificar: el otro
+    # lado puede mandar cualquier cosa.
+    # ---------------------------------------------------------------------
+    EXTRA_FIELDS = [
+      [:nature_for_stats, :id, "Nature"], [:ability_index, :int],
+      [:forced_ability, :id, "Ability"], [:super_shiny, :bool],
+      [:cached_super_shiny_hue, :int], [:forced_form, :int],
+      [:ivMaxed, :flags], [:statusCount, :int], [:first_moves, :ids, "Move"],
+      [:ribbons, :ids, "Ribbon"], [:markings, :ints],
+      [:cool, :int], [:beauty, :int], [:cute, :int], [:smart, :int],
+      [:tough, :int], [:sheen, :int], [:obtain_text, :text],
+      [:hatched_map, :int], [:timeEggHatched, :int], [:shiny_leaf, :int],
+      [:evo_move_count, :counts, "Move"], [:evo_crest_count, :counts, "Item"],
+      [:evo_recoil_count, :int], [:evo_step_count, :int], [:traded, :bool],
+      [:mail, :mail], [:fused, :blob]
+    ] unless const_defined?(:EXTRA_FIELDS)
+    MAX_LIST = 255 unless const_defined?(:MAX_LIST)
+    MAX_TEXT = 1024 unless const_defined?(:MAX_TEXT)
+    MAX_FUSED = 4096 unless const_defined?(:MAX_FUSED)
+
+    # Deja el valor en su forma valida, o nil si no vale (no se manda/aplica).
+    def self.clean(kind, data_kind, value)
+      return nil if value.nil?
+      case kind
+      when :int then value.is_a?(Numeric) || value.is_a?(Time) ? value.to_i : nil
+      when :bool then value ? true : false
+      when :text, :blob then value.is_a?(String) ? value : nil
+      when :id
+        id = sym(id_of(value))
+        id && exists?(data_kind, id) ? id : nil
+      when :ids
+        return nil unless value.is_a?(Array)
+        value.map { |v| clean(:id, data_kind, v) }.compact[0, MAX_LIST]
+      when :ints
+        value.is_a?(Array) ? value.map { |v| v.to_i }[0, MAX_LIST] : nil
+      when :flags
+        # Hash en el Pokemon; en el blob, la lista de las que valen true.
+        value = value.keys.select { |stat| value[stat] } if value.is_a?(Hash)
+        value.is_a?(Array) ? STATS.select { |stat| value.include?(stat) } : nil
+      when :counts
+        # Hash en el Pokemon; en el blob, una lista de parejas.
+        return nil unless value.is_a?(Hash) || value.is_a?(Array)
+        pairs = []
+        value.each do |k, v|
+          id = clean(:id, data_kind, k)
+          pairs << [id, v.to_i] if id
+        end
+        pairs[0, MAX_LIST]
+      when :mail
+        return nil unless value.is_a?(Array) && value.length == 6
+        item = clean(:id, "Item", value[0])
+        return nil unless item && value[1].is_a?(String) && value[2].is_a?(String)
+        [item, value[1], value[2]] + value[3, 3].map { |poke| clean_mail_poke(poke) }
+      end
+    rescue Exception
+      nil
+    end
+
+    # Pokemon dibujado en una carta: [especie, genero, shiny, forma, oscuro, huevo].
+    def self.clean_mail_poke(poke)
+      return nil unless poke.is_a?(Array) && poke.length >= 6
+      species = clean(:id, "Species", poke[0])
+      return nil unless species
+      [species, poke[1].to_i, poke[2] ? true : false, poke[3].to_i,
+       poke[4] ? true : false, poke[5] ? true : false]
+    end
+
+    def self.w_value(value)
+      case value
+      when nil then "n"
+      when true then "t"
+      when false then "f"
+      when Integer then "i" + w_str(value.to_s)
+      when Symbol then "y" + w_str(value.to_s)
+      when String
+        text = P2P::Protocol.binary(value)
+        "s" + [text.bytesize].pack("n") + text
+      when Array
+        raise Error, "lista demasiado larga" if value.length > MAX_LIST
+        out = P2P::Protocol.binary("a") + [value.length].pack("C")
+        value.each { |v| out << w_value(v) }
+        out
+      else raise Error, "dato no soportado: #{value.class}"
+      end
+    end
+
+    def self.r_value(data, pos, depth = 0)
+      raise Error, "datos extra cortados" if pos >= data.size || depth > 4
+      kind = data[pos, 1]
+      pos += 1
+      case kind
+      when "n" then [nil, pos]
+      when "t" then [true, pos]
+      when "f" then [false, pos]
+      when "i", "y"
+        text, pos = r_str(data, pos)
+        return [sym(text), pos] if kind == "y"
+        raise Error, "numero no valido" unless text =~ /\A-?\d{1,18}\z/
+        [text.to_i, pos]
+      when "s"
+        length, pos = r_num(data, pos, 2)
+        raise Error, "texto cortado" if pos + length > data.size
+        [data[pos, length], pos + length]
+      when "a"
+        count, pos = r_num(data, pos, 1)
+        list = []
+        count.times do
+          value, pos = r_value(data, pos, depth + 1)
+          list << value
+        end
+        [list, pos]
+      else raise Error, "dato extra desconocido"
+      end
+    end
+
+    def self.utf8(text)
+      value = text.dup
+      value.force_encoding("UTF-8") if value.respond_to?(:force_encoding)
+      raise Error, "texto que no es UTF-8 valido" if value.respond_to?(:valid_encoding?) &&
+                                                     !value.valid_encoding?
+      value
+    end
+
+    # Bytes de los campos extra: numero de campos y [nombre, valor] de cada uno.
+    def self.encode_extras(pkmn, depth)
+      list = []
+      EXTRA_FIELDS.each do |name, kind, data_kind|
+        value = pkmn.instance_variable_get("@#{name}")
+        next if value.nil?
+        if kind == :mail
+          next unless value.respond_to?(:message)
+          value = [value.item, value.message.to_s, value.sender.to_s,
+                   value.poke1, value.poke2, value.poke3]
+        elsif kind == :blob
+          next if depth > 0
+          value = encode(value, depth + 1)
+          raise Error, "el Pokemon fusionado ocupa demasiado" if value.bytesize > MAX_FUSED
+        end
+        value = clean(kind, data_kind, value)
+        next if value.nil? || value == []
+        raise Error, "texto demasiado largo" if kind == :text && value.bytesize > MAX_TEXT
+        list << [name, value]
+      end
+      out = P2P::Protocol.binary("") + [list.length].pack("C")
+      list.each { |name, value| out << w_str(name) << w_value(value) }
+      out
+    end
+
+    def self.decode_extras(data, pos)
+      extras = {}
+      count, pos = r_num(data, pos, 1)
+      count.times do
+        name, pos = r_str(data, pos)
+        value, pos = r_value(data, pos)
+        # Un campo que esta version no conoce se ignora.
+        field = EXTRA_FIELDS.find { |f| f[0].to_s == name }
+        next unless field
+        value = clean(field[1], field[2], value)
+        extras[field[0]] = value unless value.nil?
+      end
+      extras
+    end
+
+    def self.apply_extras(pkmn, extras, depth)
+      EXTRA_FIELDS.each do |name, kind, _data_kind|
+        next unless extras.has_key?(name)
+        value = extras[name]
+        case kind
+        when :text then value = utf8(value)
+        when :flags
+          flags = {}
+          value.each { |stat| flags[stat] = true }
+          value = flags
+        when :counts
+          counts = {}
+          value.each { |k, v| counts[k] = v }
+          value = counts
+        when :mail
+          klass = game_class("Mail")
+          next unless klass
+          value = klass.new(value[0], utf8(value[1]), utf8(value[2]),
+                            value[3], value[4], value[5])
+        when :blob
+          next if depth > 0
+          value = decode(value, depth + 1)
+        end
+        pkmn.instance_variable_set("@#{name}", value)
+      end
+    end
+
+    def self.encode(pkmn, depth = 0)
       raise Error, "Pokemon no valido" unless pkmn
       species = pkmn.species
       raise Error, "el Pokemon no tiene especie" unless exists?("Species", species)
@@ -155,6 +360,7 @@ module P2P
       body << w_num(pkmn.obtain_map.to_i, 4)
       body << w_num(pkmn.obtain_level.to_i, 1)
       body << w_num(pkmn.timeReceived.to_i, 4)
+      body << encode_extras(pkmn, depth)
       MAGIC + body + w_num(hash(body), 4)
     rescue Error
       raise
@@ -162,10 +368,10 @@ module P2P
       raise Error, "no se pudo codificar el Pokemon: #{error.class}: #{error.message}"
     end
 
-    def self.decode(blob)
+    def self.decode(blob, depth = 0)
       data = blob.to_s
       raise Error, "blob demasiado corto" if data.size < 8
-      raise Error, "formato de otro juego" unless data[0, 4] == MAGIC
+      raise Error, "formato de otro juego" unless [MAGIC, MAGIC_OLD].include?(data[0, 4])
       body = data[4, data.size - 8]
       sum = data[data.size - 4, 4].unpack("N")[0]
       raise Error, "checksum incorrecto" unless sum == hash(body)
@@ -211,6 +417,7 @@ module P2P
       obtain_map, pos = r_num(body, pos,4)
       obtain_level, pos = r_num(body, pos,1)
       time_received, pos = r_num(body, pos,4)
+      extras = data[0, 4] == MAGIC ? decode_extras(body, pos) : {}
 
       klass = game_class("Pokemon")
       raise Error, "la clase Pokemon del juego no existe" unless klass
@@ -224,7 +431,6 @@ module P2P
       pkmn.instance_variable_set(:@ev, ev)
       pkmn.pokerus = pokerus if pokerus > 0
       pkmn.item = sym(item_s) if !item_s.empty? && exists?("Item", sym(item_s))
-      pkmn.status = sym(status_s) if !status_s.empty?
       pkmn.moves = []
       moves.each do |move_id, pp, ppup|
         move = game_class("Move") || pokemon_nested("Move")
@@ -245,8 +451,16 @@ module P2P
       pkmn.obtain_map = obtain_map if pkmn.respond_to?(:obtain_map=)
       pkmn.obtain_level = obtain_level if pkmn.respond_to?(:obtain_level=)
       pkmn.instance_variable_set(:@timeReceived, time_received)
-      pkmn.hp = hp
+      apply_extras(pkmn, extras, depth)
+      # Primero las estadisticas (IV, EV y naturaleza ya son los del blob) y
+      # despues los PS: hp= los recorta al maximo y calc_stats los mueve con
+      # el. El estado al final: el juego lo ignora en un debilitado.
       pkmn.calc_stats if pkmn.respond_to?(:calc_stats)
+      pkmn.hp = hp
+      pkmn.status = sym(status_s) if !status_s.empty?
+      if extras.has_key?(:statusCount)
+        pkmn.instance_variable_set(:@statusCount, extras[:statusCount])
+      end
       pkmn
     rescue Error
       raise
@@ -282,7 +496,67 @@ module P2P
     end
 
     def self.level(pkmn)
-      pkmn.level.to_i
+      neutral { pkmn.level.to_i }
+    end
+
+    # Tope de nivel de esta partida (Level Caps EX) o nil si no hay.
+    def self.level_cap
+      growth = pokemon_growth_rate
+      growth ? growth.max_level.to_i : nil
+    rescue Exception
+      nil
+    end
+
+    def self.pokemon_growth_rate
+      data = game_class("GameData")
+      return nil unless data && data.const_defined?("GrowthRate")
+      growth = data.const_get("GrowthRate")
+      growth.respond_to?(:max_level) ? growth : nil
+    end
+
+    # Un Pokemon por encima del tope pierde niveles para siempre en cuanto el
+    # juego le lee el nivel: mejor no recibirlo y decir por que.
+    def self.receive_problem(pkmn)
+      cap = level_cap
+      nivel = level(pkmn)
+      return nil if cap.nil? || cap <= 0 || nivel <= cap
+      "es de nivel #{nivel} y el tope de nivel de esa partida es #{cap}: perderia niveles"
+    end
+
+    # Reglas del juego para el Pokemon propio, o nil.
+    def self.offer_problem(pkmn)
+      if pkmn.respond_to?(:cannot_trade) && pkmn.cannot_trade
+        return "el juego no deja intercambiarlo"
+      end
+      if pkmn.respond_to?(:perma_faint) && pkmn.perma_faint
+        return "ha caido en tu Nuzlocke"
+      end
+      nil
+    end
+
+    # Texto de la oferta (P2P::Trade.describe lee variables de v16).
+    def self.describe(pkmn)
+      name = species_name(pkmn.species)
+      nick = P2P::Trade.safe(pkmn.name)
+      first = "#{name} Nv. #{level(pkmn)}"
+      first += " \"#{nick}\"" if !nick.empty? && nick != name
+      first += " (shiny)" if pkmn.shiny?
+      lines = [first]
+      owner = pkmn.owner
+      second = "EO #{P2P::Trade.safe(owner ? owner.name : '')} " +
+               "(ID #{sprintf('%05d', (owner ? owner.id.to_i : 0) & 0xFFFF)})"
+      item = id_of(pkmn.item)
+      second += ", lleva #{name_of('Item', sym(item))}" unless item.empty?
+      lines << second
+      extra = []
+      nature = id_of(pkmn.nature)
+      extra << "naturaleza #{name_of('Nature', sym(nature))}" unless nature.empty?
+      ability = id_of(pkmn.ability)
+      extra << "habilidad #{name_of('Ability', sym(ability))}" unless ability.empty?
+      lines << extra.join(", ") unless extra.empty?
+      moves = (pkmn.moves || []).compact.map { |move| name_of("Move", move.id) }
+      lines << "Mov.: " + moves.join(", ") unless moves.empty?
+      P2P::Trade.utf8(lines.join("\n")).gsub("\\", "/")
     end
 
     def self.check(pkmn)
@@ -305,14 +579,18 @@ module P2P
       # (random_anil.rb) y luego el intercambio normal de equipos.
       codec = defined?(P2P::PokemonCodec) ? P2P::PokemonCodec : nil
       if codec
-        override(codec, :encode) { |pkmn, *| P2P::Anil.without_randomizer { P2P::Anil.encode(pkmn) } }
-        override(codec, :decode) { |blob, *| P2P::Anil.without_randomizer { P2P::Anil.decode(blob) } }
-        override(codec, :check) { |pkmn| P2P::Anil.check(pkmn) }
+        override(codec, :encode) { |pkmn, *| P2P::Anil.neutral { P2P::Anil.encode(pkmn) } }
+        override(codec, :decode) { |blob, *| P2P::Anil.neutral { P2P::Anil.decode(blob) } }
+        override(codec, :check) { |pkmn| P2P::Anil.neutral { P2P::Anil.check(pkmn) } }
         override(codec, :identity) { |pkmn| P2P::Anil.identity(pkmn) }
         override(codec, :species_name) { |species| P2P::Anil.species_name(species) }
         override(codec, :species_label) { |pkmn| P2P::Anil.species_label(pkmn) }
         gd = codec.const_defined?(:GameData) ? codec.const_get(:GameData) : nil
         override(gd, :level) { |pkmn| P2P::Anil.level(pkmn) } if gd
+      end
+
+      if defined?(P2P::Trade)
+        override(P2P::Trade, :describe) { |pkmn| P2P::Anil.describe(pkmn) }
       end
 
       if defined?(P2P::Trade::GameAdapter)
@@ -343,6 +621,15 @@ module P2P
             n = 2166136261
             value.to_s.each_byte { |byte| n = ((n ^ byte) * 16777619) & 0xFFFFFFFF }
             n & 0x7FFFFFFF
+          end
+
+          # Sin ranura (partida nueva que no se ha guardado nunca) Game.save
+          # devuelve false y el intercambio se anulaba al final.
+          def ready_problem
+            player = P2P::Game.trainer
+            return nil unless player && player.respond_to?(:save_slot)
+            return nil unless player.save_slot.nil?
+            "Guarda la partida una vez antes de intercambiar."
           end
 
           def save_file

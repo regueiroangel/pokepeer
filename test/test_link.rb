@@ -628,6 +628,19 @@ class TestLink < TinyTest::Case
     [hs, gs]
   end
 
+  # El anfitrion rechaza y cierra: REJECT y aviso de cierre llegan juntos y el
+  # invitado debe ver el motivo, no "el otro jugador cerro el enlace".
+  def test_motivo_del_rechazo_llega_por_el_enlace_directo
+    host, guest = conectados
+    hs = P2P::Session.new(host, { "name" => "Ana" }, :role => :host, :clock => @clock).start
+    gs = P2P::Session.new(guest, { "name" => "Luis", "mod" => "0.5.0-beta.1" },
+                          :role => :guest, :clock => @clock).start
+    correr([host, guest], [hs, gs], 3)
+    assert_equal(:rejected, hs.state)
+    assert_equal(:rejected, gs.state, gs.last_error.to_s)
+    assert_include(gs.last_error, "versiones distintas de PokePeer")
+  end
+
   # Avanza el reloj de 50 en 50 ms; con bloque, para en cuanto sea cierto.
   def correr(links, sessions, seconds)
     (seconds / 0.05).to_i.times do

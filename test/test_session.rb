@@ -24,7 +24,8 @@ class TestSession < TinyTest::Case
       :name => name,
       :trainer_id => id,
       :trainertype => opts[:trainertype] || 1,
-      :gender => opts[:gender] || 0
+      :gender => opts[:gender] || 0,
+      :mod => opts[:mod] || P2P::MOD_VERSION
     }
   end
 
@@ -134,6 +135,45 @@ class TestSession < TinyTest::Case
     assert_equal(host.last_error, guest.last_error)
     assert_equal(1, count_frames(a.sent, P2P::Protocol::REJECT))
     assert(logs.any? { |line| line.include?("versiones distintas de PokePeer") })
+  end
+
+  # Mismo protocolo pero otra version del mod: el combate y los blobs pueden
+  # ser distintos, asi que se rechaza con las dos versiones.
+  def test_version_del_mod_distinta_se_rechaza
+    a, b, host, guest, clock, logs = make_pair(:mod => "0.5.0-beta.1")
+    host.start
+    guest.start
+    pump(host, guest)
+    assert_equal(:rejected, host.state)
+    assert_equal(:rejected, guest.state)
+    assert_include(guest.last_error, "invitado 0.5.0-beta.1")
+    assert_include(guest.last_error, "anfitrion #{P2P::MOD_VERSION}")
+  end
+
+  # Un anfitrion que todavia no compara el mod manda WELCOME: corta el invitado.
+  def test_invitado_corta_si_el_anfitrion_es_de_otra_version
+    a, b, host, guest, clock, logs = make_pair
+    guest.start
+    otra = P2P::Protocol.normalize_identity(identity("Viejo", 7, :mod => "0.5.0-beta.1"))
+    a.send_frame(P2P::Protocol.encode_message(P2P::Protocol::WELCOME, otra))
+    guest.update
+    assert_equal(:disconnected, guest.state)
+    assert_include(guest.last_error, "anfitrion 0.5.0-beta.1")
+  end
+
+  # Lo que llego antes del cierre se procesa.
+  def test_mensajes_recibidos_justo_antes_del_cierre_no_se_pierden
+    a, b, host, guest, clock, logs = make_pair
+    host.start
+    guest.start
+    pump(host, guest)
+    a.send_frame(P2P::Protocol.encode_message(P2P::Protocol::PING, "seq" => 1, "time" => 5))
+    antes = guest.stats[:pings]
+    b.close
+    guest.update
+    assert_equal(antes + 1, guest.stats[:pings])
+    assert_equal(:disconnected, guest.state)
+    assert_equal("transporte cerrado", guest.last_error)
   end
 
   # Un invitado de 0.2.0-beta.2 (protocolo 1) manda un HELLO sin "mod": se

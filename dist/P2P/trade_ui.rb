@@ -80,6 +80,8 @@ module P2P
         unless session && session.connected?
           return "Para intercambiar tienes que estar conectado con otro jugador."
         end
+        problem = @game.respond_to?(:ready_problem) ? @game.ready_problem : nil
+        return problem if problem
         @machine = Trade.machine_for(@runtime, @journal)
         @journal = @machine.journal
         @trader = Trader.new(@machine, @journal, @game, @log)
@@ -88,6 +90,7 @@ module P2P
         @machine.reset if @machine.committing? # restos de un intento anterior
         log("abre Intercambiar con #{peer}")
         loop do
+          reason = @machine.cancel_reason
           slot = choose
           # Lo que llego mientras estaba en la pantalla del equipo.
           @machine.update
@@ -95,6 +98,10 @@ module P2P
             @machine.cancel("#{me} no eligio ningun Pokemon") if @machine.remote_offer?
             return finish("Intercambio cancelado.")
           end
+          # Mientras elegia, el otro cancelo o su Pokemon no vale: ofrecer
+          # borra el motivo, asi que se ensena antes.
+          news = @machine.cancel_reason
+          @ui.message(Trade.safe(news) + ".") if news && !news.equal?(reason)
           problem = @trader.offer(slot)
           if problem
             @ui.message("No puedes intercambiar este Pokemon: #{problem}.")

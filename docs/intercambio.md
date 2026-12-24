@@ -20,6 +20,8 @@ Si el otro ofrece algo mientras tú estás en el menú Online, sale un aviso: «
 | Huevo | No se puede ofrecer; si llega uno, se rechaza («los huevos no se pueden intercambiar»). |
 | Pokémon oscuro | Igual que el huevo. |
 | Variable del Pokémon fuera de la lista blanca | No se manda: «este Pokemon no se puede mandar: campo @x no soportado». |
+| Añil: Pokémon por encima del tope de nivel de quien lo recibe | Se rechaza con el motivo; al recibirlo perdería niveles. |
+| Añil: Pokémon caído en el Nuzlocke, o que el juego no deja intercambiar | No se puede ofrecer. |
 | Especie, movimiento u objeto que no existe en tu juego, nivel fuera de 1-100, PP/PS/EVs imposibles | La oferta se rechaza en tu lado y el otro ve el motivo: «tu Pokemon no vale en el juego de Luis: el objeto 650 no existe en este juego». |
 | El otro cancela, rechaza o cambia de Pokémon | Se ve el motivo; si cambia, hay que revisar y aceptar otra vez (se acepta exactamente el par de Pokémon visto: `TRADE_ACCEPT` lleva el hash de las dos ofertas). |
 | Desconexión antes del cierre | «Se perdio la conexion con Luis. No se ha intercambiado nada.» |

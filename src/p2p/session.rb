@@ -46,6 +46,7 @@ module P2P
       @last_activity = @clock.call
       @latency = nil
       @paused = false
+      @draining = false
       @pong_floor = 0
       @stats = { :pings => 0, :pongs => 0, :rejects => 0, :pauses => 0,
                  :bulk_sent => 0, :bulk_received => 0, :bulk_dropped => 0 }
@@ -73,19 +74,11 @@ module P2P
     def update
       return if @state == :offline || @state == :closed ||
                 @state == :rejected || @state == :disconnected
-      if @transport.closed?
-        reason = @transport.respond_to?(:last_error) ? @transport.last_error : nil
-        if reason
-          disconnect("transporte cerrado: #{reason}")
-        elsif @state == :handshaking
-          # Un PokePeer del protocolo 1 corta al ver el campo "mod" del HELLO.
-          disconnect("transporte cerrado durante el saludo (puede que el otro " +
-                     "tenga otra version de PokePeer; la tuya es #{P2P::MOD_VERSION})")
-        else
-          disconnect("transporte cerrado")
-        end
-        return
-      end
+      closed = @transport.closed?
+      # Cerrado o no, primero lo que ya habia llegado: en el enlace directo el
+      # ultimo mensaje (p. ej. el REJECT con el motivo) y el aviso de cierre
+      # entran en el mismo frame, y el motivo se perdia.
+      @draining = closed
       begin
         frames = @transport.poll
       rescue Exception => error
@@ -95,6 +88,10 @@ module P2P
       frames.each do |frame|
         handle_frame(frame)
         break if @state == :rejected || @state == :disconnected
+      end
+      if closed
+        transport_closed unless @state == :rejected || @state == :disconnected
+        return
       end
       now = @clock.call
       return if pause_check(now)
@@ -205,6 +202,20 @@ module P2P
 
     private
 
+    def transport_closed
+      reason = @transport.respond_to?(:last_error) ? @transport.last_error : nil
+      if @state == :handshaking
+        # Un PokePeer del protocolo 1 corta al ver el campo "mod" del HELLO.
+        disconnect("transporte cerrado durante el saludo#{reason ? ": #{reason}" : ""} " +
+                   "(puede que el otro tenga otra version de PokePeer; la tuya es " +
+                   "#{P2P::MOD_VERSION})")
+      elsif reason
+        disconnect("transporte cerrado: #{reason}")
+      else
+        disconnect("transporte cerrado")
+      end
+    end
+
     # Devuelve true si la sesion esta en pausa porque el transporte (el
     # enlace directo) esta reconectando. TCP no tiene reconnecting?.
     def pause_check(now)
@@ -266,7 +277,10 @@ module P2P
 
     def check_identity(values)
       local = @identity
-      if values["protocol"].to_i != local["protocol"].to_i
+      # Tambien la del mod: con el mismo protocolo pueden cambiar las reglas
+      # del combate, el hash de cada turno o el formato de los Pokemon.
+      if values["protocol"].to_i != local["protocol"].to_i ||
+         values["mod"].to_s != local["mod"].to_s
         mine = Session.describe_version(local)
         theirs = Session.describe_version(values)
         # Con los papeles, el mensaje se entiende igual en los dos lados
@@ -459,6 +473,9 @@ module P2P
     end
 
     def emit(type, values)
+      # Transporte ya cerrado: no hay a quien contestar y el motivo del corte
+      # lo pone update.
+      return false if @draining
       @transport.send_frame(Protocol.encode_message(type, values))
       return true
     rescue Exception => error

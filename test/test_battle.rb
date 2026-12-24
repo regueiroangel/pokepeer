@@ -1638,7 +1638,68 @@ class TestBattleSandbox < TinyTest::Case
     def []=(i, v); @data[i] = v; end
   end
 
+  # Hace creer al mod que corre en Z (false) o en Anil (true).
+  def with_modern(value)
+    singleton = (class << P2P::Game; self; end)
+    singleton.send(:alias_method, :test_modern_original, :modern?)
+    singleton.send(:define_method, :modern?) { value }
+    yield
+  ensure
+    singleton.send(:alias_method, :modern?, :test_modern_original)
+    singleton.send(:remove_method, :test_modern_original)
+  end
+
+  FakeGlobal = Struct.new(:random_enabled, :level_cap_enabled, :challenge_started)
+
+  # Anil: 149 (sin IV/EV), 148 (inverso), 666 (radical)... cambian el combate
+  # y dependen de cada partida. Se apagan todos, y tambien el tope de nivel,
+  # el Modo Random y el Nuzlocke; al salir vuelve todo.
+  def test_en_anil_se_apagan_todas_las_reglas_de_la_partida
+    old_s, old_v, old_g = $game_switches, $game_variables, $PokemonGlobal
+    $game_switches = FakeSwitches.new
+    [10, 149, 666].each { |id| $game_switches[id] = true }
+    $game_variables = [0, 5]
+    $PokemonGlobal = FakeGlobal.new(true, true, true)
+    inside = nil
+    with_modern(true) do
+      begin
+        P2P::BattleGame.sandbox do
+          inside = [10, 149, 666].map { |id| $game_switches[id] } + $PokemonGlobal.to_a
+          raise "corte a mitad"
+        end
+      rescue RuntimeError
+      end
+    end
+    assert_equal([false] * 6, inside, "quedan reglas de la partida activas")
+    assert_equal([true, true, true], [10, 149, 666].map { |id| $game_switches[id] })
+    assert_equal([true, true, true], $PokemonGlobal.to_a, "no se restauraron las reglas")
+  ensure
+    $game_switches, $game_variables, $PokemonGlobal = old_s, old_v, old_g
+  end
+
+  # v21 lo llama calc_stats; antes el nivel cambiaba y las estadisticas no.
+  def test_ajustar_el_nivel_recalcula_las_estadisticas_en_v21
+    pkmn = Class.new do
+      attr_accessor :level, :totalhp
+      def initialize; @level = 100; calc_stats; end
+      def calc_stats; @totalhp = @level * 2; end
+    end.new
+    P2P::BattleLink.scale_party([pkmn], 50)
+    assert_equal(100, pkmn.totalhp, "las estadisticas siguen siendo las del nivel 100")
+  end
+
+  # Sin orden ni direcciones de memoria, pero con el contenido.
+  def test_el_hash_lee_etapas_y_datos_de_v21
+    dump = proc { |v| P2P::BattleDigest.dump(v) }
+    assert_equal(dump.call(:ATTACK => 1, :SPEED => 0), dump.call(:SPEED => 0, :ATTACK => 1))
+    assert(dump.call(:ATTACK => 1) != dump.call(:ATTACK => 2), "las etapas no cuentan en el hash")
+  end
+
   def test_interruptores_y_variables_vuelven_y_se_fuerzan
+    with_modern(false) { check_sandbox_de_z }
+  end
+
+  def check_sandbox_de_z
     old_s = $game_switches
     old_v = $game_variables
     begin

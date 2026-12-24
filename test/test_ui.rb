@@ -133,7 +133,13 @@ class TestUi < TinyTest::Case
     assert_equal("LAN/IP", info[:via])
     lineas = P2P::UI.link_lines(rt)
     assert_equal("Latencia: 85 ms", lineas[0])
-    assert(lineas.include?("Su PokePeer: 0.4.0"))
+    # La tarjeta solo tiene sitio para dos lineas con la letra del juego.
+    assert_equal(2, lineas.size)
+    assert_equal(false, P2P::UI.security_label(rt)[0], "LAN/IP no va cifrada")
+    assert_include(P2P::UI.security_label(rt)[1], "sin cifrar")
+    rt.link = Enlace.new
+    assert_equal(true, P2P::UI.security_label(rt)[0], "el enlace por codigos va cifrado")
+    assert_equal(nil, P2P::UI.security_label(Rt.new), "sin conexion no se anuncia nada")
     assert_equal(3, P2P::UI.signal_bars(85))
     assert_equal(4, P2P::UI.signal_bars(10))
     assert_equal(1, P2P::UI.signal_bars(900))

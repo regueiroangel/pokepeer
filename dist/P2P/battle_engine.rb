@@ -142,6 +142,23 @@ module P2P
       @p2p_rng.rand(x)
     end
 
+    # Los menus del jugador local tambien tiran dados (p. ej. la ventana de
+    # datos del movimiento calcula la categoria con pbRandom), y solo en un
+    # juego. Dentro del bloque usan un generador aparte: el compartido no se
+    # mueve y los dos siguen iguales.
+    def p2p_private_rng
+      shared = @p2p_rng
+      current = P2P::BattleRng.current
+      @p2p_rng = P2P::BattleRng.new(shared.state ^ 0x5A5A5A5A)
+      P2P::BattleRng.current = @p2p_rng if current
+      begin
+        yield
+      ensure
+        @p2p_rng = shared
+        P2P::BattleRng.current = current if current
+      end
+    end
+
     # --- Sin efectos permanentes ---------------------------------------------
 
     # Sin experiencia, sin aprender movimientos y sin evolucion.
@@ -226,7 +243,7 @@ module P2P
           mine = {}
           local.each do |i|
             @p2p_turn.mode = :choosing if @p2p_turn
-            choice = p2p_local_command(i)
+            choice = p2p_private_rng { p2p_local_command(i) }
             p2p_forfeit if choice[:kind] == :forfeit
             mine[i] = choice
           end
@@ -426,7 +443,7 @@ module P2P
         p2p_turn_begin
         begin
           if p2p_local?(index)
-            pick = p2p_ui_switch(index, lax, cancancel)
+            pick = p2p_private_rng { p2p_ui_switch(index, lax, cancancel) }
             @p2p_link.send_choice(seq, index, P2P::BattleLink::SWITCH, pick, -1, 0)
             return pick
           end
@@ -494,7 +511,7 @@ module P2P
       begin
         needed.each do |index|
           next unless p2p_local?(index)
-          picks[index] = p2p_ui_switch(index, true, false)
+          picks[index] = p2p_private_rng { p2p_ui_switch(index, true, false) }
           @p2p_link.send_choice(seq, index, P2P::BattleLink::SWITCH, picks[index], -1, 0)
         end
         needed.each do |index|
@@ -826,27 +843,34 @@ module P2P
   # Se instala con alias sobre la clase del combatiente: un include se
   # quedaria DETRAS del metodo de la clase y no lo sobreescribiria.
   module BattlerPerspective
+    # pbTeam y pbOpposingTeam ("tu equipo" / "el equipo rival") son de v21.
+    TEXTS = [:pbThis, :pbTeam, :pbOpposingTeam]
+
     def self.install(klass)
       return false unless klass.method_defined?(:pbThis)
-      unless klass.method_defined?(:p2p_pbThis_canonical)
-        klass.send(:alias_method, :p2p_pbThis_canonical, :pbThis)
-      end
-      klass.class_eval do
-        def pbThis(lowercase = false)
+      TEXTS.each { |name| patch(klass, name) if klass.method_defined?(name) }
+      true
+    end
+
+    def self.patch(klass, name)
+      canonical = "p2p_#{name}_canonical"
+      return if klass.method_defined?(canonical)
+      klass.send(:alias_method, canonical, name)
+      klass.class_eval <<-CODE, __FILE__, __LINE__ + 1
+        def #{name}(lowercase = false)
           battle = @battle
           view = battle && battle.respond_to?(:p2p_view_side) ?
             battle.p2p_view_side(@index) : nil
-          return p2p_pbThis_canonical(lowercase) if view.nil?
+          return #{canonical}(lowercase) if view.nil?
           saved = @index
           begin
             @index = saved ^ 1
-            return p2p_pbThis_canonical(lowercase)
+            return #{canonical}(lowercase)
           ensure
             @index = saved
           end
         end
-      end
-      true
+      CODE
     end
   end
 
@@ -1358,6 +1382,7 @@ module P2P
       end
       if v21 && defined?(P2P::AnilBattle)
         P2P::AnilBattle.patch_scene
+        P2P::AnilBattle.patch_moves
       else
         patch_scene
       end
@@ -1565,7 +1590,9 @@ module P2P
         return "#{name} te reta a un combate aleatorio: cada uno lleva " +
                "#{P2P::RandomTeam::SIZE} Pok\303\251mon al azar, todos a nivel " +
                "#{P2P::BattleLink::RANDOM_LEVEL} y en su \303\272ltima evoluci\303\263n. " +
-               "Los equipos los deciden los dos juegos a la vez (sin objetos de la " +
+               (P2P::Anil.active? ? "Cada juego saca el de su jugador" :
+                                    "Los equipos los deciden los dos juegos a la vez") +
+               " (sin objetos de la " +
                "mochila, sin EXP; tu equipo no se toca). \302\277Aceptas?"
       end
       nivel = info ? info[:level].to_i : 0
@@ -1758,8 +1785,37 @@ module P2P
 
     # Abre el combate con la escena del juego, como pbTrainerBattle
     # (249 - Combate Inverso.rb:146-302), pero con equipos copiados.
+    #
+    # Todo pasa dentro de sandbox, tambien decodificar los equipos y ajustar
+    # el nivel: con las reglas de cada partida (tope de nivel por medallas,
+    # modo sin IV/EV...) cada juego calcularia unas estadisticas distintas.
     def self.run(link)
       setup = link.setup
+      # Aleatorio: tampoco cuenta el interruptor "sin megas" de la partida.
+      extra_off = []
+      extra_off << ::NO_MEGA_EVOLUTION if setup[:random] && Object.const_defined?(:NO_MEGA_EVOLUTION)
+      sandbox(extra_off) { play(link, setup) }
+    rescue Exception => error
+      log("ERROR arrancando o jugando el combate: #{error.class}: #{error.message} | " +
+          (error.backtrace || []).first(6).join(" | "))
+      begin
+        link.report_error("#{error.class}: #{error.message}") if link.busy?
+      rescue Exception
+      end
+      P2P::Loader.tell("No se pudo jugar el combate online (#{error.message}). " +
+                       "Tu equipo no ha cambiado. Detalles en P2P/p2p.log.")
+      0
+    ensure
+      P2P::BattleRng.current = nil
+      # Red de seguridad: el HUD (temporizador, Poke Balls) nunca se queda en
+      # el mapa, aunque la batalla no llegara a empezar o lanzara un error.
+      P2P::BattleHud.close if defined?(P2P::BattleHud)
+      P2P::AnilRandom.clear if defined?(P2P::AnilRandom)
+      link.release! if link
+      Input.update if defined?(Input)
+    end
+
+    def self.play(link, setup)
       host_party = P2P::BattleTeam.decode(setup[:host_team], link.codec)
       guest_party = P2P::BattleTeam.decode(setup[:guest_team], link.codec)
       [host_party, guest_party].each do |party|
@@ -1785,7 +1841,9 @@ module P2P
       remote_trainer = setup[:local_index] == 0 ? guest_trainer : host_trainer
       v21 = defined?(::Battle) && defined?(::Battle::Battler) &&
             defined?(::PokeBattle_Battle) && ::PokeBattle_Battle.equal?(::Battle)
-      mirror = false
+      # Invitado: ve el combate desde su lado (abajo) con un Proxy que espeja
+      # posiciones, textos y ordenes. La simulacion no cambia.
+      mirror = setup[:local_index] == 1
       environment = nil
       if v21
         scene = if defined?(::BattleCreationHelperMethods) &&
@@ -1794,12 +1852,12 @@ module P2P
                 else
                   ::Battle::Scene.new
                 end
-        scene = P2P::SceneMirror::Proxy.new(scene, mirror) if mirror
+        scene = P2P::AnilMirror::Proxy.new(scene) if mirror
         battle = ::P2PLinkBattle.new(scene, host_party, guest_party,
                                     [host_trainer], [guest_trainer])
         battle.p2p_setup(link, :seed => setup[:seed], :local_index => setup[:local_index],
                          :names => { 0 => host_trainer.name, 1 => guest_trainer.name },
-                         :mirror => mirror, :hud => false, :free_mega => false)
+                         :mirror => mirror, :hud => false, :free_mega => setup[:random])
         battle.instance_variable_set(:@internalBattle, false)
         battle.instance_variable_set(:@expGain, false)
         battle.instance_variable_set(:@moneyGain, false)
@@ -1815,9 +1873,6 @@ module P2P
             "fondo #{fondo.inspect}")
       else
         scene = pbNewBattleScene
-        # Invitado: ve el combate desde su lado (abajo) con un Proxy que
-        # espeja posiciones, textos y ordenes. La simulacion no cambia.
-        mirror = setup[:local_index] == 1
         scene = P2P::SceneMirror::Proxy.new(scene, mirror) if mirror
         # Battleback como en un combate NPC: el entorno de ESTE mapa, solo
         # para el fondo (088:1621 pbBackdrop). La simulacion sigue con None.
@@ -1856,45 +1911,22 @@ module P2P
       link.begin!
       log("empieza contra #{remote_trainer.name} (semilla #{setup[:seed]}, indice local #{setup[:local_index]})")
       decision = 0
-      # Aleatorio: tampoco cuenta el interruptor "sin megas" de la partida.
-      extra_off = []
-      extra_off << ::NO_MEGA_EVOLUTION if setup[:random] && Object.const_defined?(:NO_MEGA_EVOLUTION)
-      sandbox(extra_off) do
-        P2P::BattleRng.current = battle.p2p_rng
-        PBTypes.setInverse(false) if defined?(PBTypes) && PBTypes.respond_to?(:setInverse)
-        if v21
-          pbBattleAnimation(bgm, 1, [remote_trainer]) {
-            pbSceneStandby { decision = battle.pbStartBattle }
-          }
-        else
-          pbBattleAnimation(bgm, remote_trainer.trainertype, remote_trainer.name) {
-            pbSceneStandby { decision = battle.pbStartBattle(true) }
-          }
-        end
+      P2P::BattleRng.current = battle.p2p_rng
+      PBTypes.setInverse(false) if defined?(PBTypes) && PBTypes.respond_to?(:setInverse)
+      if v21
+        pbBattleAnimation(bgm, 1, [remote_trainer]) {
+          pbSceneStandby { decision = battle.pbStartBattle }
+        }
+      else
+        pbBattleAnimation(bgm, remote_trainer.trainertype, remote_trainer.name) {
+          pbSceneStandby { decision = battle.pbStartBattle(true) }
+        }
       end
       log("terminado: decision #{decision}, #{link.result ? link.result[:text] : 'sin resultado'}" +
           " (PRNG #{battle.p2p_rng.count} tiradas)")
       @last_result = link.result
       @told = link.result
       decision
-    rescue Exception => error
-      log("ERROR arrancando o jugando el combate: #{error.class}: #{error.message} | " +
-          (error.backtrace || []).first(6).join(" | "))
-      begin
-        link.report_error("#{error.class}: #{error.message}") if link.busy?
-      rescue Exception
-      end
-      P2P::Loader.tell("No se pudo jugar el combate online (#{error.message}). " +
-                       "Tu equipo no ha cambiado. Detalles en P2P/p2p.log.")
-      0
-    ensure
-      P2P::BattleRng.current = nil
-      # Red de seguridad: el HUD (temporizador, Poke Balls) nunca se queda en
-      # el mapa, aunque la batalla no llegara a empezar o lanzara un error.
-      P2P::BattleHud.close if defined?(P2P::BattleHud)
-      P2P::AnilRandom.clear if defined?(P2P::AnilRandom)
-      link.release! if link
-      Input.update if defined?(Input)
     end
 
     def self.trainer_for(info)
@@ -1902,8 +1934,11 @@ module P2P
       name = info["name"].to_s
       name = "Entrenador" if name.empty?
       if defined?(::NPCTrainer) && defined?(::Battle) && !defined?(::PokeBattle_Trainer)
-        type = nil
-        if defined?(P2P::Game) && P2P::Game.respond_to?(:trainer)
+        # El tipo del otro jugador (viaja como numero); si no se reconoce, el
+        # propio, que al menos tiene dibujo.
+        data = P2P::Game.player_metadata_for(info["trainertype"])
+        type = data ? data.trainer_type : nil
+        if type.nil? && defined?(P2P::Game) && P2P::Game.respond_to?(:trainer)
           player = P2P::Game.trainer
           type = player.trainer_type if player && player.respond_to?(:trainer_type)
         end
@@ -1921,16 +1956,13 @@ module P2P
     # lo que el combate escriba (p. ej. 231 - Sistema de Puntos.rb:37-45
     # resta puntos al debilitarse) se descarta, y los interruptores que
     # cambian la logica se fuerzan igual en los dos juegos.
+    #
+    # En Anil (v21) se apagan TODOS: hay muchos que cambian el combate (149
+    # sin IV/EV, 148 inverso, 147 VGC, 666 radical, 155 Mewtwo, el de jefe...)
+    # y ninguno hace falta aqui. Tambien las reglas de P2P::Anil.neutral.
     def self.sandbox(extra_off = [])
       saved_switches = $game_switches
       saved_variables = $game_variables
-      random_was = nil
-      if defined?($PokemonGlobal) && $PokemonGlobal &&
-         $PokemonGlobal.respond_to?(:random_enabled) &&
-         $PokemonGlobal.respond_to?(:random_enabled=)
-        random_was = $PokemonGlobal.random_enabled
-        $PokemonGlobal.random_enabled = false
-      end
       begin
         $game_switches = copy(saved_switches)
         $game_variables = copy(saved_variables)
@@ -1938,6 +1970,7 @@ module P2P
           ids = FORCED_OFF_SWITCHES.dup
           ids.concat(extra_off)
           ids << ::Boss if Object.const_defined?(:Boss) && ::Boss.is_a?(Integer)
+          ids.concat(switches_on($game_switches)) if P2P::Anil.active?
           ids.each do |id|
             begin
               $game_switches[id] = false
@@ -1945,15 +1978,18 @@ module P2P
             end
           end
         end
-        yield
+        P2P::Anil.neutral { yield }
       ensure
         $game_switches = saved_switches
         $game_variables = saved_variables
-        if !random_was.nil? && defined?($PokemonGlobal) && $PokemonGlobal &&
-           $PokemonGlobal.respond_to?(:random_enabled=)
-          $PokemonGlobal.random_enabled = random_was
-        end
       end
+    end
+
+    # Ids de los interruptores encendidos.
+    def self.switches_on(switches)
+      data = switches.instance_variable_get(:@data)
+      return [] unless data.is_a?(Array)
+      (0...data.length).select { |id| data[id] }
     end
 
     # Copia sin Marshal: Game_Switches y Game_Variables guardan todo en

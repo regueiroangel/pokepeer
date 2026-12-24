@@ -69,6 +69,27 @@ class TestGame < TinyTest::Case
     end
   end
 
+  # El rival salia con el dibujo del jugador local y en el menu, como silueta.
+  def test_reconoce_al_protagonista_del_otro_jugador
+    eval('module Essentials; VERSION = "21.1"; end', TOPLEVEL_BINDING)
+    eval <<-RUBY, TOPLEVEL_BINDING
+      module GameData
+        class PlayerMetadata
+          Datos = Struct.new(:trainer_type, :walk_charset)
+          def self.each
+            yield Datos.new(:PLAYER_A, "chico")
+            yield Datos.new(:PLAYER_B, "chica")
+          end
+        end
+      end
+    RUBY
+    id = P2P::Game.trainer_type_id(Struct.new(:trainer_type).new(:PLAYER_B))
+    assert_equal("chica", P2P::Game.player_metadata_for(id).walk_charset)
+    assert_equal(nil, P2P::Game.player_metadata_for(0))
+  ensure
+    GameData.send(:remove_const, :PlayerMetadata)
+  end
+
   def test_la_identidad_del_runtime_lleva_la_version_y_el_entrenador_de_anil
     eval('module Settings; GAME_VERSION = "4.1.1"; end', TOPLEVEL_BINDING)
     eval('module GameData; end', TOPLEVEL_BINDING)

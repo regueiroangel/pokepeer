@@ -71,6 +71,16 @@ module P2P
 
     attr_reader :state, :count
 
+    # Array#sample y Array#shuffle no pasan por rand: usan el generador
+    # global de Ruby, distinto en cada juego. Dentro del bloque, ese generador
+    # sale de una tirada compartida; al acabar vuelve a ser imprevisible.
+    def seed_global
+      ::Kernel.srand(next32)
+      yield
+    ensure
+      ::Kernel.srand
+    end
+
     def initialize(seed)
       value = seed.to_i & MASK
       value = 0x9E3779B9 if value == 0
@@ -127,9 +137,13 @@ module P2P
                       :status, :statusCount, :ability, :item, :type1, :type2,
                       :attack, :defense, :spatk, :spdef, :speed, :level,
                       :stages, :effects, :turncount, :lastMoveUsed,
-                      :fainted] unless const_defined?(:BATTLER_FIELDS)
+                      :fainted,
+                      # Nombres de v21 (Anil); en Z no existen y valen nil.
+                      :types, :turnCount, :ability_id, :item_id,
+                      :lastRegularMoveUsed] unless const_defined?(:BATTLER_FIELDS)
     POKEMON_FIELDS = [:species, :form, :level, :hp, :totalhp, :status,
-                      :statusCount, :item, :ability] unless const_defined?(:POKEMON_FIELDS)
+                      :statusCount, :item, :ability, :ability_id,
+                      :item_id] unless const_defined?(:POKEMON_FIELDS)
 
     # FNV-1a de 32 bits en hexadecimal (8 cifras).
     def self.fnv(text)
@@ -166,6 +180,11 @@ module P2P
       when String then "s" + value.size.to_s + ":" + value
       when Symbol then ":" + value.to_s
       when Array then "[" + value.map { |v| dump(v, depth + 1) }.join(",") + "]"
+      when Hash
+        # v21 guarda asi las etapas y otros datos. Ordenado por el texto de la
+        # clave: el orden de insercion no es parte del estado.
+        pairs = value.map { |k, v| dump(k, depth + 1) + "=" + dump(v, depth + 1) }
+        "{" + pairs.sort.join(",") + "}"
       else
         # Objetos del juego: un dato estable, nunca Object#id (en Ruby 1.8.7
         # todo objeto responde a id y devuelve su object_id, distinto en
@@ -177,6 +196,8 @@ module P2P
           return name + "#" + read(value, :index).to_s
         elsif value.class.method_defined?(:species)
           return name + "#" + read(value, :species).to_s
+        elsif name =~ /\AGameData::/
+          return name + "#" + read(value, :id).to_s
         end
         name
       end
@@ -207,12 +228,20 @@ module P2P
       field = read(battle, :field)
       list << ["campo", [read(battle, :weather), read(battle, :weatherduration),
                          read(battle, :turncount), read(battle, :decision),
-                         read(field, :effects)].map { |v| dump(v) }.join(";")]
+                         read(field, :effects),
+                         read(field, :weather), read(field, :weatherDuration),
+                         read(field, :terrain), read(field, :terrainDuration),
+                         read(battle, :turnCount)].map { |v| dump(v) }.join(";")]
       sides = read(battle, :sides) || []
       [0, 1].each do |i|
         list << ["lado#{i}", dump(read(sides[i], :effects))]
       end
       battlers = read(battle, :battlers) || []
+      # Efectos por posicion de v21 (Deseo, Premonicion...).
+      positions = read(battle, :positions)
+      if positions.is_a?(Array)
+        list << ["pos", positions.map { |pos| dump(read(pos, :effects)) }.join("|")]
+      end
       (0...4).each do |i|
         list << ["b#{i}", battler(battlers[i])]
       end
@@ -514,7 +543,13 @@ module P2P
       party.each do |pkmn|
         next unless pkmn
         pkmn.level = level
-        pkmn.calcStats if pkmn.respond_to?(:calcStats)
+        # v21 (Anil) lo llama calc_stats: sin esto el nivel cambiaba pero las
+        # estadisticas seguian siendo las del nivel original.
+        if pkmn.respond_to?(:calc_stats)
+          pkmn.calc_stats
+        elsif pkmn.respond_to?(:calcStats)
+          pkmn.calcStats
+        end
       end
       party
     end
@@ -661,6 +696,14 @@ module P2P
       @random ? true : false
     end
 
+    # En Z los dos juegos generan los dos equipos con la misma semilla. En
+    # Anil cada juego saca el de su jugador (random_anil.rb) y se mandan como
+    # en un combate normal. El reto dice en los dos casos team=random.
+    def shared_random?
+      return false unless random?
+      !(defined?(P2P::AnilRandom) && P2P::AnilRandom.available?)
+    end
+
     # Reto aleatorio aceptado: hay que generar los dos equipos
     # (BattleGame.generate_random_teams) y darlos con provide_random_teams!.
     def generating?
@@ -749,7 +792,7 @@ module P2P
                             "No se acepto el combate: #{reason}.", false)
         return true
       end
-      if @random
+      if shared_random?
         @nonce_mine = @nonce_source.call.to_i
         transmit(Protocol::BATTLE_ACCEPT, "ok" => 1, "nonce" => @nonce_mine, "reason" => "")
         log("reto #{@battle_id} aceptado; generando los equipos aleatorios")
@@ -1019,7 +1062,7 @@ module P2P
       id = data[0, 4].unpack("N")[0]
       # En :challenging se guarda: el equipo puede llegar antes de que se
       # procese su BATTLE_ACCEPT (depende de como entregue la base).
-      if id != @battle_id || @random || ![:challenging, :exchanging].include?(@state)
+      if id != @battle_id || shared_random? || ![:challenging, :exchanging].include?(@state)
         log("equipo ignorado (id #{id}, estado #{@state})")
         return false
       end
@@ -1127,7 +1170,7 @@ module P2P
         return
       end
       @nonce_peer = values["nonce"].to_i
-      if @random
+      if shared_random?
         @state = :generating
         @deadline = now + EXCHANGE_TIMEOUT
         log("#{peer_name} acepto; generando los equipos aleatorios")
@@ -1357,7 +1400,12 @@ module P2P
       # Blob del equipo local: $Trainer.party por el codec de la base.
       def local_team_blob
         return @team_provider.call if @team_provider
-        if defined?(P2P::AnilRandom) && P2P::AnilRandom.team
+        # Solo si ESTE combate es aleatorio: un equipo al azar que quedara de
+        # un reto rechazado no puede sustituir al del jugador.
+        if @link && @link.random? && defined?(P2P::AnilRandom)
+          unless P2P::AnilRandom.team || P2P::AnilRandom.prepare
+            raise P2P::Error, "no se pudo generar el equipo aleatorio"
+          end
           return P2P::BattleTeam.encode(P2P::AnilRandom.team)
         end
         party = if defined?(P2P::Game)

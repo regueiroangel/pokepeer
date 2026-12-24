@@ -56,6 +56,8 @@ module P2P
       return nil unless choice
       case choice[0]
       when :UseMove
+        # Forcejeo: sin movimientos que elegir el juego registra el -1.
+        return { :kind => AUTO, :a => 0, :b => -1, :c => 0 } if choice[1].to_i < 0
         mega = (@megaEvolution[p2p_side(i)][p2p_owner(i)] == i) ? 1 : 0
         { :kind => MOVE, :a => choice[1].to_i, :b => choice[3].to_i, :c => mega }
       when :SwitchOut
@@ -67,6 +69,36 @@ module P2P
 
     def p2p_ui_switch(index, lax, cancancel)
       pbPartyScreen(index, lax, cancancel)
+    end
+
+    # Mega Aro (pbHasMegaRing en Z). El juego mira la mochila solo para el
+    # indice 0; para el 1 mira los objetos del "entrenador rival", que aqui no
+    # tiene: el invitado no podia megaevolucionar nunca.
+    def pbHasMegaRing?(index)
+      return true unless p2p_local?(index)
+      return true if @p2p_free_mega
+      return false unless defined?($bag) && $bag
+      (@mega_rings || []).any? { |ring| $bag.has?(ring) }
+    end
+
+    # Sentencia con la tabla legendaria: elige el tipo con Array#sample.
+    def pbCalcOptimalType(*args)
+      @p2p_rng.seed_global { super }
+    end
+
+    # Movimientos de 2 a 5 golpes con el Dado Trucado: Array#sample.
+    module SyncedHits
+      def pbNumHits(user, targets)
+        rng = @battle.respond_to?(:p2p_rng) ? @battle.p2p_rng : nil
+        rng ? rng.seed_global { super } : super
+      end
+    end
+
+    def self.patch_moves
+      return false unless defined?(::Battle::Move::HitTwoToFiveTimes)
+      klass = ::Battle::Move::HitTwoToFiveTimes
+      klass.send(:prepend, SyncedHits) unless klass.include?(SyncedHits)
+      true
     end
 
     # v21 no tiene pbCanSwitchLax?: el equivalente es pbCanSwitchIn?.
@@ -111,6 +143,53 @@ module P2P
       end
     end
 
+    # --- Textos vistos por el invitado (escena espejada) ---------------------
+
+    # Presentacion: en el juego "te desafia" siempre el lado 1. Para el
+    # invitado el rival es el lado 0 y sale primero. Solo cambia lo que se ve:
+    # pbSendOut no tira dados ni depende del orden.
+    def pbStartBattleSendOut(send_outs)
+      return super unless p2p_mirror?
+      rival = @player[0].full_name
+      @scene.pbAnimateTrainerIntros if @scene.respond_to?(:pbAnimateTrainerIntros)
+      pbDisplayPaused(p2p_text("{1} te desaf\303\255a!", rival))
+      theirs = send_outs[0].flatten
+      pbDisplayBrief(p2p_text("{1} saca a {2}!", rival, p2p_battler_names(theirs)))
+      pbSendOut(theirs.map { |i| [i, @battlers[i].pokemon] }, true)
+      mine = send_outs[1].flatten
+      pbDisplayBrief(p2p_text("Adelante, {1}!", p2p_battler_names(mine)))
+      pbSendOut(mine.map { |i| [i, @battlers[i].pokemon] }, true)
+    end
+
+    def p2p_battler_names(indices)
+      indices.map { |i| @battlers[i].name }.join(" y ")
+    end
+
+    # "Regresa!" / "X retiro a Y" y "Te toca!" / "X saco a Y": el juego elige
+    # el texto preguntando si el Pokemon es del jugador.
+    def pbMessageOnRecall(*args)
+      p2p_own_view { super }
+    end
+
+    def pbMessagesOnReplace(*args)
+      p2p_own_view { super }
+    end
+
+    # Solo mientras se escribe uno de esos textos; en el resto del combate
+    # "el jugador" es el anfitrion en los dos juegos.
+    def pbOwnedByPlayer?(index)
+      return super unless @p2p_own_view
+      (index & 1) == 1
+    end
+
+    def p2p_own_view
+      saved = @p2p_own_view
+      @p2p_own_view = p2p_mirror?
+      yield
+    ensure
+      @p2p_own_view = saved
+    end
+
     # En combate individual @battlers[2]/[3] son nil; el pbCanShowCommands? de
     # v21 mira .isCommander? antes de comprobar nil.
     def pbCanShowCommands?(index)
@@ -151,6 +230,280 @@ module P2P
       true
     rescue Exception
       false
+    end
+  end
+
+  # Espejo de la escena del invitado en v21 (la idea esta explicada en
+  # P2P::SceneMirror, battle_engine.rb). Cambia lo que es propio de v21:
+  #   * los objetivos llegan en Arrays, a veces dentro de otros Arrays
+  #     ([[combatiente, PS, eficacia], ...]). Un Array tambien responde a
+  #     :index (busca un elemento), y tomarlo por un combatiente paraba el
+  #     combate en el primer ataque: por eso se apago el espejo en beta.6;
+  #   * hay muchos mas metodos con indice, y los plugins del juego anaden
+  #     otros. Se reconocen por el nombre de sus parametros (idxBattler,
+  #     idxTarget, side...), que en v21 es siempre el mismo;
+  #   * el combatiente pregunta por su lado con opposes? y pbOwnedByPlayer?.
+  # Los indices de pantalla nunca salen de la escena: lo que vuelve al motor
+  # se traduce otra vez al indice canonico.
+  module AnilMirror
+    INDEX_NAME = /\A_?(idx(Battler|User|Target|Switcher|Side|A\z|B\z)|battler_?index\z|side\z)/i
+
+    # Los conocidos van ademas en una tabla: un plugin puede envolverlos con
+    # *args o con otro nombre de parametro.
+    INDEX_ARGS = SceneMirror::Proxy::INDEX_ARGS.merge(
+      :pbSideSize => [0],
+      :pbChangePokemon => [0],
+      :pbRefreshOne => [0],
+      :pbSelectBattler => [0],
+      :pbShowPartyLineup => [0],
+      :pbHideCaptureBall => [0],
+      :pbSwapBattlerSprites => [0, 1],
+      :pbShowMegaEvolution => [0],
+      :pbShowPrimalReversion => [0],
+      :pbRevertBattlerStart => [0],
+      :pbAnimateSubstitute => [0],
+      :pbUpdateSubstituteSprite => [0]
+    )
+
+    # Solo comparan lados: con los indices de pantalla ya responden bien.
+    RELATIVE = [:opposes?, :pbOwnedByPlayer?, :nearBattlers?]
+
+    def self.flip(value)
+      value.is_a?(Integer) && value >= 0 ? value ^ 1 : value
+    end
+
+    def self.battler?(value)
+      return false if value.nil? || value.is_a?(Array) || value.is_a?(Integer) ||
+                      value.is_a?(String) || value.is_a?(Symbol)
+      value.respond_to?(:pokemonIndex) && value.respond_to?(:index)
+    end
+
+    # Combatientes del motor -> de pantalla, tambien dentro de Arrays. Un
+    # Array sin combatientes se devuelve tal cual (el mismo objeto).
+    def self.wrap(value)
+      if value.is_a?(Array)
+        list = value.map { |x| wrap(x) }
+        same = true
+        list.each_with_index { |x, i| same = false unless x.equal?(value[i]) }
+        return same ? value : list
+      end
+      return value if value.is_a?(SceneMirror::Battler) || !battler?(value)
+      Battler.new(value, flip(value.index))
+    end
+
+    # Lo contrario, para lo que la escena manda al motor.
+    def self.unwrap(value)
+      return value.battler if value.is_a?(SceneMirror::Battler)
+      return value unless value.is_a?(Array)
+      list = value.map { |x| unwrap(x) }
+      same = true
+      list.each_with_index { |x, i| same = false unless x.equal?(value[i]) }
+      same ? value : list
+    end
+
+    # Posiciones de los argumentos que son un indice de combatiente o de lado.
+    def self.index_positions(object, method)
+      return [] if RELATIVE.include?(method)
+      found = (INDEX_ARGS[method] || []).dup
+      object.method(method).parameters.each_with_index do |entry, i|
+        break unless entry[0] == :req || entry[0] == :opt
+        found << i if entry[1].to_s =~ INDEX_NAME && !found.include?(i)
+      end
+      found
+    rescue NameError
+      found || []
+    end
+
+    # Sin el argumento, el motor supone 0 (el lado del jugador): en pantalla
+    # el lado del jugador es el del invitado.
+    def self.fill_default(object, method, args, positions)
+      return args unless positions.include?(args.size)
+      entry = object.method(method).parameters[args.size]
+      return args unless entry && entry[0] == :opt && entry[1].to_s =~ /\Aidx/
+      args + [0]
+    rescue NameError
+      args
+    end
+
+    # Los plugins preguntan con defined?(@scene.metodo), que no usa
+    # respond_to? sino respond_to_missing?.
+    class Battler < SceneMirror::Battler
+      def respond_to_missing?(method, include_private = false)
+        @battler.respond_to?(method, include_private)
+      end
+
+      def opposes?(other = 0)
+        other = other.index if other.respond_to?(:index)
+        (index & 1) != (other & 1)
+      end
+
+      def pbOwnedByPlayer?
+        (index & 1) == 0
+      end
+
+      def idxOwnSide
+        index & 1
+      end
+
+      def idxOpposingSide
+        (index & 1) ^ 1
+      end
+
+      def battle
+        View.new(@battler.battle)
+      end
+
+      def ==(other)
+        other = other.battler if other.is_a?(SceneMirror::Battler)
+        @battler.equal?(other)
+      end
+
+      def method_missing(method, *args, &block)
+        args = args.map { |arg| AnilMirror.unwrap(arg) }
+        AnilMirror.wrap(@battler.send(method, *args, &block))
+      end
+    end
+
+    # Array del combate que se consulta por indice de combatiente o de lado.
+    class Flipped
+      def initialize(list)
+        @list = list
+      end
+
+      def [](index)
+        @list[AnilMirror.flip(index)]
+      end
+
+      def []=(index, value)
+        @list[AnilMirror.flip(index)] = value
+      end
+
+      def respond_to?(method, include_private = false)
+        super || @list.respond_to?(method, include_private)
+      end
+
+      def method_missing(method, *args, &block)
+        @list.send(method, *args, &block)
+      end
+    end
+
+    class View < SceneMirror::View
+      def respond_to_missing?(method, include_private = false)
+        @battle.respond_to?(method, include_private)
+      end
+
+      def battlers
+        real = @battle.battlers
+        (0...real.size).map do |screen|
+          battler = real[AnilMirror.flip(screen)]
+          battler ? Battler.new(battler, screen) : nil
+        end
+      end
+
+      # La escena que pide la propia escena es la de verdad, sin traducir.
+      def scene
+        scene = @battle.scene
+        scene.is_a?(SceneMirror::Proxy) ? scene.scene : scene
+      end
+
+      def choices
+        Flipped.new(@battle.choices)
+      end
+
+      def positions
+        Flipped.new(@battle.positions)
+      end
+
+      def sides
+        Flipped.new(@battle.sides)
+      end
+
+      def pbPlayerBattlerCount
+        allSameSideBattlers(0).size
+      end
+
+      def allOtherSideBattlers(index = 0)
+        AnilMirror.wrap(super(index))
+      end
+
+      def allSameSideBattlers(index = 0)
+        AnilMirror.wrap(super(index))
+      end
+
+      def pbGetOpposingIndicesInOrder(index)
+        super(index).map { |i| AnilMirror.flip(i) }
+      end
+
+      def method_missing(method, *args, &block)
+        positions = AnilMirror.index_positions(@battle, method)
+        args = AnilMirror.fill_default(@battle, method, args, positions)
+        args = args.map { |arg| AnilMirror.unwrap(arg) }
+        positions.each { |i| args[i] = AnilMirror.flip(args[i]) if i < args.size }
+        if block
+          shown = block
+          block = proc { |*items| shown.call(*items.map { |x| AnilMirror.wrap(x) }) }
+        end
+        AnilMirror.wrap(super(method, *args, &block))
+      end
+    end
+
+    # @sprites de la escena visto desde el motor (Battler#battlerSprite).
+    class Sprites
+      NAME = /\A(pokemon|shadow|dataBox|abilityBar|substitute)_(\d+)\z/
+
+      def initialize(sprites)
+        @sprites = sprites
+      end
+
+      def [](name)
+        @sprites[screen(name)]
+      end
+
+      def []=(name, value)
+        @sprites[screen(name)] = value
+      end
+
+      def screen(name)
+        found = NAME.match(name.to_s)
+        found ? "#{found[1]}_#{found[2].to_i ^ 1}" : name
+      end
+
+      def respond_to?(method, include_private = false)
+        super || @sprites.respond_to?(method, include_private)
+      end
+
+      def method_missing(method, *args, &block)
+        @sprites.send(method, *args, &block)
+      end
+    end
+
+    class Proxy < SceneMirror::Proxy
+      def initialize(scene)
+        super(scene, true)
+      end
+
+      def respond_to_missing?(method, include_private = false)
+        @scene.respond_to?(method, include_private)
+      end
+
+      def sprites
+        Sprites.new(@scene.sprites)
+      end
+
+      def pbStartBattle(battle)
+        @scene.pbStartBattle(View.new(battle))
+      end
+
+      def pbChooseTarget(index, *args)
+        AnilMirror.flip(@scene.pbChooseTarget(AnilMirror.flip(index), *args))
+      end
+
+      def method_missing(method, *args, &block)
+        positions = AnilMirror.index_positions(@scene, method)
+        args = args.map { |arg| AnilMirror.wrap(arg) }
+        positions.each { |i| args[i] = AnilMirror.flip(args[i]) if i < args.size }
+        @scene.send(method, *args, &block)
+      end
     end
   end
 end

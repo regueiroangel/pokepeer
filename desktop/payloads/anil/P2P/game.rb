@@ -65,12 +65,29 @@ module P2P
         value = trainer.trainertype
       end
       return 0 if value.nil?
+      type_number(value)
+    end
+
+    def self.type_number(value)
       return value if value.is_a?(Integer)
       text = value.to_s
       return text.to_i if text =~ /\A\d+\z/
       n = 2166136261
       text.each_byte { |byte| n = ((n ^ byte) * 16777619) & 0xFFFFFFFF }
       n & 0xFFFF
+    end
+
+    # Lo contrario en v21: los datos del protagonista (GameData::PlayerMetadata:
+    # trainer_type, walk_charset) cuyo tipo da ese numero, o nil.
+    def self.player_metadata_for(number)
+      return nil unless modern? && defined?(::GameData) &&
+                        ::GameData.const_defined?(:PlayerMetadata)
+      ::GameData::PlayerMetadata.each do |data|
+        return data if type_number(data.trainer_type) == number.to_i
+      end
+      nil
+    rescue Exception
+      nil
     end
 
     def self.gender(trainer)

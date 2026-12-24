@@ -2,6 +2,69 @@
 
 Todas las versiones publicadas son **betas de prueba**. Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.5.0-beta.9] - 2026-12-24
+
+No es compatible con 0.5.0-beta.8: cambian el hash de cada turno y el formato de
+los Pokémon de Añil. Los dos jugadores tienen que actualizar.
+
+### Corregido
+
+**Conexión**
+- **Versiones distintas de PokePeer:** el saludo no comparaba la versión del mod
+  y dejaba conectar, por ejemplo, una beta.1 con una beta.8. Ahora se rechaza y
+  los dos ven qué versión tiene cada uno.
+- **Motivo del rechazo en la conexión por código:** el invitado veía «el otro
+  jugador cerró el enlace» en vez del motivo. Lo que llega justo antes del cierre
+  ya no se pierde.
+- **Menú Online:** por LAN/IP decía «Conexión directa y cifrada», y no lo es.
+  Ahora dice «LAN/IP: conexión sin cifrar». En Añil el otro jugador salía como
+  una silueta y ahora sale con su personaje.
+
+**Intercambio en Añil**
+- **No funcionaba:** al revisar la oferta fallaba con `undefined method 'to_i'
+  for :SHADOWBALL:Symbol`.
+- **Datos que se perdían al cambiar de partida:** menta, chapas, habilidad
+  oculta o forzada, súper variocolor, forma fijada, cintas, marcas, concursos,
+  contadores de evolución y otros. Ahora viajan todos.
+- **Modo Random, Nuzlocke y tope de nivel:** las reglas de una partida ya no
+  cambian el Pokémon que se manda o se recibe. Si el Pokémon supera el tope de
+  nivel del otro, se rechaza con el motivo, porque perdería niveles al recibirlo.
+  Tampoco se puede ofrecer uno caído en el Nuzlocke ni uno que el juego no deje
+  intercambiar.
+- **Partida sin guardar nunca:** avisa de que hay que guardarla antes.
+- Si el otro cancela, o su Pokémon no vale, mientras eliges el tuyo, ahora ves el
+  motivo (también en Z).
+
+**Combate en Añil**
+- **Desincronizaciones:** los menús propios, el objetivo automático, Dado Trucado
+  y los `Array#sample` del motor gastaban o esquivaban el azar compartido.
+- **«Todos a nivel 50/100»** cambiaba el nivel pero no las estadísticas.
+- **Megaevolución:** el invitado no podía megaevolucionar.
+- **Forcejeo:** sin PP en ningún movimiento, la elección no era válida.
+- **Reglas de cada partida:** los interruptores, el tope de nivel, el Modo Random
+  y el Nuzlocke ya no influyen en el combate, y perder no gasta vidas.
+- **Modo aleatorio:** solo quien retaba llevaba equipo al azar, y ese equipo podía
+  colarse en el siguiente combate normal. Ahora lo llevan los dos y solo en ese
+  combate.
+- **El hash de cada turno** no miraba varios datos propios de v21 (tipos,
+  habilidad, objeto, clima, terreno, efectos de posición), así que una
+  desincronización podía pasar desapercibida.
+- **Pantalla del invitado:** veía el combate desde el lado del anfitrión, con su
+  propio Pokémon arriba y llamado «rival». Vuelve el espejo apagado en beta.6: lo
+  suyo sale abajo y de espaldas, y los textos hablan desde su lado. Lo que parecía
+  un cuelgue era un error al recibir la lista de objetivos de cada ataque.
+- El rival sale con su tipo de entrenador.
+
+### Pruebas
+- **442 tests en verde** (22 nuevos).
+- Prueba real con dos `Game.exe` de Añil en un mismo PC, por LAN y con Wine:
+  combates con partidas muy distintas (9 medallas y Nuzlocke contra ninguna) y
+  megaevolución, Forcejeo, modo aleatorio, rendición, caída a mitad de combate,
+  intercambio completo con evolución, rechazo por tope de nivel y menú Online.
+- En Pokémon Z, varios turnos de un combate entre dos instancias, con hashes
+  iguales.
+- Sin probar: dos PCs en redes distintas y el intercambio de Z dentro del juego.
+
 ## [0.5.0-beta.8] - 2026-12-24
 
 ### Corregido

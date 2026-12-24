@@ -95,15 +95,23 @@ module P2P
     def self.receive_problem(pkmn)
       return "es un huevo (los huevos no se pueden intercambiar)" if egg?(pkmn)
       return "es un Pokemon oscuro" if shadow?(pkmn)
+      return P2P::Anil.receive_problem(pkmn) if anil?
       nil
     end
 
+    def self.anil?
+      defined?(P2P::Anil) && P2P::Anil.active? ? true : false
+    end
+
+    # @eggsteps es de v16 (Z); v21 (Anil) usa @steps_to_hatch.
     def self.egg?(pkmn)
-      pkmn.instance_variable_get("@eggsteps").to_i > 0
+      pkmn.instance_variable_get("@eggsteps").to_i > 0 ||
+        pkmn.instance_variable_get("@steps_to_hatch").to_i > 0
     end
 
     def self.shadow?(pkmn)
       return !!pkmn.isShadow? if pkmn.respond_to?(:isShadow?)
+      return !!pkmn.shadowPokemon? if pkmn.respond_to?(:shadowPokemon?)
       !!pkmn.instance_variable_get("@shadow")
     rescue Exception
       false
@@ -630,6 +638,8 @@ module P2P
         return "no hay Pokemon en ese hueco" if pkmn.nil?
         return "los huevos no se pueden intercambiar" if Trade.egg?(pkmn)
         return "los Pokemon oscuros no se pueden intercambiar" if Trade.shadow?(pkmn)
+        problem = Trade.anil? ? P2P::Anil.offer_problem(pkmn) : nil
+        return problem if problem
         able = 0
         party.each_with_index do |other, i|
           next if i == slot || other.nil? || Trade.egg?(other)
@@ -743,7 +753,12 @@ module P2P
         end
         received = PokemonCodec.decode(data["received"])
         # Como pbStartTrade: 2 = intercambiado (147 - PScreen_Trading.rb:203).
-        received.instance_variable_set("@obtainMode", 2)
+        if received.respond_to?(:obtain_method=)   # v21
+          received.obtain_method = 2
+          received.traded = true if received.respond_to?(:traded=)
+        else
+          received.instance_variable_set("@obtainMode", 2)
+        end
         place = nil
         slot_place = [:party, data["slot"].to_i]
         if have_given

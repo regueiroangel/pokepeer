@@ -315,17 +315,14 @@ module P2P
             @status = "No se pudo generar el equipo aleatorio de este juego."
             return
           end
-          nivel = 50
-        else
-          return battle_challenge_random(link)
         end
+        return battle_challenge_random(link)
       end
       if link.challenge!(nivel)
         @status = "Reto enviado a #{link.peer_name}" +
                   (nivel.to_i > 0 ? " (todos a nivel #{nivel})" : "") +
                   ". Esperando respuesta...\nSi acepta, el combate empieza solo."
       else
-        P2P::AnilRandom.clear if defined?(P2P::AnilRandom)
         @status = link.result ? link.result[:text].to_s : "no se pudo retar"
       end
     end

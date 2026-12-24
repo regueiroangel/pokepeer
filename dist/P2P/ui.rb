@@ -263,6 +263,18 @@ module P2P
       1
     end
 
+    # Texto del candado: [cifrada?, texto], o nil sin conexion. Solo el enlace
+    # por codigos va cifrado; por LAN o IP:puerto los datos viajan tal cual.
+    def self.security_label(runtime, state = nil)
+      state ||= link_state(runtime)
+      return nil if state == :offline || state == :closed
+      if runtime.respond_to?(:link) && runtime.link
+        [true, "Conexi\303\263n directa y cifrada"]
+      else
+        [false, "LAN/IP: conexi\303\263n sin cifrar"]
+      end
+    end
+
     # Lineas de detalle de la tarjeta de enlace segun el estado.
     def self.link_lines(runtime, state = nil)
       state ||= link_state(runtime)
@@ -273,7 +285,8 @@ module P2P
         if info
           lines << (info[:latency] ? "Latencia: #{info[:latency]} ms" : "Latencia: midiendo...")
           lines << "V\303\255a: #{info[:via]}"
-          lines << "Su PokePeer: #{info[:mod]}" unless info[:mod].empty?
+          # La version no se repite: la de los dos es la misma (el saludo
+          # rechaza otra) y ya sale en la cabecera del menu.
         end
         lines
       when :offline
@@ -462,6 +475,8 @@ if defined?(Sprite) && defined?(Bitmap) && defined?(Viewport) && defined?(Color)
       # Charset del otro jugador por su tipo de entrenador (viaja en HELLO):
       # el de la entrada PlayerX de metadata.txt con ese tipo.
       def self.charset_for(trainertype)
+        data = P2P::Game.player_metadata_for(trainertype)
+        return data.walk_charset if data && !data.walk_charset.to_s.empty?
         return nil unless defined?(pbGetMetadata) && defined?(MetadataPlayerA)
         8.times do |i|
           meta = nil
@@ -696,7 +711,7 @@ if defined?(Sprite) && defined?(Bitmap) && defined?(Viewport) && defined?(Color)
       #   |      Corta la conexion    |  Via: enlace directo             |
       #   |  ...  franja de fondo pixel: montanas, ciudad y torre  ...    |
       #   | [ descripcion de la opcion o mensaje del menu ]               |
-      #   | candado Conexion directa y cifrada         [C] Aceptar [X] .. |
+      #   | candado y tipo de conexion                 [C] Aceptar [X] .. |
       #   +--------------------------------------------------------------+
       # Los paneles son translucidos: el cielo y la ciudad se ven a traves.
       # -----------------------------------------------------------------------
@@ -945,6 +960,7 @@ if defined?(Sprite) && defined?(Bitmap) && defined?(Viewport) && defined?(Color)
           return if !force && sig == @link_sig
           @link_sig = sig
           @state = state
+          draw_lock if @lock_bitmap
           live = (state == :connected || state == :reconnecting) ? info : nil
           draw_pill(state)
           ensure_peer(live)
@@ -1107,15 +1123,28 @@ if defined?(Sprite) && defined?(Bitmap) && defined?(Viewport) && defined?(Color)
             P2P::UI.text(b, key, x, 1, 22, [40, 40, 48, 255], nil, 1)
             x -= 16
           end
-          # Candado: la partida va cifrada de extremo a extremo.
-          lock = P2P::UI.color(SOFT)
-          b.fill_rect(20, 13, 12, 9, lock)
-          b.fill_rect(22, 7, 2, 6, lock)
-          b.fill_rect(28, 7, 2, 6, lock)
-          b.fill_rect(22, 6, 8, 2, lock)
-          b.fill_rect(25, 16, 2, 3, P2P::UI.color(INK))
-          P2P::UI.text(b, "Conexi\303\263n directa y cifrada", 38, 1, 260, SOFT, SOFT_SH)
           add(:hints, b, 0, @h - 30, 10)
+          @lock_bitmap = own_bitmap(260, 28)
+          add(:lock, @lock_bitmap, 16, @h - 30, 11)
+          draw_lock
+        end
+
+        # Candado cerrado (cifrada) o abierto (LAN/IP); nada sin conexion.
+        def draw_lock
+          label = P2P::UI.security_label(@runtime)
+          return if @lock_drawn == [label]
+          @lock_drawn = [label]
+          b = @lock_bitmap
+          b.clear
+          return unless label
+          lock = P2P::UI.color(SOFT)
+          b.fill_rect(4, 13, 12, 9, lock)
+          b.fill_rect(6, 7, 2, 6, lock)
+          b.fill_rect(12, 7, 2, label[0] ? 6 : 3, lock)
+          b.fill_rect(6, 6, 8, 2, lock)
+          b.fill_rect(9, 16, 2, 3, P2P::UI.color(INK))
+          P2P::UI.font(b, :small)
+          P2P::UI.text(b, label[1], 22, 1, 236, SOFT, SOFT_SH)
         end
 
         # --- bucle -------------------------------------------------------------
@@ -1250,6 +1279,7 @@ if defined?(Sprite) && defined?(Bitmap) && defined?(Viewport) && defined?(Color)
           @sprites[:message].y = @msg_y + ((1 - m) * 40).to_i
           @sprites[:message].opacity = (255 * m).to_i
           @sprites[:hints].opacity = (255 * m).to_i
+          @sprites[:lock].opacity = (255 * m).to_i
         end
 
         # Fundido de salida antes de volver al mapa.

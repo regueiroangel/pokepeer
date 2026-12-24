@@ -104,25 +104,134 @@ class TestBattleAnil < TinyTest::Case
     battle
   end
 
+  # Combatiente y combate minimos con la API de v21.
+  class MirrorBattler
+    attr_reader :index, :pokemonIndex, :battle, :name
+    attr_accessor :hp
+
+    def initialize(battle, index, name)
+      @battle, @index, @name, @pokemonIndex, @hp = battle, index, name, 0, 100
+    end
+
+    def opposes?(other = 0)
+      other = other.index if other.respond_to?(:index)
+      (@index & 1) != (other & 1)
+    end
+
+    def pbOwnedByPlayer?; !opposes?; end
+    def pbDirectOpposing; @battle.battlers[@index ^ 1]; end
+  end
+
+  class MirrorBattle
+    attr_accessor :battlers, :choices, :scene
+
+    def initialize
+      @battlers = [MirrorBattler.new(self, 0, "Host"), MirrorBattler.new(self, 1, "Guest")]
+      @choices = [:host, :guest]
+    end
+
+    def player; [:host]; end
+    def opponent; [:guest]; end
+    def opposes?(a, b = 0); (a & 1) != (b & 1); end
+    def pbParty(i); (i & 1) == 0 ? [:p_host] : [:p_guest]; end
+    def pbGetOwnerName(idxBattler); opposes?(idxBattler) ? "Leo" : "Alex"; end
+    def pbAbleCount(idxBattler = 0); opposes?(idxBattler) ? 2 : 5; end
+    def allOtherSideBattlers(idxBattler = 0); [@battlers[(idxBattler & 1) ^ 1]]; end
+    def pbGetOpposingIndicesInOrder(idxBattler); [(idxBattler & 1) ^ 1]; end
+    def pbMoveCanTarget?(idxUser, idxTarget, _data); [idxUser, idxTarget]; end
+  end
+
   class FakeV21MirrorScene
-    attr_reader :command_index, :sent_out, :changed, :party_index
-    def pbCommandMenu(index, _first); @command_index = index; 0; end
-    def pbPartyScreen(index, _lax, _cancel); @party_index = index; 0; end
-    def pbSendOutBattlers(list, _start); @sent_out = list; end
-    def pbChangePokemon(index, _pkmn); @changed = index; end
+    attr_reader :calls, :battle, :sprites
+
+    def initialize
+      @calls = []
+      @sprites = { "pokemon_0" => :abajo, "pokemon_1" => :arriba, "messageWindow" => :texto }
+    end
+
+    def pbStartBattle(battle); @battle = battle; end
+    def pbCommandMenu(idxBattler, _first); @calls << idxBattler; 0; end
+    # Como si un plugin lo envolviera con otro nombre de parametro.
+    def pbPartyScreen(idx, *_args); @calls << idx; 0; end
+    def pbSendOutBattlers(list, _start = false); @calls << list; end
+    def pbChangePokemon(idxBattler, _pkmn); @calls << idxBattler; end
+    def pbShowPartyLineup(side, _full = false); @calls << side; end
+    def pbItemMenu(*args); @calls << args[0]; end
+    def pbAnimation(_move, user, targets, hitNum = 0); @calls << [user, targets, hitNum]; end
+    def pbHitAndHPLossAnimation(targets); @calls << targets; end
+    def pbChooseTarget(idxBattler, _data); @calls << idxBattler; idxBattler ^ 1; end
+  end
+
+  def mirror
+    @scene = FakeV21MirrorScene.new
+    @proxy = P2P::AnilMirror::Proxy.new(@scene)
+    @battle = MirrorBattle.new
+    @battle.scene = @proxy
+    @proxy.pbStartBattle(@battle)
+    @scene.battle
   end
 
   def test_espejo_v21_mapea_los_indices_de_la_escena
-    scene = FakeV21MirrorScene.new
-    proxy = P2P::SceneMirror::Proxy.new(scene, true)
-    proxy.pbCommandMenu(1, true)
-    assert_equal(0, scene.command_index, "el menu del invitado debe pedir el indice 0")
-    proxy.pbPartyScreen(1, false, false)
-    assert_equal(0, scene.party_index, "la pantalla de equipo debe pedir el indice 0")
-    proxy.pbSendOutBattlers([[1, :pkmn]], false)
-    assert_equal([[0, :pkmn]], scene.sent_out, "el envio debe espejar el indice")
-    proxy.pbChangePokemon(1, :pkmn)
-    assert_equal(0, scene.changed, "el cambio de sprite debe espejar el indice")
+    mirror
+    @proxy.pbCommandMenu(1, true)
+    @proxy.pbPartyScreen(1, false, false)
+    @proxy.pbSendOutBattlers([[1, :pkmn]], false)
+    @proxy.pbChangePokemon(1, :pkmn)
+    @proxy.pbShowPartyLineup(0)
+    @proxy.pbItemMenu(1, true)
+    assert_equal([0, 0, [[0, :pkmn]], 0, 1, 0], @scene.calls)
+    assert_equal(1, @proxy.pbChooseTarget(0, nil))
+    assert_equal(1, @scene.calls.last, "la escena recibe el indice de pantalla")
+  end
+
+  # El fallo de beta.6: Array responde a :index y los objetivos son un Array.
+  def test_espejo_v21_traduce_los_objetivos_dentro_de_arrays
+    mirror
+    host, guest = @battle.battlers
+    @proxy.pbAnimation(:TACKLE, guest, [host], 1)
+    user, targets, hit = @scene.calls.last
+    assert_equal([0, "Guest"], [user.index, user.name])
+    assert_equal([1, "Host"], [targets[0].index, targets[0].name])
+    assert_equal(1, hit, "el numero de golpe no es un indice")
+    @proxy.pbHitAndHPLossAnimation([[host, 80, 1], [guest, 90, 0]])
+    datos = @scene.calls.last
+    assert_equal([[1, 80, 1], [0, 90, 0]], datos.map { |b, hp, e| [b.index, hp, e] })
+    @proxy.pbHitAndHPLossAnimation(vacio = [])
+    assert(@scene.calls.last.equal?(vacio))
+  end
+
+  def test_espejo_v21_el_combate_que_ve_la_escena
+    view = mirror
+    assert_equal(["Guest", "Host"], view.battlers.map { |b| b.name })
+    assert_equal([0, 1], view.battlers.map { |b| b.index })
+    assert_equal([[:guest], [:host]], [view.player, view.opponent])
+    assert_equal([:p_guest], view.pbParty(0))
+    assert_equal("Leo", view.pbGetOwnerName(0))
+    assert_equal([2, 2, 5], [view.pbAbleCount, view.pbAbleCount(0), view.pbAbleCount(1)])
+    assert_equal([false, true], [view.opposes?(0), view.opposes?(1)])
+    assert_equal([1], view.pbGetOpposingIndicesInOrder(0))
+    assert_equal([1, 0], view.pbMoveCanTarget?(0, 1, nil))
+    assert_equal([[1, "Host"]], view.allOtherSideBattlers(0).map { |b| [b.index, b.name] })
+    assert_equal([:guest, :host], [view.choices[0], view.choices[1]])
+    assert(view.scene.equal?(@scene), "la escena no se traduce a si misma")
+  end
+
+  def test_espejo_v21_el_combatiente_que_ve_la_escena
+    mine, theirs = mirror.battlers
+    assert_equal([true, false], [mine.pbOwnedByPlayer?, theirs.pbOwnedByPlayer?])
+    assert_equal([false, true], [mine.opposes?, theirs.opposes?])
+    assert(theirs.opposes?(mine))
+    assert_equal([1, "Host"], [mine.pbDirectOpposing.index, mine.pbDirectOpposing.name])
+    assert_equal([:guest], mine.battle.player)
+    mine.hp = 40
+    assert_equal(40, @battle.battlers[1].hp)
+    assert(mine == @battle.battlers[1])
+  end
+
+  def test_espejo_v21_sprites_pedidos_por_el_motor
+    mirror
+    assert_equal(:abajo, @battle.scene.sprites["pokemon_1"])
+    assert_equal(:texto, @battle.scene.sprites["messageWindow"])
   end
 
   def test_lockstep_v21_con_elecciones_simbolo
@@ -167,6 +276,72 @@ class TestBattleAnil < TinyTest::Case
     end
     assert_equal([1, 1], results[:a])
     assert_equal([1, 1], results[:b])
+  end
+
+  # Sin movimientos con PP el juego registra Forcejeo con indice -1: el otro
+  # lado lo rechazaba y el combate acababa como "desincronizacion".
+  def test_v21_forcejeo
+    battle_a, battle_b, = run_v21(one("Alfa", 1, 60, 80), one("Beta", 2, 60, 70)) do |battle|
+      [0, 1].each { |i| battle.battlers[i].pbInitialize(battle.pbParty(i)[0], 0) }
+      def battle.pbFightMenu(i); pbAutoChooseMove(i); true; end
+      battle.pbCommandPhase
+    end
+    [battle_a, battle_b].each do |battle|
+      assert_equal([[:UseMove, -1], [:UseMove, -1]],
+                   [0, 1].map { |i| battle.choices[i][0, 2] })
+    end
+  end
+
+  # Un menu que tira dados (datos del movimiento) solo en un juego.
+  def test_v21_los_menus_locales_no_mueven_el_prng_compartido
+    battle_a, battle_b, = run_v21(one("Alfa", 1, 60, 80), one("Beta", 2, 60, 70)) do |battle|
+      [0, 1].each { |i| battle.battlers[i].pbInitialize(battle.pbParty(i)[0], 0) }
+      def battle.pbCommandMenu(i, first = true)
+        3.times { pbRandom(100) } if i == 1
+        0
+      end
+      battle.pbCommandPhase
+    end
+    assert_equal(battle_a.p2p_rng.state, battle_b.p2p_rng.state, "el menu movio el PRNG")
+    assert_equal(battle_a.p2p_rng.count, battle_b.p2p_rng.count)
+  end
+
+  class FakeBag
+    def initialize(*items); @items = items; end
+    def has?(item); @items.include?(item); end
+  end
+
+  # El juego solo mira la mochila para el indice 0: el invitado no podia.
+  def test_v21_mega_aro_del_invitado
+    old = $bag
+    make_links(:team_a => one("Alfa", 1, 60, 80), :team_b => one("Beta", 2, 60, 70))
+    make_ready
+    guest = make_v21_battle(@link_b, proc {})
+    guest.instance_variable_set(:@mega_rings, [:MEGARING])
+    $bag = FakeBag.new(:MEGARING)
+    assert(guest.pbHasMegaRing?(1), "el invitado tiene Mega Aro y no puede megaevolucionar")
+    $bag = FakeBag.new
+    assert(!guest.pbHasMegaRing?(1), "sin Mega Aro no se puede")
+  ensure
+    $bag = old
+  end
+
+  # Array#sample usa el generador global de Ruby, distinto en cada juego.
+  def test_v21_dado_trucado_da_los_mismos_golpes
+    move_class = Class.new do
+      def initialize(battle); @battle = battle; end
+      def pbNumHits(_user, _targets); [4, 4, 4, 5, 5, 5].sample; end
+    end
+    move_class.send(:prepend, P2P::AnilBattle::SyncedHits)
+    battle = Struct.new(:p2p_rng)
+    hits = (0..1).map do
+      rng = P2P::BattleRng.new(1234)
+      move = move_class.new(battle.new(rng))
+      srand
+      (0...40).map { move.pbNumHits(nil, nil) }
+    end
+    assert_equal(hits[0], hits[1], "los dos juegos dan golpes distintos")
+    assert_equal([4, 5], hits[0].uniq.sort)
   end
 
   private

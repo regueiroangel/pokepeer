@@ -22,15 +22,16 @@ module P2P
       # Devuelve true si hay equipo; false si el plugin no esta o falla.
       def prepare
         return false unless available?
-        list = ::RandomTeamGenerator.generate_team
-        return false unless list && !list.empty?
-        list = list[0, 6]
-        list.each do |pkmn|
-          pkmn.level = 50 if pkmn.respond_to?(:level=)
-          pkmn.calcStats if pkmn.respond_to?(:calcStats)
-          pkmn.heal if pkmn.respond_to?(:heal)
+        # Sin las reglas de la partida: con pocas medallas, el tope de nivel
+        # dejaria 14 en vez de 50, y el Modo Random cambiaria las especies.
+        P2P::Anil.neutral do
+          list = ::RandomTeamGenerator.generate_team
+          return false unless list && !list.empty?
+          list = list[0, 6]
+          P2P::BattleLink.scale_party(list, 50)
+          list.each { |pkmn| pkmn.heal if pkmn.respond_to?(:heal) }
+          @team = list
         end
-        @team = list
         true
       rescue Exception
         @team = nil

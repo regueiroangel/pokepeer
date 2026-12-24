@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.8"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.5.0--beta.8-blue"></a>
+  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.9"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.5.0--beta.9-blue"></a>
   <img alt="Estado: beta" src="https://img.shields.io/badge/estado-beta%20experimental-orange">
   <img alt="Plataforma: Windows y Linux" src="https://img.shields.io/badge/plataforma-Windows%20%7C%20Linux-informational">
   <img alt="Ruby 1.8.7" src="https://img.shields.io/badge/Ruby-1.8.7-red">
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.8"><b>Instalación</b></a>
+  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.9"><b>Instalación</b></a>
 </p>
 
 <p align="center">
@@ -54,11 +54,9 @@ del menú de pausa del juego y una tarjeta con tu entrenador y el de tu amigo.
 > **En Pokémon Añil:** se abre con **F7** (no hay recepcionista). El intercambio usa
 > el codec de v21 (`src/p2p/anil.rb`) y el handshake lee `Settings::GAME_VERSION`;
 > Z y Añil no conectan entre sí. El combate está adaptado con `battle_anil.rb` a la
-> API `Battle` de v21: **el espejo de escena del invitado está desactivado
-> temporalmente desde beta.6** porque se colgaba en la fase de ataque; sin espejo
-> el combate avanza y los hashes coinciden. Desde beta.8 hay un combate 3 contra 3
-> completo probado con dos instancias en un mismo PC, con sustitutos y resultado
-> igual en los dos juegos; el intercambio completo sigue pendiente de confirmación.
+> API `Battle` de v21, y cada jugador ve su Pokémon abajo. Combate e intercambio
+> están probados de principio a fin con dos instancias en un mismo PC; falta
+> probarlos entre dos PCs.
 
 PokePeer **no modifica `Scripts.rxdata` ni ningún asset del juego**: solo copia
 la carpeta `P2P\` junto a `Game.exe` y añade `P2P/p2p_preload.rb` a
@@ -71,12 +69,12 @@ v4.14** que ya funcione en tu PC. Los dos jugadores deben tener la **misma
 versión del juego y de PokePeer**; en Z, además, la misma versión (v2.18 o
 v2.19). Z y Añil no conectan entre sí.
 
-Todo está en la [release v0.5.0-beta.8](https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.8).
+Todo está en la [release v0.5.0-beta.9](https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.9).
 
 | Sistema | Archivo de la release |
 |---|---|
-| Windows 10/11 (64 bits) | `pokepeer-v0.5.0-beta.8-windows-x64.zip` |
-| Linux (64 bits, glibc 2.35 o posterior) | `pokepeer-v0.5.0-beta.8-linux-x64.zip` |
+| Windows 10/11 (64 bits) | `pokepeer-v0.5.0-beta.9-windows-x64.zip` |
+| Linux (64 bits, glibc 2.35 o posterior) | `pokepeer-v0.5.0-beta.9-linux-x64.zip` |
 
 1. Descarga el ZIP de tu sistema y descomprímelo.
 2. Windows: abre `pokepeer.exe`. Linux: `chmod +x ./pokepeer && ./pokepeer`.
@@ -150,16 +148,16 @@ Detalle técnico: [`enlace-directo`](docs/enlace-directo.md), [`intercambio`](do
 
 ## Estado
 
-**Beta experimental.** Última versión: **v0.5.0-beta.8**.
+**Beta experimental.** Última versión: **v0.5.0-beta.9**.
 
 | Función | Estado |
 |---|---|
 | Sesión (handshake, latido, reconexión) y kit sin Ruby | Hecho; la reconexión real con recuperación sigue pendiente de confirmar (ver limitaciones) |
 | Conexión por códigos (STUN, hole punching, cifrado) | Hecho; pendiente confirmar entre dos PCs en redes distintas |
-| Intercambio de Pokémon | Hecho en Z (LAN y códigos en la misma IP pública); adaptado a Añil v4.14 (v21), pendiente la prueba real entre dos instancias |
-| Combate individual | Hecho en Z (con espejo de escena para el invitado); adaptado a Añil v4.14 (v21) con `battle_anil.rb`; el espejo está desactivado desde beta.6 por un cuelgue en la fase de ataque, y sin espejo avanza con hashes iguales (en beta.8, combate 3 contra 3 completo con dos instancias en un mismo PC) |
+| Intercambio de Pokémon | Hecho en Z (LAN y códigos en la misma IP pública); en Añil v4.14 (v21), probado completo entre dos instancias en un mismo PC (no funcionaba en beta.8) |
+| Combate individual | Hecho en Z (con espejo de escena para el invitado); en Añil v4.14 (v21) con `battle_anil.rb`, también con espejo; probado con dos instancias en un mismo PC |
 | Pantalla Online con fondo animado | Hecho |
-| Combate Aleatorio (6 Pokémon al azar a nivel 50) | Hecho en Z; en Añil cada jugador lleva un equipo aleatorio local (no el lockstep de equipos decididos por los dos) |
+| Combate Aleatorio (6 Pokémon al azar a nivel 50) | Hecho en Z; en Añil cada juego genera el equipo de su jugador con el Modo Random del propio juego y se lo manda al otro |
 | Objetos en batalla, combates dobles, anti-trampas | Pendiente |
 
 **Limitaciones**
@@ -168,7 +166,7 @@ Detalle técnico: [`enlace-directo`](docs/enlace-directo.md), [`intercambio`](do
 - La reconexión automática solo vale para el enlace por código, y solo mientras los dos sigan conectados y cambie la dirección o el puerto: si el otro desaparece, cambia de red o pasan 25 s, hacen falta códigos nuevos (el registro real de un corte termina con «se perdió la conexión y no volvió en 25s… haced códigos nuevos»). Por LAN/IP un corte de más de 4,5 s cierra la sesión, y el modo LAN/IP no va cifrado.
 - **Criptografía propia sin auditar** y sin secreto hacia adelante. No protege de un rival con el juego modificado.
 - **Windows 10/11** o **Linux** (en Linux el juego de Windows se abre con Wine). Juegos: **Pokémon Z v2.18/v2.19** o **Pokémon Añil v4.14** (`GAME_VERSION 4.1.1`); no conectan entre sí, ni Z con distinta versión. Android no está soportado.
-- En Añil el **combate normal** está adaptado a la API `Battle` de v21 con `battle_anil.rb`, pero la escena del invitado **no se espeja** desde beta.6 (se colgaba en la fase de ataque): sin espejo avanza con hashes iguales. El **modo aleatorio** usa el generador local del juego en cada lado, no el lockstep de equipos decididos por los dos de Z. Intercambio y combate usan la ranura activa de Multi Save y `Game.save`; en beta.8 se probó un combate completo entre dos instancias en un mismo PC; falta confirmar el intercambio completo y una partida entre dos PCs.
+- En Añil el **combate normal** está adaptado a la API `Battle` de v21 con `battle_anil.rb`, y cada jugador ve lo suyo abajo. En el **modo aleatorio** cada juego genera el equipo de su jugador y se lo manda al otro; en Z los dos equipos los deciden los dos juegos a la vez. Intercambio y combate usan la ranura activa de Multi Save y `Game.save`; los dos están probados entre dos instancias en un mismo PC; falta una partida entre dos PCs. Un Pokémon por encima del tope de nivel del otro jugador no se puede intercambiar: perdería niveles.
 
 ## Para desarrolladores
 

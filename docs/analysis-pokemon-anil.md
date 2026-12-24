@@ -1,6 +1,6 @@
 # Pokémon Añil — adaptación de PokePeer
 
-**Fecha:** 04/12/2026 (estado actualizado a v0.5.0-beta.8; análisis original de la integración de `main` v0.4.0-beta.4)
+**Fecha:** 04/12/2026 (estado actualizado a v0.5.0-beta.9; análisis original de la integración de `main` v0.4.0-beta.4)
 **Ruta analizada originalmente:** `/home/regueiroangel/work/games/pokemon-anil/v4.1.1/Pokemon Anil`
 **Versión objetivo del fork:** v4.14 (nombre de la carpeta del juego); `Settings::GAME_VERSION` informa **4.1.1**, que es la versión que viaja en el handshake. El análisis de APIs se hizo sobre la copia local disponible.
 **Scripts extraídos:** `/home/regueiroangel/work/games/pokemon-anil/analysis/scripts` (450 archivos)
@@ -68,7 +68,7 @@ La integración está en la línea principal desde **0.5.0-beta.1**. No se ha mo
 3. **`src/p2p/runtime.rb`.** La identidad del handshake usa `P2P::Game.version/trainer/trainer_type_id/gender` en vez de constantes y `$Trainer`.
 4. **`src/p2p/menu.rb`.** Helper `p2p_send_game` que llama a `Kernel.pbMessage*` en Z y al método privado de `Object` en Añil. Sin él, la caja de pegar código y los avisos en pantalla fallarían en v21.
 5. **`dist/P2P/`** resincronizado byte a byte con `src/` (lo comprueba `test_dist_kit.rb`).
-6. **Tests:** la suite está en 420 en verde (beta.8; en beta.7 eran 416 y en beta.6, 407). Nuevos `test/test_game.rb` (perfil, entrenador v16/v21, identidad), un test de `test_menu_api.rb` con `pbMessageFreeText` estilo v21 y un modo `anil` en `test_preload.rb` que verifica instalación sin recepcionista, versión 4.1.1 y F7 sin `$DEBUG`.
+6. **Tests:** la suite está en 442 en verde (beta.9; en beta.8 eran 420, en beta.7 eran 416 y en beta.6, 407). Nuevos `test/test_game.rb` (perfil, entrenador v16/v21, identidad), un test de `test_menu_api.rb` con `pbMessageFreeText` estilo v21 y un modo `anil` en `test_preload.rb` que verifica instalación sin recepcionista, versión 4.1.1 y F7 sin `$DEBUG`.
 
 ### Por qué no se ha tocado el resto
 
@@ -81,12 +81,12 @@ La integración está en la línea principal desde **0.5.0-beta.1**. No se ha mo
 
 ## 4. Riesgos y lo que queda por probar
 
-1. **Prueba real parcial.** Ya se ejecutaron dos `Game.exe` de Añil v4.14 por LAN en un mismo PC: conexión, intercambio de equipos y, en beta.8, un combate 3 contra 3 completo con hashes iguales. Falta probar entre dos PCs en redes distintas y un intercambio completo de principio a fin. Tampoco hay prueba documentada entre un PC con Z y otro con Añil: no conectan entre sí.
+1. **Prueba real parcial.** Ya se ejecutaron dos `Game.exe` de Añil v4.14 por LAN en un mismo PC: conexión, combates completos con hashes iguales y, en beta.9, un intercambio completo con evolución. Falta probar entre dos PCs en redes distintas. Tampoco hay prueba documentada entre un PC con Z y otro con Añil: no conectan entre sí.
 2. **`Win32API` en mkxp-z 2.4.2.** La cadena está en el binario, pero en la ruta real de Añil la red se hace con `core_anil.rb` y `socket.so` de Ruby 3.3 (los sockets de Win32API de 32 bits fallaban en Anil x64). Si una build futura cambiara esto, haría falta otro backend; no se ha hecho porque sería un cambio mucho mayor.
 3. **`Input::F7`.** F7 está libre en los scripts del juego y se usó en la prueba local para abrir el menú; si una build de mkxp-z lo reserva, las alternativas del loader (`triggerex?(0x76)`, Ctrl+O) siguen ahí.
 4. **`preload.rb` dormido.** La comparación A/B quedó cerrada en beta.7: el kit solo añade `P2P/p2p_preload.rb` y **no** activa el `preload.rb` del juego. Si una futura build de Añil usa Ruby ≥ 3.2 y llama a `Dir.exists?`, habrá que revisarlo entonces.
 5. **Intercambio:** adaptado y con el guardado de v21 (`Game.save` y Multi Save). Falta la prueba real completa entre dos instancias de Añil (conexión, revisión, animación, guardado y reconciliación tras un corte).
-6. **Combate:** adaptado a la API `Battle` de v21 con `battle_anil.rb`. El **espejo de escena del invitado está desactivado temporalmente desde beta.6** porque se colgaba en la fase de ataque; sin espejo el combate avanza y los hashes coinciden. En beta.8 se corrigió la salida del sustituto al debilitarse un Pokémon y se probó un combate 3 contra 3 completo. El **modo aleatorio** usa el generador local del juego en cada lado, no el lockstep de equipos decididos por los dos de Z.
+6. **Combate:** adaptado a la API `Battle` de v21 con `battle_anil.rb`. El invitado ve la escena desde su lado con `P2P::AnilMirror` (ver `docs/combate.md`). En beta.8 se corrigió la salida del sustituto al debilitarse un Pokémon y se probó un combate 3 contra 3 completo. En el **modo aleatorio** cada juego genera el equipo de su jugador y se lo manda al otro.
 
 ### Prueba mínima en Windows
 
@@ -107,21 +107,23 @@ de interfaz) y `src/p2p/battle_anil.rb` (combate); el modo aleatorio local está
 `src/p2p/random_anil.rb` y las correcciones de red en `src/p2p/core_anil.rb`.
 
 **Intercambio en Añil:** adaptado. `src/p2p/anil.rb` sustituye el códec por
-`PAK1`, usa `$player`/`$player.party`, cambia la revisión a
+`PAK2` (el cuerpo de `PAK1`, que se sigue leyendo, más los datos propios de Añil:
+menta, chapas, habilidad forzada, súper variocolor, cintas...), usa `$player`/`$player.party`, cambia la revisión a
 `P2P::Game.call(:pbMessage, ...)`, guarda con `Game.save` (la ranura activa de
-Multi Save) y hace la copia previa con `SaveData.get_full_path`.
+Multi Save) y hace la copia previa con `SaveData.get_full_path`. Codificar, leer y
+pasar el Pokémon se hace con el Modo Random, el tope de nivel y el Nuzlocke
+apagados (`P2P::Anil.neutral`), para que la partida de cada uno no lo cambie.
 
 **Combate normal en Añil:** adaptado. `battle_engine.rb` crea alias de
 `Battle`/`Battle::Battler`/`Battle::Move`/`Battle::Scene`, usa las elecciones con
 símbolos (`:UseMove`, `:SwitchOut`, `:None`) y `battle_anil.rb` aporta el menú,
 la conversión de elecciones, el cambio de Pokémon y la ventana de espera de v21.
-El **modo aleatorio** se añadió en beta.5 con `random_anil.rb`: usa el generador
-del propio juego en cada lado (no el lockstep de equipos decididos por los dos de
-Z, que en `random_team.rb` emplea APIs de v16). La escena del invitado se espejó
-en beta.4 y volvió a **desactivarse en beta.6** por el cuelgue en la fase de
-ataque; sin espejo el combate avanza con hashes iguales. En beta.8 se
-completó un combate 3 contra 3 con dos instancias; falta confirmar el intercambio
-completo.
+El **modo aleatorio** se añadió en beta.5 con `random_anil.rb`: cada juego
+genera el equipo de su jugador y se lo manda al otro (en Z los dos equipos los
+deciden los dos juegos con `random_team.rb`, que emplea APIs de v16). La escena del invitado se espejó
+en beta.4, se desactivó en beta.6 y vuelve a estar activa con `P2P::AnilMirror`
+(ver `docs/combate.md`). En beta.8 se
+completó un combate 3 contra 3 con dos instancias, y después el intercambio completo.
 
 ## 6. Anexo: rutas
 
