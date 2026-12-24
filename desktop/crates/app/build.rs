@@ -1,12 +1,11 @@
-//! En Windows, pone al ejecutable el icono de PokePeer y sus datos de version.
+//! En el ejecutable de Windows pone el icono de PokePeer y sus datos de version,
+//! tambien si se compila desde Linux (usa el `windres` de MinGW).
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    #[cfg(windows)]
     windows_resources();
 }
 
-#[cfg(windows)]
 fn windows_resources() {
     use std::{env, fs, path::PathBuf};
 
