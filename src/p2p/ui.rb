@@ -188,6 +188,18 @@ module P2P
       :offline
     end
 
+    # El mensaje de la barra es una foto del momento en que se puso. Si se puso
+    # sin conexion ("esperando jugador", "saludando al otro jugador...") deja de
+    # ser verdad al conectar, y si era de una espera, tambien al cortarse. Los
+    # mensajes puestos ya conectado (un reto enviado, p. ej.) se quedan.
+    def self.message_expired?(set_in, now)
+      case now
+      when :connected then set_in != :connected && set_in != :reconnecting
+      when :closed then set_in == :waiting || set_in == :connecting
+      else false
+      end
+    end
+
     # Datos del otro jugador para la tarjeta de enlace (o nil).
     def self.peer_info(runtime)
       session = runtime && runtime.respond_to?(:session) ? runtime.session : nil
@@ -1036,6 +1048,7 @@ if defined?(Sprite) && defined?(Bitmap) && defined?(Viewport) && defined?(Color)
         def message=(text)
           text = text.to_s
           text = nil if text.strip.empty?
+          @message_state = P2P::UI.link_state(@runtime)
           return if text == @message
           @message = text
           draw_message
@@ -1119,6 +1132,7 @@ if defined?(Sprite) && defined?(Bitmap) && defined?(Viewport) && defined?(Color)
           handle_input if input && ready?
           animate
           refresh_link
+          @message = nil if @message && P2P::UI.message_expired?(@message_state, @state)
           draw_message if main_line != @drawn_main
           update_layout
         end

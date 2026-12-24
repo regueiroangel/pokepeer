@@ -5,10 +5,15 @@
 > usa el generador local del juego en cada lado (no el lockstep de equipos
 > decididos por los dos de Z). **El espejo de escena del invitado está
 > desactivado temporalmente desde beta.6**: en la prueba real se colgaba en la
-> fase de ataque; sin espejo el combate avanza y los hashes coinciden. Esa
-> prueba con dos instancias solo llegó a los turnos 0-2: falta confirmar el
-> intercambio y el combate completos de principio a fin. Lo que se describe
-> abajo sobre el espejo corresponde a Z.
+> fase de ataque; sin espejo el combate avanza y los hashes coinciden. En
+> beta.8 se probó un combate 3 contra 3 completo con dos instancias en un mismo
+> PC; falta confirmar el intercambio completo. Lo que se describe abajo sobre
+> el espejo corresponde a Z.
+>
+> **Sustitutos en v21.** El motor de Añil no llama a `pbSwitch` al final del
+> turno, sino a `pbEORSwitch`, y omite los argumentos opcionales de
+> `pbSwitchInBetween`. `battle_anil.rb` redefine los dos con el mismo orden que
+> en Z: cada lado elige el suyo y entran en orden de índice.
 
 Combate individual entre dos jugadores conectados, con la escena y el motor de batalla del propio juego. Código: `src/p2p/battle.rb` (red, PRNG, hash y controlador; lógica pura) y `src/p2p/battle_engine.rb` (lo que cambia en `PokeBattle_Battle` y el arranque desde el mapa). Usa la base común (`src/p2p/pokemon_codec.rb` y `Session#send_message` / `send_bulk` / `take`, ver [`architecture.md`](architecture.md#2b-base-común-de-las-funciones-pokémon-por-la-red-y-blobs)).
 

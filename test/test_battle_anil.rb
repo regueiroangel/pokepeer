@@ -11,7 +11,7 @@ class FakeEssentialsBattle
   def singleBattle?; !@doublebattle; end
   def pbCanSwitchIn?(i, idx)
     p = pbParty(i)[idx]
-    p && p.hp > 0 && !p.isEgg?
+    p && p.hp > 0 && !p.isEgg? && @battlers[i].pokemonIndex != idx
   end
 end
 
@@ -26,6 +26,25 @@ class FakeV21Battle < FakeEssentialsBattle
   def initialize(scene, p1, p2, player, opponent)
     super
     @choices = (0...4).map { [:None, 0, nil, -1] }
+  end
+
+  # Final del turno. El motor de v21 llama a pbEORSwitch (pbSwitch no existe)
+  # y los combatientes 2 y 3 de un individual son nil.
+  def pbSwitch(*args)
+    todos = @battlers
+    @battlers = todos[0, 2] + [nil, nil]
+    pbEORSwitch(*args)
+  ensure
+    @battlers = todos
+  end
+
+  def pbOnBattlerEnteringBattle(indices, skip_event_reset = false)
+    @events << "entran #{indices.inspect}"
+  end
+
+  # Primer Pokemon que puede salir, como si lo eligiera el jugador.
+  def pbPartyScreen(i, lax = false, cancel = false, register = false)
+    (0...pbParty(i).length).find { |k| pbCanSwitchLax?(i, k, false) } || -1
   end
 
   # El doble no hereda de Battle; para el mixin es v21.
@@ -107,8 +126,55 @@ class TestBattleAnil < TinyTest::Case
   end
 
   def test_lockstep_v21_con_elecciones_simbolo
-    make_links(:team_a => one("Alfa", 1, 60, 80),
-               :team_b => one("Beta", 2, 60, 70))
+    battle_a, battle_b, results = run_v21(one("Alfa", 1, 60, 80), one("Beta", 2, 60, 70))
+    assert_equal(results[:a], results[:b], "decision distinta")
+    assert_equal(battle_a.scene.ended, battle_b.scene.ended, "fin distinto")
+    assert(battle_a.p2p_rng.count > 0, "el combate v21 no uso el PRNG compartido")
+    assert(battle_a.p2p_rng.count == battle_b.p2p_rng.count, "PRNG distinto")
+  end
+
+  # Antes: al caer el primero de varios, el motor llamaba a pbSwitchInBetween
+  # con un solo argumento y los dos juegos se paraban con un ArgumentError.
+  def test_v21_saca_sustituto_al_debilitarse
+    battle_a, battle_b, results = run_v21(fake_team_a, fake_team_b)
+    assert_equal(results[:a], results[:b], "decision distinta")
+    assert([1, 2, 5].include?(results[:a]), "el combate no termino: #{results[:a].inspect}")
+    entran = battle_a.events.select { |e| e =~ /\Aentran/ }
+    assert(entran.size >= 2, "no salio ningun sustituto: #{battle_a.events.inspect}")
+    assert_equal(battle_a.events, battle_b.events, "los dos juegos no sacan lo mismo")
+    assert(battle_a.p2p_rng.count == battle_b.p2p_rng.count, "PRNG distinto")
+  end
+
+  # Los dos caen a la vez: cada lado elige el suyo y entran en orden de indice.
+  def test_v21_doble_debilitado
+    battle_a, battle_b, = run_v21(fake_team_a, fake_team_b) do |battle|
+      [0, 1].each do |i|
+        battle.battlers[i].pbInitialize(battle.pbParty(i)[0], 0)
+        battle.battlers[i].hp = 0
+        battle.battlers[i].sync
+      end
+      battle.pbSwitch
+    end
+    assert_equal(["sale 0:1", "sale 1:1", "entran [0, 1]"], battle_a.events)
+    assert_equal(battle_a.events, battle_b.events)
+  end
+
+  # Ida y Vuelta, Boton Escape...: v21 omite los argumentos opcionales.
+  def test_v21_cambio_a_mitad_de_turno_sin_argumentos_opcionales
+    _, _, results = run_v21(fake_team_a, fake_team_b) do |battle|
+      [0, 1].each { |i| battle.battlers[i].pbInitialize(battle.pbParty(i)[0], 0) }
+      [battle.pbSwitchInBetween(1), battle.pbSwitchInBetween(0, true)]
+    end
+    assert_equal([1, 1], results[:a])
+    assert_equal([1, 1], results[:b])
+  end
+
+  private
+
+  # Corre los dos juegos en dos hilos. El bloque (opcional) sustituye a
+  # pbStartBattle. Devuelve [anfitrion, invitado, {:a => .., :b => ..}].
+  def run_v21(team_a, team_b)
+    make_links(:team_a => team_a, :team_b => team_b)
     make_ready
     pump_a = proc { @host.update; @link_a.update; @clock.advance(0.02); Thread.pass }
     pump_b = proc { @guest.update; @link_b.update; @clock.advance(0.02); Thread.pass }
@@ -119,7 +185,7 @@ class TestBattleAnil < TinyTest::Case
     threads = [[:a, battle_a], [:b, battle_b]].map do |name, battle|
       Thread.new do
         begin
-          results[name] = battle.pbStartBattle
+          results[name] = block_given? ? yield(battle) : battle.pbStartBattle
         rescue Exception => e
           errors << "#{name}: #{e.class}: #{e.message} #{(e.backtrace || []).first(4).join(' | ')}"
         end
@@ -132,9 +198,6 @@ class TestBattleAnil < TinyTest::Case
       end
     end
     raise errors.join(" ; ") unless errors.empty?
-    assert_equal(results[:a], results[:b], "decision distinta")
-    assert_equal(battle_a.scene.ended, battle_b.scene.ended, "fin distinto")
-    assert(battle_a.p2p_rng.count > 0, "el combate v21 no uso el PRNG compartido")
-    assert(battle_a.p2p_rng.count == battle_b.p2p_rng.count, "PRNG distinto")
+    [battle_a, battle_b, results]
   end
 end

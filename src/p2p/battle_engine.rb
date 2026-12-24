@@ -468,25 +468,7 @@ module P2P
           needed << index
         end
         return if needed.empty?
-        picks = {}
-        p2p_turn_begin
-        begin
-          needed.each do |index|
-            next unless p2p_local?(index)
-            picks[index] = p2p_ui_switch(index, true, false)
-            @p2p_link.send_choice(seq, index, P2P::BattleLink::SWITCH, picks[index], -1, 0)
-          end
-          needed.each do |index|
-            next if p2p_local?(index)
-            pick = p2p_wait_choice(seq, index)[:a]
-            unless pick >= 0 && pbCanSwitchLax?(index, pick, false)
-              p2p_desync("sustituto invalido #{pick} para el indice #{index}")
-            end
-            picks[index] = pick
-          end
-        ensure
-          p2p_turn_end
-        end
+        picks = p2p_ask_replacements(seq, needed)
         switched = []
         needed.each do |index|
           newpoke = picks[index]
@@ -502,6 +484,31 @@ module P2P
           battler.pbAbilitiesOnSwitchIn(true) if switched.include?(battler.index)
         end
       end
+    end
+
+    # Elige sustituto para cada indice debilitado: el lado local en su pantalla
+    # y el otro por la red. Devuelve {indice => posicion en el equipo}.
+    def p2p_ask_replacements(seq, needed)
+      picks = {}
+      p2p_turn_begin
+      begin
+        needed.each do |index|
+          next unless p2p_local?(index)
+          picks[index] = p2p_ui_switch(index, true, false)
+          @p2p_link.send_choice(seq, index, P2P::BattleLink::SWITCH, picks[index], -1, 0)
+        end
+        needed.each do |index|
+          next if p2p_local?(index)
+          pick = p2p_wait_choice(seq, index)[:a]
+          unless pick >= 0 && pbCanSwitchLax?(index, pick, false)
+            p2p_desync("sustituto invalido #{pick} para el indice #{index}")
+          end
+          picks[index] = pick
+        end
+      ensure
+        p2p_turn_end
+      end
+      picks
     end
 
     def p2p_ui_switch(index, lax, cancancel)
@@ -1260,6 +1267,59 @@ module P2P
       nil
     end
 
+    # Essentials v21 (Anil): el juego elige el fondo en prepare_battle
+    # (039/002_Overworld_BattleStarting.rb), y el combate link no pasa por ahi:
+    # Battle#backdrop se quedaba en "" y la escena salia en negro. Mismo orden
+    # que el juego; si el archivo no existe, el siguiente. `existe` es un proc
+    # que decide si un nombre tiene fondo dibujable.
+    V21_BACKDROP_ANY = ["indoor1", "Interior", "Pradera",
+                        "Ciudad"] unless const_defined?(:V21_BACKDROP_ANY)
+
+    def self.v21_backdrop_for(names, existe)
+      (names + V21_BACKDROP_ANY).each do |name|
+        next if name.nil? || name.to_s == ""
+        return name.to_s if existe.call(name.to_s)
+      end
+      nil
+    end
+
+    # Nombres que usaria este mapa, del mas concreto al mas general.
+    def self.v21_backdrop_names
+      names = []
+      metadata = nil
+      begin
+        metadata = $game_map.metadata if $game_map && $game_map.respond_to?(:metadata)
+      rescue Exception
+      end
+      if $PokemonGlobal
+        names << $PokemonGlobal.nextBattleBack if $PokemonGlobal.respond_to?(:nextBattleBack)
+        if $PokemonGlobal.respond_to?(:surfing) && $PokemonGlobal.surfing
+          cave = metadata && metadata.respond_to?(:battle_environment) &&
+                 metadata.battle_environment == :Cave
+          names << "water_cueva" if cave
+          names << "water"
+        end
+      end
+      if metadata && metadata.respond_to?(:battle_background)
+        names << metadata.battle_background
+      end
+      names
+    end
+
+    # Pone el fondo de ESTE mapa. Solo es dibujo: cada jugador ve el suyo y la
+    # simulacion no lo lee. Devuelve el nombre elegido o nil.
+    def self.apply_v21_backdrop(battle)
+      existe = proc do |name|
+        !!pbResolveBitmap("Graphics/Battlebacks/" + name + "_bg")
+      end
+      name = v21_backdrop_for(v21_backdrop_names, existe)
+      battle.instance_variable_set(:@backdrop, name) if name
+      name
+    rescue Exception => error
+      log("sin fondo de combate: #{error.class}: #{error.message}")
+      nil
+    end
+
     def self.installed?
       !!@installed
     end
@@ -1750,7 +1810,9 @@ module P2P
         battle.instance_variable_set(:@showAnims, defined?($PokemonSystem) &&
                                                   $PokemonSystem.battlescene == 0)
         battle.instance_variable_set(:@environment, :None)
-        log("escena v21 (Battle::Scene)#{mirror ? ' espejada (invitado abajo)' : ''}")
+        fondo = apply_v21_backdrop(battle)
+        log("escena v21 (Battle::Scene)#{mirror ? ' espejada (invitado abajo)' : ''}; " +
+            "fondo #{fondo.inspect}")
       else
         scene = pbNewBattleScene
         # Invitado: ve el combate desde su lado (abajo) con un Proxy que

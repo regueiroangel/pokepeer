@@ -137,14 +137,19 @@ ui_fail("el cursor no da la vuelta (indice #{view.index})") unless view.index ==
 ui_fail("sin sonido de cursor") unless $se.include?(:cursor)
 ui_step("cursor")
 
-view.message = "Reto enviado a Serena. Esperando respuesta..."
+view.message = "Estado: saludando al otro jugador..."
 view.update
-ui_fail("la barra no ensena el mensaje") unless view.message.to_s.include?("Reto enviado")
+ui_fail("la barra no ensena el mensaje") unless view.message.to_s.include?("saludando")
 ui_step("mensaje")
 
 runtime.session = UiStubSession.new
 10.times { view.update }
 ui_fail("estado #{P2P::UI.link_state(runtime)}") unless P2P::UI.link_state(runtime) == :connected
+ui_fail("conectado y la barra sigue con #{view.message.inspect}") if view.message
+ui_fail("la barra no vuelve a la ayuda") unless view.main_line == P2P::UI.help("Combatir").to_s
+view.message = "Reto enviado a Serena. Esperando respuesta..."
+10.times { view.update }
+ui_fail("el mensaje puesto ya conectado se pierde") unless view.message.to_s.include?("Reto enviado")
 ui_step("conectado")
 
 ticker = proc { view.update(false) }

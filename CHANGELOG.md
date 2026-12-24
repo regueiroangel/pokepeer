@@ -2,6 +2,30 @@
 
 Todas las versiones publicadas son **betas de prueba**. Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.5.0-beta.8] - 2026-12-24
+
+### Corregido
+- **Combate en Añil, sustitutos:** cuando se debilitaba un Pokémon y quedaban
+  más en el equipo, los dos juegos se paraban con un `ArgumentError`. El motor
+  v21 pide el sustituto con `pbEORSwitch` y llama a `pbSwitchInBetween` con
+  menos argumentos que el de Z. Ahora cada jugador elige el suyo, también con
+  dos debilitados a la vez y con movimientos como Ida y Vuelta.
+- **Combate en Añil, fondo:** la escena salía con el fondo negro. Ahora usa el
+  del mapa donde está cada jugador (o el de agua si va surfeando) y, si el mapa
+  no tiene, uno de interior.
+- **Menú Online:** la barra de abajo se quedaba en «esperando jugador» o
+  «saludando al otro jugador...» aunque ya estuvieras conectado. Ahora esos
+  avisos desaparecen al conectar.
+
+### Pruebas
+- **420 tests en verde** (4 nuevos).
+- Prueba real con dos `Game.exe` de Añil en un mismo PC, por LAN y con Wine:
+  combate 3 contra 3 de principio a fin, con cuatro cambios (uno por Ida y
+  Vuelta), hashes iguales en todos los turnos y el mismo resultado; fondo
+  visible en los dos juegos y aviso del menú borrado al conectar.
+- Las builds de Windows y Linux se compilan ahora desde un contenedor de Ubuntu
+  22.04; la de Windows es una compilación cruzada con MinGW.
+
 ## [0.5.0-beta.7] - 2026-12-04
 
 ### Añadido

@@ -110,6 +110,17 @@ class TestUi < TinyTest::Case
     P2P::UI::STATES.each_key { |k| assert(P2P::UI::STATES[k][0].size > 0) }
   end
 
+  def test_mensaje_de_espera_caduca_al_conectar
+    [:offline, :waiting, :connecting, :closed].each do |antes|
+      assert(P2P::UI.message_expired?(antes, :connected), "#{antes} -> conectado")
+    end
+    assert(!P2P::UI.message_expired?(:connected, :connected), "un reto enviado se queda")
+    assert(!P2P::UI.message_expired?(:reconnecting, :connected))
+    assert(P2P::UI.message_expired?(:connecting, :closed))
+    assert(!P2P::UI.message_expired?(:closed, :closed), "el motivo del fallo se queda")
+    assert(!P2P::UI.message_expired?(:waiting, :connecting), "el codigo de sala sigue a la vista")
+  end
+
   def test_tarjeta_de_enlace_conectado
     rt = Rt.new
     rt.session = Sesion.new
