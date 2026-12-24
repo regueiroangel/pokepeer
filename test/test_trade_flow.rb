@@ -189,6 +189,34 @@ class TestTradeFlow < TinyTest::Case
     assert_equal(PBSpecies::MACHOKE, p.guest_game.party[0].species)
   end
 
+  # Al abrir Intercambiar justo despues de reconectar, primero se cierra el
+  # pendiente y despues se elige: el Pokemon comprometido no vuelve a salir.
+  def test_abrir_intercambiar_con_un_pendiente_lo_termina_antes_de_elegir
+    ana, luis = games
+    p = TradePair.new(ana, luis, @dirs, @logs)
+    p.ht.offer(0); p.gt.offer(0); p.pump
+    p.hm.accept; p.gm.accept; p.pump
+    p.gt.guest_prepare!
+    p.pump
+    p.cut!
+    assert(p.ht.host_decide!)
+    p.drop!
+    p.connect
+    T.instance_variable_set(:@machine, p.gm)
+    elegido = nil
+    ui = FakeTradeUi.new({})
+    ui.pump = proc { p.gs.update; p.hs.update; p.hm.update }
+    (class << ui; self; end).send(:define_method, :choose_pokemon) do |party, problem|
+      elegido = party[0].species
+      nil
+    end
+    runtime = TradeRuntime.new(p.gs, proc { |l| @logs << l })
+    T::Flow.new(runtime, ui, luis, :journal => p.gj).run
+    assert_equal(PBSpecies::PIKACHU, elegido)
+    assert(ui.messages.any? { |m| m.include?("Se completo el intercambio pendiente") }, ui.messages.inspect)
+    assert_equal([], p.gj.pending)
+  end
+
   def test_anfitrion_sin_hecho_termina_y_queda_pendiente_hasta_reconectar
     flow, ui, peer, p = setup_flow(:host, {}, { :stop_at => :finish })
     text = flow.run

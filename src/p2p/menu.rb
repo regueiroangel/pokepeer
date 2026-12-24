@@ -65,7 +65,7 @@ module P2P
                      "(entero) y vuelve a pulsar Ctrl+V"]
       end
       if runtime && runtime.respond_to?(:pick_code)
-        code, info, problem = runtime.pick_code(text, kind)
+        code, _, problem = runtime.pick_code(text, kind)
         return [code, nil] if code
         if P2P::LinkCode.scan(text).empty?
           return [nil, "lo copiado no tiene ningun codigo de PokePeer " +
@@ -435,7 +435,7 @@ module P2P
       return "" unless @clipboard
       text = @clipboard.read
       return "" if text.nil? || text.to_s.strip.empty?
-      code, problem = P2P::Paste.pick(text, kind, @runtime)
+      code, = P2P::Paste.pick(text, kind, @runtime)
       code ? code : ""
     rescue Exception => error
       @log.call("portapapeles: error leyendo: #{error.class}: #{error.message}")
@@ -454,7 +454,7 @@ module P2P
       begin
         text = @prompt.call(message, prefill, kind).to_s.strip
       ensure
-        note, pastes = P2P::Paste.finish
+        note, = P2P::Paste.finish
       end
       return text unless text.empty?
       late = clipboard_code(kind)

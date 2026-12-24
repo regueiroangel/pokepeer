@@ -153,10 +153,7 @@ fn newest(
 /// las builds antiguas sigan pudiendo actualizarse.
 pub fn app_update(releases: &[Release], current: &Version, include_betas: bool) -> Option<Available> {
     newest(releases, include_betas, current, |release, asset| {
-        let etiqueta = release
-            .tag_name
-            .strip_prefix(APP_TAG)
-            .or_else(|| release.tag_name.strip_prefix('v'))?;
+        let etiqueta = release.tag_name.strip_prefix(APP_TAG).or_else(|| release.tag_name.strip_prefix('v'))?;
         let version = Version::parse(etiqueta)?;
         let nuevo = format!("pokepeer-v{version}-{PLATFORM}.zip");
         let viejo = format!("pokepeer-desktop-v{version}-{PLATFORM}.zip");

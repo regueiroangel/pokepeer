@@ -78,8 +78,13 @@ pwsh desktop/empaquetar.ps1        # Windows
 ```
 
 ```sh
-sh desktop/empaquetar.sh           # Linux
+sh desktop/empaquetar.sh           # Linux, solo para este sistema
+desktop/release.sh                 # Linux y Windows a la vez, en un contenedor (podman)
 ```
+
+`release.sh` es la forma recomendada desde Linux: pasa los tests del instalador,
+compila los dos sistemas en paralelo sobre Ubuntu 22.04 (glibc 2.35) y comprueba
+que la versión del instalador y la del mod coinciden.
 
 Los paquetes quedan en `desktop/dist/`. Hoy las versiones
 son betas (`v0.5.0-beta.N`) y se publican en Releases.

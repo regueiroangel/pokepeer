@@ -394,6 +394,32 @@ class TestTrade < TinyTest::Case
     assert_journals_empty(p)
   end
 
+  # Mientras no se resuelva el pendiente, el Pokemon ya comprometido (que el
+  # anfitrion ya tiene) no se puede volver a ofrecer: saldria duplicado.
+  def test_pokemon_comprometido_en_un_pendiente_no_se_vuelve_a_ofrecer
+    p = pair
+    negotiate(p)
+    p.gt.guest_prepare!
+    p.pump
+    p.cut!
+    assert(p.ht.host_decide!)
+    p.drop!
+    p.connect
+    assert_include(p.gt.offer_problem(0).to_s, "intercambio pendiente con Ana")
+    assert_include(p.gt.offer(0).to_s, "intercambio pendiente con Ana")
+    assert(!p.gm.local, "no debe salir ninguna oferta")
+    assert_nil(p.gt.offer_problem(1))
+    assert_nil(p.ht.offer_problem(0)) # el recibido ya es de Ana
+    # Con otra partida el diario no cuenta.
+    p.guest_game.instance_variable_set(:@slot_number, 7)
+    assert_nil(p.gt.offer_problem(0))
+    p.guest_game.instance_variable_set(:@slot_number, 0)
+    p.recover!
+    assert_nil(p.gt.offer_problem(0))
+    assert_conserved(p, true)
+    assert_journals_empty(p)
+  end
+
   def test_anfitrion_cierra_el_juego_tras_decidir_sin_guardar
     p = pair
     negotiate(p)

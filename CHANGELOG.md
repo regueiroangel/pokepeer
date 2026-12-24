@@ -2,6 +2,32 @@
 
 Todas las versiones publicadas son **betas de prueba**. Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.5.0-beta.10] - 2026-12-24
+
+No conecta con 0.5.0-beta.9 ni anteriores: los dos jugadores tienen que
+actualizar.
+
+### Corregido
+- **Intercambio, Pokémon duplicado:** si se cortaba la conexión en el momento de
+  cerrar un intercambio, el Pokémon que quedaba pendiente se podía ofrecer otra
+  vez antes de resolverlo. Ahora no se puede ofrecer hasta que se resuelva, y al
+  abrir Intercambiar primero se termina lo pendiente con ese jugador.
+- **Conexión por código, espera larga:** mientras el anfitrión esperaba el código
+  de vuelta, el router podía olvidar el puerto de su código y la conexión
+  fallaba. Ahora lo mantiene abierto.
+- El invitado espera 10 minutos (antes 3) a que su amigo pegue el código. Mientras
+  tanto lo dice, y si se rinde ya no culpa siempre al router.
+
+### Cambiado
+- Los paquetes se generan con `desktop/release.sh`: Linux y Windows en paralelo y
+  un ZIP algo más pequeño.
+
+### Pruebas
+- **447 tests en verde** (5 nuevos).
+- Nuevo `tools/nat_lab.rb`: dos redes con NAT real de Linux, nueve escenarios
+  (casa con casa, CG-NAT, pérdida de paquetes, cortes, reinicio del router...).
+- Intercambio completo de Pokémon Z dentro del juego, también con un corte a mitad.
+
 ## [0.5.0-beta.9] - 2026-12-24
 
 No es compatible con 0.5.0-beta.8: cambian el hash de cada turno y el formato de

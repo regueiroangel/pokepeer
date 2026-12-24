@@ -65,6 +65,7 @@ module P2P
     class Flow
       WAIT_GO = 60.0     # invitado: maximo esperando a que el anfitrion guarde
       WAIT_DONE = 10.0   # anfitrion: maximo esperando el HECHO del invitado
+      WAIT_RECOVER = 5.0 # maximo esperando la respuesta sobre un pendiente
 
       def initialize(runtime, ui, game, opts = {})
         @runtime = runtime
@@ -86,7 +87,7 @@ module P2P
         @journal = @machine.journal
         @trader = Trader.new(@machine, @journal, @game, @log)
         @machine.update
-        @trader.recover_step!.each { |text| @ui.message(text) }
+        settle_pending
         @machine.reset if @machine.committing? # restos de un intento anterior
         log("abre Intercambiar con #{peer}")
         loop do
@@ -142,6 +143,21 @@ module P2P
 
       def choose
         @ui.choose_pokemon(@game.party, proc { |slot| @trader.offer_problem(slot) })
+      end
+
+      # Antes de elegir se cierra lo que quedo a medias con este jugador. Si
+      # no contesta (no tiene abierto el menu Online) se sigue: el Pokemon
+      # comprometido no se puede ofrecer (Trader#offer_problem).
+      def settle_pending
+        notes = @trader.recover_step!
+        if @trader.unresolved?
+          @ui.wait("Terminando el intercambio pendiente con #{peer}...", :limit => WAIT_RECOVER) do
+            pump
+            notes.concat(@trader.recover_step!)
+            !@trader.unresolved? || !connected?
+          end
+        end
+        notes.each { |text| @ui.message(text) }
       end
 
       # Hasta que los dos aceptan. :commit, :change o un texto final.

@@ -90,7 +90,7 @@ Un keepalive (`PUNCH` sin respuesta si en 2,5 s no ha salido nada) evita falsos 
 
 ## Qué está probado
 
-- `ruby test/run_all.rb` → **442 tests, 0 fallos** (v0.5.0-beta.9; en beta.8 eran 420, en beta.7 eran 416, en beta.6 eran 407, en 0.2.0-beta.3 eran 141 y en beta.1, 108). Además pasa con Ruby 1.8.7-p358 real (`P2P_RUBY18`, incluye `test_link.rb`) y con PowerShell real (`P2P_PWSH`).
+- `ruby test/run_all.rb` → **447 tests, 0 fallos** (en beta.9 eran 442, en beta.8 eran 420, en beta.7 eran 416, en beta.6 eran 407, en 0.2.0-beta.3 eran 141 y en beta.1, 108). Además pasa con Ruby 1.8.7-p358 real (`P2P_RUBY18`, incluye `test_link.rb`) y con PowerShell real (`P2P_PWSH`).
 - `test/test_link.rb`, sobre una red UDP falsa con NAT de **mapeo independiente y filtrado restringido** (lo medido en la red del dueño):
   - vectores del RFC 8439 (ChaCha20 §2.3.2, Poly1305 §2.5.2 y AEAD §2.8.2) y manipulación de datos;
   - códigos de ida y vuelta, tolerancias y CRC;
@@ -121,12 +121,33 @@ Un keepalive (`PUNCH` sin respuesta si en 2,5 s no ha salido nada) evita falsos 
 - **Como en el juego:** Ruby 1.8.7 de **32 bits** real y `Win32API` que devuelve sin signo, como MiniFFI (`P2P_UNSIGNED=1`) → `92 tests, 0 fallos` (core, protocol, transport, session, runtime_menu, menu_api, link y npc). Ese modo es el que destapó el fallo #16 de la auditoría: la primera prueba en Windows se colgaba al pulsar «Crear sala online».
 - Rendimiento: ver [Rendimiento](#rendimiento): 2,3 ms por paquete en 32 bits (antes 5,1) y 2,5 paquetes/s en sesión (antes 7,9).
 
+## Laboratorio de NAT
+
+`tools/nat_lab.rb` monta dos redes separadas, cada una detrás de su router (espacios de red y `nftables` de Linux) y un STUN propio, y ejecuta `link.rb` y `session.rb` **tal cual** en dos procesos. Los dos jugadores tienen la misma IP privada a propósito, como suele pasar entre casas. Se ejecuta en un contenedor y no toca la red del equipo (la orden está al principio del archivo).
+
+| Escenario | Resultado |
+|---|---|
+| Casa con casa (NAT normal en los dos lados) | Conecta en unos 10 ms |
+| Uno detrás de CG-NAT que conserva el puerto (doble NAT) | Conecta |
+| Línea mala: 8 % de pérdida por salto y retardo variable | Conecta y aguanta |
+| 45 s hasta pegar el código, con un NAT que olvida a los 20 s | Conecta |
+| Corte de 10 s | Se recupera solo |
+| Corte de 10 s y router reiniciado | Se recupera solo |
+| Un lado con NAT simétrico (habitual en 4G/5G) | **No conecta**; avisa a los 30 s |
+| Los dos con NAT simétrico | **No conecta**; avisa a los 30 s |
+| Cambia la IP pública de uno | Se cierra a los 25 s y pide códigos nuevos |
+
+### Espera del código
+
+- Mientras el **anfitrión** espera el código de vuelta, manda una petición STUN cada 15 s (`STUN_KEEPALIVE`). Sin eso, muchos routers olvidan el puerto a los 30 s o más y el código ya enviado deja de valer. Si aun así el router cambia el puerto, el código que enseña el menú se actualiza.
+- El **invitado** prueba a conectar durante 10 minutos (`GUEST_PUNCH_TIMEOUT`): cada 0,25 s el primer minuto y cada segundo después.
+
 ## Qué falta por probar (en Windows, dentro del juego)
 
 Ya quedó ejercitado en los logs reales de **Pokémon Z v2.19**: `sendto`/`recvfrom` a través de `Win32API` (hay respuestas de STUN de Google y Cloudflare y un enlace cifrado con sesión y latido), el pegado de códigos con **Ctrl+V** en la caja del juego, y la apertura del menú Online desde la **recepcionista** del Centro Pokémon. También se probaron dos copias en un mismo PC: conectan por IP local y por códigos con la misma IP pública. Lo que sigue pendiente es:
 
-1. **Dos PCs en redes distintas.** Es la prueba que de verdad importa: hay que apuntar la línea `NAT: …` de los dos `p2p.log`. No hay ninguna prueba documentada entre PCs en redes diferentes.
-2. **Reconexión con recuperación real.** En una sesión real un corte terminó con `se perdio la conexion y no volvio en 25s... haced codigos nuevos`; no se ha visto recuperarse sola. La recuperación está cubierta por los tests con red falsa, pero falta provocar un corte de unos 10 s (desactivar el Wi-Fi de uno y volver a activarlo), comprobar que sale `reconectando...` y que vuelve, y apuntar si el puerto público cambia (`el otro jugador cambio a ...` en el log del otro).
+1. **Dos PCs en redes distintas.** Está probado en laboratorio, con dos routers y el NAT real de Linux (ver [Laboratorio de NAT](#laboratorio-de-nat)), pero no hay ninguna prueba documentada entre dos casas: los routers domésticos varían. Hay que apuntar la línea `NAT: …` de los dos `p2p.log`.
+2. **Reconexión dentro del juego.** En el laboratorio, un corte de 10 s se recupera solo. Falta verlo en una partida real apagando el Wi-Fi de uno.
 3. El aviso del firewall de Windows al abrir el socket UDP, y si el tráfico pasa aunque se pulse «Cancelar»: no consta en los logs disponibles.
 4. Que el tirón al recibir paquetes ya no se note (antes un frame podía tardar 13-18 ms en crypto; ahora 4-6 ms): no se ha medido dentro del juego.
 

@@ -1,0 +1,9 @@
+# Compila PokePeer Desktop para Linux y Windows (ver ../release.sh). Ubuntu
+# 22.04 para que el binario de Linux funcione desde glibc 2.35.
+FROM docker.io/library/ubuntu:22.04
+RUN apt-get update -q && apt-get install -y -q --no-install-recommends \
+      build-essential pkg-config libxkbcommon-dev libwayland-dev libxkbcommon-x11-dev \
+      git curl ca-certificates p7zip-full mingw-w64 >/dev/null && rm -rf /var/lib/apt/lists/*
+ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin
+RUN curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal \
+      --default-toolchain 1.99.1 -c clippy -c rustfmt -t x86_64-pc-windows-gnu

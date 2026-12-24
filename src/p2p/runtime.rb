@@ -191,7 +191,7 @@ module P2P
     # Acepta el codigo solo o dentro de un mensaje (ver LinkCode.scan).
     def link_accept(text)
       return link_error("no hay ninguna sala online abierta") unless link_waiting_code?
-      code, info, problem = pick_code(text, P2P::LinkCode::GUEST)
+      code, _, problem = pick_code(text, P2P::LinkCode::GUEST)
       return link_error(problem) unless code
       return link_error(@link.last_error) unless @link.accept_peer_code(code)
       @last_error = nil

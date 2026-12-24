@@ -13,7 +13,9 @@ module FakeNet
     attr_reader :name, :private_ip, :public_ip, :nat
     # offline: no entra ni sale nada (Wi-Fi caida). deaf: no entra nada.
     # filter: :port (direccion:puerto, por defecto) o :address (solo IP).
-    attr_accessor :symmetric, :offline, :deaf, :filter
+    # ttl: segundos sin salir nada tras los que el NAT olvida un mapeo (nil:
+    # nunca). Hace falta clock.
+    attr_accessor :symmetric, :offline, :deaf, :filter, :ttl, :clock
 
     def initialize(name, private_ip, public_ip, nat = true)
       @name = name
@@ -27,6 +29,7 @@ module FakeNet
       @offline = false
       @deaf = false
       @filter = :port
+      @used = {}
     end
 
     # El router olvida los mapeos (reinicio, caducidad): lo siguiente que
@@ -40,7 +43,18 @@ module FakeNet
     def map(port, dest)
       return port unless @nat
       key = @symmetric ? [port, dest] : port
+      expire(key, port)
       @maps[key] ||= (@next_public += 1)
+    end
+
+    def expire(key, port)
+      return unless @ttl
+      now = @clock.call
+      if @used[key] && now - @used[key] > @ttl
+        @maps.delete(key)
+        @allowed.delete(port)
+      end
+      @used[key] = now
     end
 
     def allow(port, dest)
@@ -473,6 +487,67 @@ class TestLink < TinyTest::Case
 
   def guest_fd(link)
     link.instance_variable_get(:@socket).fd
+  end
+
+  # El amigo tarda en pegar los codigos y el NAT olvida los puertos por los
+  # que no sale nada: el puerto del codigo tiene que seguir vivo.
+  def test_espera_larga_del_codigo_de_vuelta_mantiene_el_puerto
+    a = FakeNet.machine("A", "192.168.18.10", "88.1.1.1")
+    b = FakeNet.machine("B", "10.0.0.20", "95.2.2.2")
+    [a, b].each { |m| m.ttl = 30.0; m.clock = @clock }
+    host = new_link(:host, a)
+    assert(until_true([host], 3) { host.code }, "el anfitrion no obtuvo codigo")
+    code = host.code
+    (90 / 0.25).to_i.times { step([host], 0.25) }
+    guest = new_link(:guest, b, :peer_code => P2P::LinkCode.decode(code))
+    assert(until_true([host, guest], 3) { guest.code }, "el invitado no obtuvo codigo")
+    (90 / 0.25).to_i.times { step([host, guest], 0.25) }
+    assert_equal(code, host.code)
+    assert(host.accept_peer_code(guest.code), host.last_error.to_s)
+    assert(until_true([host, guest], 5) { host.connected? && guest.connected? },
+           "no conecta tras una espera larga: #{@logs.last(4).inspect}")
+  end
+
+  # El invitado espera a que su amigo pegue el codigo: aguanta 10 minutos sin
+  # llenar la red de paquetes, y si se rinde no le echa la culpa al NAT.
+  def test_invitado_espera_diez_minutos_y_explica_por_que_se_rinde
+    a = FakeNet.machine("A", "192.168.18.10", "88.1.1.1")
+    b = FakeNet.machine("B", "10.0.0.20", "95.2.2.2")
+    [a, b].each { |m| m.ttl = 30.0; m.clock = @clock }
+    host = new_link(:host, a)
+    assert(until_true([host], 3) { host.code })
+    guest = new_link(:guest, b, :peer_code => P2P::LinkCode.decode(host.code))
+    assert(until_true([host, guest], 3) { guest.code })
+    assert_include(guest.status_text, "pegue tu codigo")
+    (100 / 0.25).to_i.times { step([host, guest], 0.25) }
+    before = guest.stats[:sent]
+    (380 / 0.25).to_i.times { step([host, guest], 0.25) }
+    assert(guest.stats[:sent] - before <= 2 * 381, "demasiados paquetes esperando")
+    assert(host.accept_peer_code(guest.code), host.last_error.to_s)
+    assert(until_true([host, guest], 5) { host.connected? && guest.connected? },
+           "no conecta tras 8 minutos: #{@logs.last(4).inspect}")
+
+    solo = new_link(:guest, b, :peer_code => P2P::LinkCode.decode(host.code))
+    assert(until_true([solo], 3) { solo.code })
+    (610 / 0.25).to_i.times { step([solo], 0.25) }
+    assert_equal(:failed, solo.state)
+    assert_include(solo.last_error, "tu amigo no conecto en 10 min")
+  end
+
+  # Si aun asi el router cambia el puerto, el codigo que ensena el menu se
+  # actualiza y el que ya se envio sigue teniendo el mismo secreto.
+  def test_puerto_cambiado_mientras_se_espera_actualiza_el_codigo
+    a = FakeNet.machine("A", "192.168.18.10", "88.1.1.1")
+    host = new_link(:host, a)
+    assert(until_true([host], 3) { host.code }, "el anfitrion no obtuvo codigo")
+    before = P2P::LinkCode.decode(host.code)
+    a.rebind!
+    assert(until_true([host], 40) { P2P::LinkCode.decode(host.code)[:public] != before[:public] },
+           "el codigo sigue con el puerto viejo")
+    after = P2P::LinkCode.decode(host.code)
+    assert_equal(before[:secret], after[:secret])
+    assert_equal(before[:local], after[:local])
+    assert(host.waiting_code?)
   end
 
   def test_tercero_con_solo_el_codigo_del_anfitrion_no_entra

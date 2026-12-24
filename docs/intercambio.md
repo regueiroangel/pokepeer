@@ -92,8 +92,10 @@ Mitigación:
 
 1. **Diario en disco** en `P2P\intercambios\pendiente-<trade>.txt` (texto `clave=valor`, los Pokémon en hexadecimal, escritura con `.tmp` + renombrar). El del invitado guarda **los dos Pokémon**, así que puede completar el intercambio sin el otro.
 2. **Reconciliación automática** (`TRADE_RECOVER`) la siguiente vez que se conectan **los mismos dos jugadores** (mismo nombre e ID del otro) con la **misma partida** (mismo ID propio y ranura de guardado): cada uno pregunta por sus pendientes y actúa según la respuesta (tabla de arriba). Se hace mientras el menú Online está abierto (en un punto seguro, nunca en mitad de un combate o un mensaje) y al abrir Intercambiar; el jugador ve un mensaje («Se completo el intercambio pendiente con Ana y se guardo la partida»).
-3. **Historial** en `P2P\intercambios\historial.txt` (últimas 200 líneas) para responder «hecho» o «anulado» aunque el diario ya no exista.
-4. El invitado ve al cortarse: «Por ahora conservas tu Pokémon. El intercambio queda pendiente: se completará o se anulará solo la próxima vez que te conectes con Ana.»
+   Al abrir Intercambiar se espera hasta 5 s la respuesta del otro antes de elegir Pokémon.
+3. **El Pokémon comprometido no se puede ofrecer** a nadie mientras su diario siga en «preparado» o «decidido» (`Trader#promised`): el otro puede tenerlo ya, y ofrecerlo otra vez lo duplicaría.
+4. **Historial** en `P2P\intercambios\historial.txt` (últimas 200 líneas) para responder «hecho» o «anulado» aunque el diario ya no exista.
+5. El invitado ve al cortarse: «Por ahora conservas tu Pokémon. El intercambio queda pendiente: se completará o se anulará solo la próxima vez que te conectes con Ana.»
 
 Riesgos que quedan:
 
@@ -118,4 +120,4 @@ Riesgos que quedan:
 - `test/test_api_trade.rb`: cada archivo:línea citado aquí y en el código, contra los scripts reales; y que la lista blanca cubre todas las variables que los scripts asignan al Pokémon.
 - Dentro del juego: `tools/ingame_trade_test.rb` + `tools/ingame_shots.ps1` con dos copias del juego (ver `tools/README.md`).
   - **Hecho (parcial):** una copia del juego cargó una partida de prueba y pasó `PokemonCodec.check` a sus Pokémon. Así apareció un fallo que los tests no podían ver: en el Ruby del juego (mkxp-z, 1.8.7 de 32 bits) `2 ** 40` vale 0, el tope de `@timeReceived` quedaba en 0 y se rechazaban **todos** los Pokémon reales. Corregido: el códec no usa potencias (`test_sin_potencias_y_fechas_reales`). Las variables de instancia de esos Pokémon reales están todas en la lista blanca.
-  - **Pendiente:** el intercambio completo entre dos instancias con el juego real (conexión, revisión, animación, guardado y reconciliación tras un corte).
+  - **Hecho en Z v2.19 y en Añil v4.14**, con dos copias en un mismo PC: conexión, revisión, animación y guardado. En Z también el corte justo después de PREPARADO y la reconciliación al volver a conectar, incluidos tres intercambios en los que los dos juegos se cerraron durante la animación.

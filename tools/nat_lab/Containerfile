@@ -1,0 +1,4 @@
+# Imagen para tools/nat_lab.rb (ver ahi como se usa).
+FROM docker.io/library/ruby:3.3
+RUN apt-get update -q && apt-get install -y -q --no-install-recommends \
+      iproute2 nftables conntrack >/dev/null && rm -rf /var/lib/apt/lists/*

@@ -1,6 +1,6 @@
 # Pokémon Añil — adaptación de PokePeer
 
-**Fecha:** 04/12/2026 (estado actualizado a v0.5.0-beta.9; análisis original de la integración de `main` v0.4.0-beta.4)
+**Fecha:** 04/12/2026 (estado actualizado a v0.5.0-beta.10; análisis original de la integración de `main` v0.4.0-beta.4)
 **Ruta analizada originalmente:** `/home/regueiroangel/work/games/pokemon-anil/v4.1.1/Pokemon Anil`
 **Versión objetivo del fork:** v4.14 (nombre de la carpeta del juego); `Settings::GAME_VERSION` informa **4.1.1**, que es la versión que viaja en el handshake. El análisis de APIs se hizo sobre la copia local disponible.
 **Scripts extraídos:** `/home/regueiroangel/work/games/pokemon-anil/analysis/scripts` (450 archivos)
@@ -68,7 +68,7 @@ La integración está en la línea principal desde **0.5.0-beta.1**. No se ha mo
 3. **`src/p2p/runtime.rb`.** La identidad del handshake usa `P2P::Game.version/trainer/trainer_type_id/gender` en vez de constantes y `$Trainer`.
 4. **`src/p2p/menu.rb`.** Helper `p2p_send_game` que llama a `Kernel.pbMessage*` en Z y al método privado de `Object` en Añil. Sin él, la caja de pegar código y los avisos en pantalla fallarían en v21.
 5. **`dist/P2P/`** resincronizado byte a byte con `src/` (lo comprueba `test_dist_kit.rb`).
-6. **Tests:** la suite está en 442 en verde (beta.9; en beta.8 eran 420, en beta.7 eran 416 y en beta.6, 407). Nuevos `test/test_game.rb` (perfil, entrenador v16/v21, identidad), un test de `test_menu_api.rb` con `pbMessageFreeText` estilo v21 y un modo `anil` en `test_preload.rb` que verifica instalación sin recepcionista, versión 4.1.1 y F7 sin `$DEBUG`.
+6. **Tests:** la suite está en 447 en verde (en beta.9 eran 442, en beta.8 eran 420, en beta.7 eran 416 y en beta.6, 407). Nuevos `test/test_game.rb` (perfil, entrenador v16/v21, identidad), un test de `test_menu_api.rb` con `pbMessageFreeText` estilo v21 y un modo `anil` en `test_preload.rb` que verifica instalación sin recepcionista, versión 4.1.1 y F7 sin `$DEBUG`.
 
 ### Por qué no se ha tocado el resto
 
@@ -85,7 +85,7 @@ La integración está en la línea principal desde **0.5.0-beta.1**. No se ha mo
 2. **`Win32API` en mkxp-z 2.4.2.** La cadena está en el binario, pero en la ruta real de Añil la red se hace con `core_anil.rb` y `socket.so` de Ruby 3.3 (los sockets de Win32API de 32 bits fallaban en Anil x64). Si una build futura cambiara esto, haría falta otro backend; no se ha hecho porque sería un cambio mucho mayor.
 3. **`Input::F7`.** F7 está libre en los scripts del juego y se usó en la prueba local para abrir el menú; si una build de mkxp-z lo reserva, las alternativas del loader (`triggerex?(0x76)`, Ctrl+O) siguen ahí.
 4. **`preload.rb` dormido.** La comparación A/B quedó cerrada en beta.7: el kit solo añade `P2P/p2p_preload.rb` y **no** activa el `preload.rb` del juego. Si una futura build de Añil usa Ruby ≥ 3.2 y llama a `Dir.exists?`, habrá que revisarlo entonces.
-5. **Intercambio:** adaptado y con el guardado de v21 (`Game.save` y Multi Save). Falta la prueba real completa entre dos instancias de Añil (conexión, revisión, animación, guardado y reconciliación tras un corte).
+5. **Intercambio:** adaptado y con el guardado de v21 (`Game.save` y Multi Save). Probado completo entre dos instancias de Añil (conexión, revisión, animación, evolución y guardado); la reconciliación tras un corte solo se ha visto dentro del juego en Z.
 6. **Combate:** adaptado a la API `Battle` de v21 con `battle_anil.rb`. El invitado ve la escena desde su lado con `P2P::AnilMirror` (ver `docs/combate.md`). En beta.8 se corrigió la salida del sustituto al debilitarse un Pokémon y se probó un combate 3 contra 3 completo. En el **modo aleatorio** cada juego genera el equipo de su jugador y se lo manda al otro.
 
 ### Prueba mínima en Windows

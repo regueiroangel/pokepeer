@@ -640,6 +640,11 @@ module P2P
         return "los Pokemon oscuros no se pueden intercambiar" if Trade.shadow?(pkmn)
         problem = Trade.anil? ? P2P::Anil.offer_problem(pkmn) : nil
         return problem if problem
+        held = promised[PokemonCodec.identity(pkmn)]
+        if held
+          return "esta en un intercambio pendiente con #{Trade.safe(held)}. Conectate con " +
+                 "#{Trade.safe(held)} y abre el menu Online para terminarlo"
+        end
         able = 0
         party.each_with_index do |other, i|
           next if i == slot || other.nil? || Trade.egg?(other)
@@ -647,6 +652,23 @@ module P2P
         end
         return "es tu unico Pokemon sano: te quedarias sin ninguno para luchar" if able == 0
         nil
+      end
+
+      # Pokemon de esta partida dados en un intercambio que aun no se sabe si
+      # se hizo: { identidad => nombre del otro }. El otro puede tenerlos ya,
+      # asi que volver a ofrecerlos (a el o a cualquiera) los duplicaria.
+      def promised
+        found = {}
+        @journal.pending.each do |e|
+          next unless e["me_id"] == @game.trainer_id && e["save_slot"] == @game.save_slot
+          found[e["given_id"]] = e["peer_name"] if [S_PREPARED, S_DECIDED].include?(e["state"])
+        end
+        found
+      end
+
+      # Queda algun pendiente con este jugador que pueda cambiar la partida.
+      def unresolved?
+        pending_with_peer.any? { |e| [S_PREPARED, S_DECIDED].include?(e["state"]) }
       end
 
       # Codifica (con comprobacion de ida y vuelta) y ofrece. nil o motivo.
@@ -714,7 +736,7 @@ module P2P
       def guest_finish!
         trade = @machine.trade_id
         data = @journal.find(trade) || entry(S_PREPARED)
-        place, received, previous = apply(data)
+        _, received, = apply(data)
         saved = @game.save!
         if saved
           @journal.finish(trade, "con #{data['peer_name']}")

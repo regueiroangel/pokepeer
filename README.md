@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.9"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.5.0--beta.9-blue"></a>
+  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.10"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.5.0--beta.10-blue"></a>
   <img alt="Estado: beta" src="https://img.shields.io/badge/estado-beta%20experimental-orange">
   <img alt="Plataforma: Windows y Linux" src="https://img.shields.io/badge/plataforma-Windows%20%7C%20Linux-informational">
   <img alt="Ruby 1.8.7" src="https://img.shields.io/badge/Ruby-1.8.7-red">
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.9"><b>Instalación</b></a>
+  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.10"><b>Instalación</b></a>
 </p>
 
 <p align="center">
@@ -69,12 +69,12 @@ v4.14** que ya funcione en tu PC. Los dos jugadores deben tener la **misma
 versión del juego y de PokePeer**; en Z, además, la misma versión (v2.18 o
 v2.19). Z y Añil no conectan entre sí.
 
-Todo está en la [release v0.5.0-beta.9](https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.9).
+Todo está en la [release v0.5.0-beta.10](https://github.com/regueiroangel/pokepeer/releases/tag/v0.5.0-beta.10).
 
 | Sistema | Archivo de la release |
 |---|---|
-| Windows 10/11 (64 bits) | `pokepeer-v0.5.0-beta.9-windows-x64.zip` |
-| Linux (64 bits, glibc 2.35 o posterior) | `pokepeer-v0.5.0-beta.9-linux-x64.zip` |
+| Windows 10/11 (64 bits) | `pokepeer-v0.5.0-beta.10-windows-x64.zip` |
+| Linux (64 bits, glibc 2.35 o posterior) | `pokepeer-v0.5.0-beta.10-linux-x64.zip` |
 
 1. Descarga el ZIP de tu sistema y descomprímelo.
 2. Windows: abre `pokepeer.exe`. Linux: `chmod +x ./pokepeer && ./pokepeer`.
@@ -148,13 +148,13 @@ Detalle técnico: [`enlace-directo`](docs/enlace-directo.md), [`intercambio`](do
 
 ## Estado
 
-**Beta experimental.** Última versión: **v0.5.0-beta.9**.
+**Beta experimental.** Última versión: **v0.5.0-beta.10**.
 
 | Función | Estado |
 |---|---|
-| Sesión (handshake, latido, reconexión) y kit sin Ruby | Hecho; la reconexión real con recuperación sigue pendiente de confirmar (ver limitaciones) |
-| Conexión por códigos (STUN, hole punching, cifrado) | Hecho; pendiente confirmar entre dos PCs en redes distintas |
-| Intercambio de Pokémon | Hecho en Z (LAN y códigos en la misma IP pública); en Añil v4.14 (v21), probado completo entre dos instancias en un mismo PC (no funcionaba en beta.8) |
+| Sesión (handshake, latido, reconexión) y kit sin Ruby | Hecho; la reconexión tras un corte está probada con NAT real en laboratorio; falta verla en una partida entre dos casas |
+| Conexión por códigos (STUN, hole punching, cifrado) | Hecho; probado entre dos redes con NAT real en laboratorio (`tools/nat_lab.rb`); pendiente confirmar entre dos casas |
+| Intercambio de Pokémon | Hecho en Z v2.19, probado completo entre dos instancias en un mismo PC, también con un corte a mitad; en Añil v4.14 (v21), probado completo entre dos instancias en un mismo PC (no funcionaba en beta.8) |
 | Combate individual | Hecho en Z (con espejo de escena para el invitado); en Añil v4.14 (v21) con `battle_anil.rb`, también con espejo; probado con dos instancias en un mismo PC |
 | Pantalla Online con fondo animado | Hecho |
 | Combate Aleatorio (6 Pokémon al azar a nivel 50) | Hecho en Z; en Añil cada juego genera el equipo de su jugador con el Modo Random del propio juego y se lo manda al otro |

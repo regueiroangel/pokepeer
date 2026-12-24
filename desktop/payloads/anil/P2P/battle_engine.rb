@@ -541,7 +541,7 @@ module P2P
         # Las Poke Balls del rival con el resultado final (el ultimo
         # debilitado no abre ninguna eleccion despues).
         @p2p_hud.refresh_rival if @p2p_hud
-        total, summary, list = P2P::BattleDigest.compute(self, @p2p_rng)
+        total, = P2P::BattleDigest.compute(self, @p2p_rng)
         @p2p_link.finish!(@decision, total)
         outcome = p2p_outcome_for(@decision)
         check = p2p_wait_end_check

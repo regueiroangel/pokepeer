@@ -524,9 +524,16 @@ module P2P
     MAX_FRAME = 1100      # cabe en un datagrama sin fragmentar
     STUN_RETRY = 0.5
     STUN_GIVE_UP = 4.0
+    # Esperando el codigo de vuelta no sale nada mas por el socket, y el NAT
+    # olvida el puerto (el del codigo ya enviado) tras 30 s o mas en silencio.
+    STUN_KEEPALIVE = 15.0
     PUNCH_EVERY = 0.25
     HOST_PUNCH_TIMEOUT = 30.0
-    GUEST_PUNCH_TIMEOUT = 180.0
+    # El invitado empieza a probar en cuanto tiene su codigo, y el amigo puede
+    # tardar en pegarlo: 10 minutos, a un intento por segundo tras el primero.
+    GUEST_PUNCH_TIMEOUT = 600.0
+    GUEST_PUNCH_FAST = 60.0
+    GUEST_PUNCH_SLOW = 1.0
     RTO = 0.3
     ROAM_AFTER = 2.0
     MAX_TRIES = 40
@@ -585,6 +592,7 @@ module P2P
       return if closed?
       case @state
       when :stun then stun_step(now)
+      when :wait_code then stun_keepalive(now)
       when :punching then punch_step(now)
       when :connected
         if now - @last_rx > SILENCE
@@ -680,6 +688,7 @@ module P2P
       when :stun then "online: buscando tu IP publica (STUN)..."
       when :wait_code then "online: esperando el codigo de vuelta\ntu codigo: #{@code}"
       when :punching
+        return "online: esperando a que tu amigo\npegue tu codigo... (#{(@clock.call - @punch_started).to_i}s)" if @role == :guest
         "online: conectando con tu amigo... (#{(@clock.call - @punch_started).to_i}s)"
       when :connected
         reconnecting? ? "online: reconectando... (el otro no te oye)" : "online: enlace cifrado establecido"
@@ -730,10 +739,42 @@ module P2P
       return unless parsed
       tid, ip, port = parsed
       host = @stun_tids[tid]
-      return if host.nil? || @stun_results[host]
+      return if host.nil?
+      if @stun_results[host]
+        public_addr_changed(host, ip, port) if @state == :wait_code
+        return
+      end
       @stun_results[host] = [ip, port]
       @first_stun ||= now
       log("STUN #{host}: puerto publico #{port}")
+    end
+
+    # Mantiene abierto el puerto publico mientras el amigo devuelve su codigo.
+    def stun_keepalive(now)
+      return if @last_stun && now - @last_stun < STUN_KEEPALIVE
+      @last_stun = now
+      ip, port, host = @stun_targets.find { |target| @stun_results[target[2]] }
+      return if ip.nil?
+      tid = Crypto.random_bytes(12)
+      @stun_tids = { tid => host }
+      @socket.send_to(ip, port, Stun.request(tid))
+    end
+
+    # El router ha cambiado el puerto (o la IP) durante la espera: el codigo
+    # nuevo lleva el mismo secreto, asi que el que ya se envio sigue valiendo
+    # para las claves; solo la direccion esta anticuada.
+    def public_addr_changed(host, ip, port)
+      return if @stun_results[host] == [ip, port]
+      @stun_results[host] = [ip, port]
+      @public_addr = [ip, port]
+      build_code
+      log("el router cambio la direccion publica (puerto #{port}); codigo actualizado")
+    end
+
+    def build_code
+      kind = @role == :host ? LinkCode::HOST : LinkCode::GUEST
+      @code = LinkCode.encode(kind, @public_addr[0], @public_addr[1],
+                              @local_addr[0], @local_addr[1], @secret)
     end
 
     def finish_stun(now)
@@ -753,9 +794,7 @@ module P2P
         end
       end
       log(@nat_info)
-      kind = @role == :host ? LinkCode::HOST : LinkCode::GUEST
-      @code = LinkCode.encode(kind, @public_addr[0], @public_addr[1],
-                              @local_addr[0], @local_addr[1], @secret)
+      build_code
       if @role == :host
         @state = :wait_code
         log("codigo de sala listo; esperando el codigo de vuelta")
@@ -791,11 +830,17 @@ module P2P
     def punch_step(now)
       limit = @role == :host ? HOST_PUNCH_TIMEOUT : GUEST_PUNCH_TIMEOUT
       if now - @punch_started > limit
-        fail!("no se pudo conectar en #{limit.to_i}s (NAT o firewall). " +
-              "Prueba otra red o Tailscale")
+        if @role == :host
+          fail!("no se pudo conectar en #{limit.to_i}s (NAT o firewall). " +
+                "Prueba otra red o Tailscale")
+        else
+          fail!("tu amigo no conecto en #{(limit / 60).to_i} min. Si no llego a " +
+                "pegar tu codigo, empezad otra vez; si lo pego, prueba otra red o Tailscale")
+        end
         return
       end
-      return if @last_punch && now - @last_punch < PUNCH_EVERY
+      slow = @role == :guest && now - @punch_started > GUEST_PUNCH_FAST
+      return if @last_punch && now - @last_punch < (slow ? GUEST_PUNCH_SLOW : PUNCH_EVERY)
       @last_punch = now
       @candidates.each { |ip, port| send_packet(PUNCH, [WANT_REPLY].pack("C"), [ip, port]) }
     end
