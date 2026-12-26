@@ -7,19 +7,19 @@ use std::path::Path;
 use flate2::read::ZlibDecoder;
 
 use super::{Feature, Game, Probe, title_starts_with};
-use crate::payload::{ANIL_FILES, Payload};
+use crate::payload::{KIT_FILES, Payload};
 
 pub const GAME: Game = Game {
     id: "pokemon-anil",
     name: "Pokémon Añil",
     short: "Añil",
-    tagline: "Intercambios online con la tecla F7",
+    tagline: "Intercambios y combates con la tecla F7",
     tested_version: "4.1.1",
     tested_scripts: &["e276de98e8ac8e8577968cd4b9c981cfb74e93c4dd598446cfcc219977f50831"],
     features: &[
         Feature { name: "Intercambios", available: true, note: "Con copia de la partida antes de cada cambio" },
-        Feature { name: "Combates", available: false, note: "Todavía no disponibles en Añil" },
-        Feature { name: "Combate aleatorio", available: false, note: "Todavía no disponible en Añil" },
+        Feature { name: "Combates", available: true, note: "Individuales, con nivel a elegir" },
+        Feature { name: "Combate aleatorio", available: true, note: "6 Pokémon al azar a nivel 50" },
         Feature { name: "Por Internet", available: true, note: "Con dos códigos que os pasáis por chat" },
         Feature { name: "En casa o Tailscale", available: true, note: "Por dirección IP" },
     ],
@@ -31,7 +31,7 @@ pub const GAME: Game = Game {
     accent: [0x4c, 0x7d, 0xff],
     matches,
     read_version,
-    payload: || Payload::embedded(ANIL_FILES),
+    payload: || Payload::embedded(KIT_FILES),
     release_kit: None,
 };
 

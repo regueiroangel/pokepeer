@@ -67,7 +67,7 @@ La integración está en la línea principal desde **0.5.0-beta.1**. No se ha mo
 2. **`src/p2p_loader.rb`.** Añade `game.rb` a la carga, no instala `npc.rb` en Añil y habilita F7 sin `$DEBUG` solo en Añil. En Z el comportamiento es el de siempre.
 3. **`src/p2p/runtime.rb`.** La identidad del handshake usa `P2P::Game.version/trainer/trainer_type_id/gender` en vez de constantes y `$Trainer`.
 4. **`src/p2p/menu.rb`.** Helper `p2p_send_game` que llama a `Kernel.pbMessage*` en Z y al método privado de `Object` en Añil. Sin él, la caja de pegar código y los avisos en pantalla fallarían en v21.
-5. **`dist/P2P/`** resincronizado byte a byte con `src/` (lo comprueba `test_dist_kit.rb`).
+5. El instalador incrusta `src/` al compilar; no hay copia aparte del kit.
 6. **Tests:** la suite está en 451 en verde (en beta.11 eran 448, en beta.10 eran 447, en beta.9 eran 442, en beta.8 eran 420, en beta.7 eran 416 y en beta.6, 407). Nuevos `test/test_game.rb` (perfil, entrenador v16/v21, identidad), un test de `test_menu_api.rb` con `pbMessageFreeText` estilo v21 y un modo `anil` en `test_preload.rb` que verifica instalación sin recepcionista, versión 4.1.1 y F7 sin `$DEBUG`.
 
 ### Por qué no se ha tocado el resto
@@ -90,7 +90,7 @@ La integración está en la línea principal desde **0.5.0-beta.1**. No se ha mo
 
 ### Prueba mínima en Windows
 
-1. Copiar `dist/P2P` y ejecutar `instalar.bat` arrastrando la carpeta `Pokemon Anil`.
+1. Abrir PokePeer y pulsar **Instalar PokePeer** sobre la carpeta `Pokemon Anil`.
 2. Comprobar que `mkxp.json` queda con `"preloadScript": ["P2P/p2p_preload.rb"]` y que el juego arranca.
 3. Cargar partida, pulsar **F7** en el mapa → debe abrirse el menú Online (en Z sigue haciendo falta la recepcionista o `$DEBUG`).
 4. Repetir «Crear sala online» / «Unirse online» en dos PCs. El menú debe mostrar el nombre del otro entrenador (no «Jugador») y su ID.

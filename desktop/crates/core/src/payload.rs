@@ -64,14 +64,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn both_embedded_kits_are_installable() {
-        let z = Payload::embedded(Z_FILES);
-        let anil = Payload::embedded(ANIL_FILES);
-        assert!(z.file("npc.rb").is_some());
-        assert!(anil.file("anil.rb").is_some() && anil.file("game.rb").is_some());
-        assert!(z.file("gfx/sky.png").is_some() && anil.file("gfx/sky.png").is_some());
-        assert!(z.version >= Version::parse("0.4.0-beta.5").unwrap());
-        assert!(anil.version >= Version::parse("0.4.0-beta.4").unwrap());
+    fn the_embedded_kit_is_installable() {
+        let kit = Payload::embedded(KIT_FILES);
+        for name in ["p2p_loader.rb", "npc.rb", "anil.rb", "game.rb", "gfx/sky.png"] {
+            assert!(kit.file(name).is_some(), "{name}");
+        }
+        assert!(kit.version >= Version::parse("0.6.0").unwrap());
     }
 
     #[test]

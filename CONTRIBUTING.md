@@ -12,7 +12,7 @@
 - El código corre dentro de **Ruby 1.8.7** (32 bits): sin `require_relative`, sin argumentos con nombre, sin gems, sin sintaxis nueva de hash (`{a: 1}`).
 - **Sin hilos** para la lógica del juego y **sin bloquear**: usa `select`/poll y bombea una vez por frame (gancho de `Graphics.update` en `p2p_loader.rb`).
 - Los resultados de `Win32API` pueden llegar sin signo: conviértelos.
-- El fuente está en `src/`; **copia los `.rb` a `dist/P2P/`** (deben ser idénticos byte a byte) y mantén los `.bat` con saltos de línea CRLF.
+- El fuente está en `src/`. El instalador lo incrusta al compilar: no hay que copiar nada a ningún otro sitio.
 - El protocolo usa lista blanca de mensajes y **no usa `Marshal`** para datos recibidos de la red.
 
 ## Tests

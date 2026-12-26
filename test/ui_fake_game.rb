@@ -89,8 +89,15 @@ def ui_fail(message)
   exit 1
 end
 
-# El arte se busca en P2P/gfx relativo a la carpeta del juego: la del kit.
-Dir.chdir(File.join($P2P_ROOT, "dist"))
+# El arte se busca en P2P/gfx relativo a la carpeta del juego: una de mentira
+# con el arte de src/gfx.
+require "fileutils"
+require "tmpdir"
+juego = Dir.mktmpdir("p2p_ui")
+at_exit { Dir.chdir($P2P_ROOT); FileUtils.rm_rf(juego) }
+FileUtils.mkdir_p(File.join(juego, "P2P"))
+FileUtils.cp_r(File.join($P2P_ROOT, "src", "gfx"), File.join(juego, "P2P", "gfx"))
+Dir.chdir(juego)
 load File.join($P2P_ROOT, "src/p2p/ui.rb")
 load File.join($P2P_ROOT, "src/p2p/menu.rb")
 ui_fail("P2P::UI no se puede montar: faltan #{P2P::UI.missing_gfx.inspect}") unless P2P::UI.available?

@@ -193,7 +193,7 @@ src/              Código del mod (fuente de verdad)
     battle.rb, battle_engine.rb Combate link (lockstep)
     battle_hud.rb   Temporizador y Poké Balls del rival en el combate
   gfx/            Arte de la pantalla Online (generado por tools/gen_ui_art.rb)
-dist/             Kit legado de P2P/ (copia exacta de src/); ya no se publica
+desktop/          Instalador (Rust); incrusta src/ al compilar
 test/             Suite sin gems
 tools/            Utilidades y pruebas dentro del juego
 docs/             Documentación técnica
@@ -214,9 +214,8 @@ y `ruby tools/link_real_check.rb` (STUN y UDP reales).
 - Ruby **1.8.7** de 32 bits: sin `require_relative`, sin argumentos con nombre, sin gems.
 - Sin hilos para la lógica del juego: todo se bombea una vez por frame desde un gancho en `Graphics.update`.
 - `Win32API` (MiniFFI) devuelve enteros **sin signo**: hay que convertir los resultados de Winsock.
-- Si cambias `src/`, copia los `.rb` a `dist/P2P/`: un test comprueba que son idénticos byte a byte.
 
-Guía de contribución, herramientas y cómo probar dentro del juego: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Guía para jugadores: [`docs/jugadores.md`](docs/jugadores.md). Guía de contribución, herramientas y cómo probar dentro del juego: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Aviso legal
 

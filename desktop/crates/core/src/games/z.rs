@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use super::{Feature, Game, Probe, title_starts_with};
-use crate::payload::{Payload, Z_FILES};
+use crate::payload::{KIT_FILES, Payload};
 
 pub const GAME: Game = Game {
     id: "pokemon-z",
@@ -27,7 +27,7 @@ pub const GAME: Game = Game {
     accent: [0xf2, 0xb5, 0x35],
     matches,
     read_version,
-    payload: || Payload::embedded(Z_FILES),
+    payload: || Payload::embedded(KIT_FILES),
     release_kit: Some("pokepeer-kit-"),
 };
 

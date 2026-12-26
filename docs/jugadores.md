@@ -1,30 +1,29 @@
-# PokePeer - kit de instalacion para Pokemon Z v2.18/v2.19 y Pokemon Anil v4.14
+# PokePeer - guia para jugadores (Pokemon Z v2.18/v2.19 y Pokemon Anil v4.14)
 
 PokePeer anade un menu Online a tu copia de **Pokemon Z v2.18/v2.19** (la misma version en los dos PCs) o **Pokemon Anil v4.14** (el juego informa `GAME_VERSION 4.1.1`). En Z se entra hablando con la recepcionista de cualquier Centro Pokemon; en Anil se entra pulsando **F7** en el mapa. Dos jugadores pueden crear una sala y conectarse directamente entre si (peer a peer), sin servidor de juego y sin pagar nada. **Un jugador de Z y otro de Anil no pueden conectarse**, y en Z tampoco pueden hacerlo dos versiones distintas (v2.18 con v2.19).
 
 En Anil estan adaptados sala, codigos, Ctrl+V, intercambio, combate normal (`battle_anil.rb`) y pantalla Online. El **modo aleatorio** en Anil genera en cada juego el equipo de su jugador y se lo manda al otro. Cada jugador ve su Pokemon abajo, tambien quien se une a la sala.
 
-Este kit **no necesita Ruby** y **no repackea** `Data/Scripts.rxdata`. Solo copia una carpeta `P2P\` y anade una linea a `mkxp.json`.
+PokePeer **no necesita Ruby** y **no repackea** `Data/Scripts.rxdata`. Solo copia una carpeta `P2P\` y anade una linea a `mkxp.json`.
 
 ## Requisitos
 
 - Una copia **legal** de **Pokemon Z v2.18/v2.19** o **Pokemon Anil v4.14** que ya arranque y funcione en tu PC.
-- **Windows 10 u 11**.
+- **Windows 10 u 11**, o **Linux** (el juego se abre con Wine).
 - Los dos jugadores deben tener el **mismo juego y version** (los dos Z v2.18, los dos Z v2.19 o los dos Anil v4.14) y la **misma instalacion** (mismo hash de datos). Si uno tiene datos distintos, la conexion se rechaza.
 - Por Internet: **codigo de sala** (sin instalar nada mas) o **Tailscale** como alternativa. En LAN no hace falta nada mas.
 
 ## Instalar
 
-1. Descomprime este kit en cualquier carpeta (por ejemplo, en tu Escritorio). Veras `instalar.bat`, `desinstalar.bat`, este `README.md` y la carpeta `P2P\`.
-2. Haz **doble clic en `instalar.bat`**.
-3. Cuando lo pida, **arrastra la carpeta del juego** sobre la ventana y pulsa Enter. Tambien puedes escribir la ruta a mano (por ejemplo `C:\Juegos\Pokemon Z v2.18`) y pulsar Enter.
-4. Espera a que aparezca **INSTALADO**. El instalador:
-   - copia `P2P\*` junto a `Game.exe` (no borra nada tuyo),
+1. Descarga el ZIP de tu sistema desde [Releases](https://github.com/regueiroangel/pokepeer/releases) y descomprimelo.
+2. Windows: abre `pokepeer.exe`. Linux: `chmod +x ./pokepeer && ./pokepeer`.
+3. Pulsa **Instalar PokePeer** sobre los juegos que detecte (si falta alguno, anade su carpeta a mano). El juego tiene que estar cerrado. El instalador:
+   - copia el mod a `P2P\`, junto a `Game.exe` (no borra nada tuyo),
    - guarda `mkxp.json.p2p.bak` como copia de seguridad (una sola vez),
-   - anade `"P2P/p2p_preload.rb"` a la clave activa `preloadScript` de `mkxp.json` (desde beta.7 ignora los comentarios al buscarla).
-5. Abre `Game.exe` desde la carpeta del juego.
+   - anade `"P2P/p2p_preload.rb"` a `preloadScript` sin reescribir el resto de `mkxp.json`.
+4. Pulsa **Jugar**.
 
-Si te sale un aviso de SmartScreen o de tu antivirus, elige **Permitir / Ejecutar de todos modos** solo si descargaste el kit de una fuente de confianza.
+Si te sale un aviso de SmartScreen o de tu antivirus, elige **Permitir / Ejecutar de todos modos** solo si descargaste PokePeer desde Releases.
 
 ## Abrir el menu Online
 
@@ -60,7 +59,7 @@ Si Windows pregunta si permites a `Game.exe` comunicarse en redes, pulsa **Permi
 
 Un codigo de otra version de PokePeer se rechaza al pegarlo, diciendo las dos versiones: instalad los dos la misma.
 
-**Prueba en un solo PC:** copia el juego en dos carpetas, instala el kit en las dos y abre los dos `Game.exe`. Haz el paso 2 en uno y el 3 en el otro: conectan por la IP local.
+**Prueba en un solo PC:** copia el juego en dos carpetas, instala PokePeer en las dos y abre los dos `Game.exe`. Haz el paso 2 en uno y el 3 en el otro: conectan por la IP local.
 
 ## Intercambiar Pokemon
 
@@ -138,7 +137,7 @@ Si algo no conecta, revisa que el host tenga la sala creada y que ambos PCs siga
   - Comprueba que `P2P\p2p_preload.rb` y los demas `.rb` estan junto a `Game.exe`.
   - Si `P2P\p2p.log` no existe despues de abrir el juego, mkxp no ejecuto el preload. Usa la via alternativa de inyeccion en `Scripts.rxdata` que explica el README del repositorio (esa via si requiere Ruby).
 - **Se rechaza la conexion / dice version o hash distinto.**
-  - `versiones distintas de PokePeer`: el mensaje dice la version del anfitrion y la del invitado. Tambien dice a quien le falta actualizar: tiene que abrir PokePeer y pulsar **Actualizar todo** (o **Actualizar**). Con el kit suelto, instalad los dos el mismo.
+  - `versiones distintas de PokePeer`: el mensaje dice la version del anfitrion y la del invitado. Tambien dice a quien le falta actualizar: tiene que abrir PokePeer y pulsar **Actualizar todo** (o **Actualizar**). Instalad los dos la misma version.
   - Los dos deben tener el **mismo juego** (Pokemon Z v2.18, Pokemon Z v2.19 o Pokemon Anil v4.14) y la **misma instalacion** (mismos datos). Copia la carpeta del juego completa en ambos PCs.
 - **No conecta en LAN.**
   - Usa la IPv4 real (`ipconfig`), no `127.0.0.1` ni la IP de Tailscale.
@@ -147,37 +146,30 @@ Si algo no conecta, revisa que el host tenga la sala creada y que ambos PCs siga
   - Ambos PCs deben estar en la misma tailnet y conectados. Usa la IP `100.x.y.z`, no la IP local `192.168.x.x`.
 - **El puerto 45690 esta ocupado.**
   - Cierra el programa que lo esta usando (o reinicia el PC) y vuelve a crear la sala. El host usa siempre 45690 en esta fase.
-- **Windows bloquea el .bat (SmartScreen / antivirus).**
-  - Solo si el kit viene de una fuente de confianza: **Mas informacion -> Ejecutar de todos modos**.
+- **Windows bloquea `pokepeer.exe` (SmartScreen / antivirus).**
+  - Solo si viene de Releases: **Mas informacion -> Ejecutar de todos modos**.
 - **El juego no arranca despues de instalar.**
-  - Ejecuta `desinstalar.bat` para volver atras y comprueba que tu copia del juego funcionaba antes.
+  - Pulsa **Quitar PokePeer** para volver atras y comprueba que tu copia del juego funcionaba antes.
 
 ## Desinstalar
 
-1. Haz doble clic en `desinstalar.bat` en la carpeta del kit.
-2. Arrastra la carpeta del juego o escribe su ruta, como en la instalacion.
-3. Si existe un `mkxp.json.p2p.bak` valido, se restaura `mkxp.json` desde esa copia y el backup se conserva como `mkxp.json.p2p.restaurado` (no se borran tus datos). Desde beta.7 un backup obsoleto **no se restaura**: en ese caso se sigue con el paso 4.
-4. Si no hay backup valido, se quita solo la entrada `P2P/p2p_preload.rb` y se dejan intactas las demas claves de `mkxp.json`.
-5. Pregunta si quieres borrar la carpeta `P2P\`. **Por defecto responde que NO**: solo se borra si escribes `S`.
+Abre PokePeer, entra en el juego y pulsa **Quitar PokePeer** (con el juego cerrado). Se quita solo la entrada de `mkxp.json` (tus demas cambios se quedan) y los archivos del mod. Se conservan `p2p.log`, `P2P\intercambios\` y `P2P\copias\`.
 
-Puedes ejecutar ambos `.bat` las veces que quieras: no duplican la entrada ni sobrescriben un backup anterior.
+## Que anade PokePeer a tu juego
 
-## Que incluye el kit
-
-- `instalar.bat` y `desinstalar.bat`.
-- `P2P\core.rb`, `P2P\crypto.rb`, `P2P\link.rb`, `P2P\protocol.rb`, `P2P\transport.rb`, `P2P\session.rb`, `P2P\runtime.rb`, `P2P\menu.rb`, `P2P\ui.rb`, `P2P\npc.rb`, `P2P\pokemon_codec.rb`, `P2P\trade.rb`, `P2P\trade_ui.rb`, `P2P\battle.rb`, `P2P\random_team.rb`, `P2P\battle_engine.rb`, `P2P\battle_hud.rb`, `P2P\p2p_loader.rb` y `P2P\p2p_preload.rb`: solo codigo Ruby de PokePeer, mas la carpeta `P2P\gfx\` con el arte propio de la pantalla Online (15 PNG pequenos).
-- Al intercambiar, el kit crea `P2P\intercambios\` (intercambios pendientes e historial) y `P2P\copias\` (copias de la partida antes de guardar).
+- La carpeta `P2P\`: solo codigo Ruby de PokePeer y el arte propio de la pantalla Online (`P2P\gfx\`).
+- Al intercambiar, `P2P\intercambios\` (intercambios pendientes e historial) y `P2P\copias\` (copias de la partida antes de guardar).
 - La opcion Online de la recepcionista (y la pregunta del Tablon de Misiones cuando no hay nadie) se anade en memoria mientras juegas: no se modifica ningun mapa ni `Scripts.rxdata`.
-- No se toca el `preload.rb` propio del juego: sigue como estaba. La comparacion A/B quedo cerrada en beta.7: el unico archivo que se anade es `P2P/p2p_preload.rb` (nunca se activa el `preload.rb` dormido del juego).
+- No se toca el `preload.rb` propio del juego.
 
-## Lo que NO incluye el kit
+## Lo que NO incluye PokePeer
 
 - El juego, sus assets, gráficos, audio, mapas ni datos PBS.
 - `Scripts.rxdata` ni ningun script original del juego (no se repackea nada).
 - DLLs, `.exe`, partidas guardadas ni logs de partidas.
 - Ruby portable ni ningun instalador de Ruby.
 
-El juego original se queda en tu PC. Este kit solo anade archivos junto a `Game.exe` y una linea en `mkxp.json`.
+El juego original se queda en tu PC. PokePeer solo anade archivos junto a `Game.exe` y una linea en `mkxp.json`.
 
 ## Aviso legal
 

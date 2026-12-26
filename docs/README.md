@@ -11,4 +11,4 @@
 | [`../CHANGELOG.md`](../CHANGELOG.md) | Registro de versiones, correcciones y estado de las fases (incluida la Fase 1.5) |
 | [`interno/`](interno/) | Notas internas de desarrollo (diario de estado, prompts de trabajo); no son necesarias para usar o contribuir |
 
-Guía para jugadores: [`../dist/README.md`](../dist/README.md). Primer vistazo: [`../README.md`](../README.md).
+Guía para jugadores: [`jugadores.md`](jugadores.md). Primer vistazo: [`../README.md`](../README.md).

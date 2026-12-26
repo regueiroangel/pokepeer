@@ -16,7 +16,7 @@ class TestPreload < TinyTest::Case
     # del checkout y se borran en teardown.
     @tmp = File.join(ENV["TMPDIR"] || "/tmp", "p2p_preload_#{Process.pid}_#{object_id}")
     FileUtils.rm_rf(@tmp)
-    # En el juego TODOS los .rb viven juntos en la carpeta P2P/ (dist/P2P),
+    # En el juego TODOS los .rb viven juntos en la carpeta P2P/ (P2P/),
     # y el preload calcula $p2p_dir = dirname(__FILE__). Reproducimos eso.
     @p2p = File.join(@tmp, "P2P")
     FileUtils.mkdir_p(@p2p)

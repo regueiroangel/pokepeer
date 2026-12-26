@@ -7,12 +7,12 @@ La aplicación solo prepara los juegos: encuentra tu copia, instala o actualiza 
 mod, lo repara o lo quita, y abre el juego. **La conexión con tu amigo ocurre por
 completo dentro del juego**, en el menú Online del mod. La aplicación no conecta
 jugadores, no escribe nada en tus partidas y en la carpeta del juego deja
-exactamente lo mismo que `instalar.bat`.
+solo la carpeta `P2P\` y una línea en `mkxp.json`.
 
 | Juego | Kit que instala | Funciones del mod | Versión probada |
 |---|---|---|---|
-| Pokémon Z | `dist/P2P` de este árbol | Intercambios, combates y combate aleatorio | 2.19 |
-| Pokémon Añil | `desktop/payloads/anil` | Intercambios y combate normal (sin modo aleatorio ni espejo de escena) | 4.1.1 |
+| Pokémon Z | `src/` de este árbol | Intercambios, combates y combate aleatorio | 2.19 |
+| Pokémon Añil | `src/` de este árbol | Intercambios, combates y combate aleatorio | 4.1.1 |
 
 Con otra versión del juego la instalación funciona igual, pero la aplicación avisa
 de que no está comprobada.
@@ -36,7 +36,7 @@ En Linux los juegos son de Windows: hace falta `wine` para abrirlos (o define
 ## Qué hace al instalar un juego
 
 1. Comprueba que la carpeta es del juego, que no está abierto y que se puede escribir.
-2. Guarda `mkxp.json.p2p.bak` (el mismo nombre que usa `instalar.bat`; si ya existe, se conserva).
+2. Guarda `mkxp.json.p2p.bak` (si ya existe, se conserva).
 3. Copia el mod a `P2P\`.
 4. Añade `"P2P/p2p_preload.rb"` a `preloadScript` sin reescribir el resto de `mkxp.json`.
 5. Verifica archivo por archivo. Si algo falla, restaura lo que había.
@@ -101,7 +101,6 @@ de prueba llevan sufijo (`vX.Y.Z-beta.N`).
 ```
 crates/core   Logica sin interfaz: juegos, instalador, deteccion, ajustes, actualizaciones
 crates/app    Interfaz Rune
-payloads/     Kits que no salen de dist/P2P
 assets/       Portadas incluidas en la aplicacion
 ```
 
@@ -150,7 +149,8 @@ cargo run -p pokepeer-core --example diagnostico -- quitar "D:\copia\Pokemon Z"
    admite assets de los juegos, salvo la portada anotada en `assets/ORIGEN.md`),
    cómo abrir el menú y qué funciones tiene.
 2. Súmalo a `games::all()`.
-3. Si su kit no sale de `dist/P2P`, ponlo en `payloads/` y añádelo en `build.rs`.
+3. Todos los juegos comparten el kit de `src/`: lo específico de cada uno se
+   decide al arrancar el mod.
 
 ## Funciones que no están
 

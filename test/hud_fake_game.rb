@@ -210,7 +210,7 @@ hud_step("liberado")
 $resolved = []
 def pbResolveBitmap(name)
   $resolved << name
-  File.join($P2P_ROOT, "dist", "P2P", "gfx", "sparkle.png")
+  File.join($P2P_ROOT, "src", "gfx", "sparkle.png")
 end
 battle = battle_for(rig, rig.link_a)
 # La caja del rival de la escena ("battlebox1") decide cuanto baja la fila.

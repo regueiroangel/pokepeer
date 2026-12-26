@@ -26,7 +26,7 @@ OTRO TRATO CON EL SOFTWARE.
 Ámbito
 
 Esta licencia cubre únicamente el código, la documentación y el arte propio
-generado por este proyecto (por ejemplo `src/`, `dist/P2P/gfx/` y `tools/`).
+generado por este proyecto (por ejemplo `src/`, `src/gfx/` y `tools/`).
 
 Quedan EXPRESAMENTE FUERA DE ESTA LICENCIA:
 

@@ -7,13 +7,13 @@
 # Se dibuja en un lienzo "logico" (un pixel de arte) y se guarda a 2x, que es
 # la escala de los graficos del juego (pantallas de 256x192 de DS a 512x384).
 #
-# Uso:  ruby tools/gen_ui_art.rb            (escribe src/gfx y dist/P2P/gfx)
+# Uso:  ruby tools/gen_ui_art.rb            (escribe src/gfx)
 #       ruby tools/gen_ui_art.rb --preview  (ademas, preview.png con todo junto)
 require "zlib"
 
 module ArtGen
   ROOT = File.expand_path(File.join(File.dirname(__FILE__), ".."))
-  OUT_DIRS = [File.join(ROOT, "src", "gfx"), File.join(ROOT, "dist", "P2P", "gfx")]
+  OUT_DIRS = [File.join(ROOT, "src", "gfx")]
   SCALE = 2
 
   # ---------------------------------------------------------------------------
@@ -649,5 +649,5 @@ end
 
 if __FILE__ == $0
   names = ArtGen.write_all(ARGV.include?("--preview"))
-  puts "generados #{names.size} graficos en src/gfx y dist/P2P/gfx: #{names.join(', ')}"
+  puts "generados #{names.size} graficos en src/gfx: #{names.join(', ')}"
 end

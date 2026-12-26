@@ -14,7 +14,7 @@ use pokepeer_core::update::{self, Asset, Release, UpdateError};
 use rune::{Env, Runtime};
 
 use crate::bus::Msg;
-use crate::state::{AppUpdate, Page, Retry, State, Status, Task, WizardStep};
+use crate::state::{AppUpdate, Page, Retry, State, Status, WizardStep};
 use crate::views;
 
 struct Sandbox(PathBuf);
@@ -231,7 +231,7 @@ fn the_app_only_installs_the_mod() {
     let mut ui = open(sandbox.store());
     click(&mut ui, "card-pokemon-z");
     finish_tasks(&mut ui);
-    // En el juego queda lo mismo que deja instalar.bat: ni un archivo de mas.
+    // En el juego queda solo el mod: ni un archivo de mas.
     assert!(!dir.join("P2P/pokepeer_desktop.rb").exists());
     assert_eq!(config(&dir).matches("P2P/").count(), 1);
     // Sin pantallas ni indicadores de conexion: eso vive dentro del juego.
@@ -397,7 +397,7 @@ fn an_open_game_is_updated_once_it_is_closed() {
     }
     ui.update(|s, _| s.update_games());
     rest(&mut ui);
-    assert!(matches!(ui.state.games[0].task, Some(Task::Waiting)));
+    assert!(matches!(ui.state.games[0].task, Some(crate::state::Task::Waiting)));
     assert!(ui.state.bus.wait(Duration::from_millis(700)).is_none(), "no toca nada con el juego abierto");
     drop(game.stdin.take());
     game.wait().unwrap();

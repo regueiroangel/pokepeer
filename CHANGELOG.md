@@ -2,6 +2,21 @@
 
 Las versiones con sufijo `-beta` son de prueba. Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar]
+
+### Corregido
+- **La aplicación decía que Añil no tenía combates ni modo aleatorio.** Los tiene
+  desde la 0.6.0.
+
+### Quitado
+- **Kit antiguo de `.bat`** (`dist/`, `tools/build_release.ps1`) y la segunda copia
+  del mod en `desktop/payloads/`. El instalador incrusta `src/` directamente y es
+  el mismo para Pokémon Z y Añil. La guía para jugadores pasa a
+  [`docs/jugadores.md`](docs/jugadores.md).
+
+### Añadido
+- **CI en GitHub Actions:** tests del mod y del instalador en cada cambio.
+
 ## [0.6.0] - 2026-12-24
 
 Primera versión sin «beta». No conecta con ninguna beta anterior: los dos

@@ -9,9 +9,6 @@ cd "$(dirname "$0")/.."
 if [ "${1:-}" != --dentro ]; then
   cache="${XDG_CACHE_HOME:-$HOME/.cache}/pokepeer-build"
   mkdir -p "$cache"/{target,registry,git} desktop/dist
-  for f in src/p2p/*.rb; do
-    cmp -s "$f" "dist/P2P/$(basename "$f")" || { echo "dist/P2P no coincide con $f" >&2; exit 1; }
-  done
   podman build -q -t pokepeer-build desktop/release >/dev/null
   exec podman run --rm --memory 7g --security-opt label=disable \
     -v "$PWD:/w:ro" -v "$PWD/desktop/dist:/salida" -v "$cache/target:/target" \
@@ -21,8 +18,8 @@ fi
 
 cd desktop
 version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)
-grep -q "MOD_VERSION = \"$version\"" ../dist/P2P/protocol.rb ||
-  { echo "Cargo.toml dice $version y dist/P2P/protocol.rb otra version" >&2; exit 1; }
+grep -q "MOD_VERSION = \"$version\"" ../src/p2p/protocol.rb ||
+  { echo "Cargo.toml dice $version y src/p2p/protocol.rb otra version" >&2; exit 1; }
 win=x86_64-pc-windows-gnu
 export CARGO_BUILD_JOBS=$(( ($(nproc) + 2) / 3 ))
 
