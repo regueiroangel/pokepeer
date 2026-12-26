@@ -55,6 +55,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: desktop
+          # Sin esto los dos jobs comparten clave y uno restaura la cache del otro.
+          key: ${{ matrix.os }}
           # Las ramas leen la cache de main y no la llenan con las suyas.
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - if: matrix.os == 'linux'
