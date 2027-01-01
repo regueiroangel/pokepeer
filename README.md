@@ -5,19 +5,20 @@
 <h1 align="center">PokePeer</h1>
 
 <p align="center">
-  <b>Intercambia y combate online en <i>Pokémon Z</i> y <i>Pokémon Añil</i> pasándoos solo dos códigos por chat.</b><br>
+  <b>Intercambia y combate online en 12 fangames hispanos de Pokémon pasándoos solo dos códigos por chat.</b><br>
   Sin servidores, sin abrir puertos y sin escribir IPs.
 </p>
 
 <p align="center">
-  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.6.0"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.6.0-blue"></a>
+  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.7.0-beta.1"><img alt="Versión" src="https://img.shields.io/badge/versi%C3%B3n-0.7.0--beta.1-blue"></a>
+  <img alt="Estado: beta" src="https://img.shields.io/badge/estado-beta%20experimental-orange">
   <img alt="Plataforma: Windows y Linux" src="https://img.shields.io/badge/plataforma-Windows%20%7C%20Linux-informational">
   <img alt="Ruby 1.8.7" src="https://img.shields.io/badge/Ruby-1.8.7-red">
   <img alt="Sin servidores" src="https://img.shields.io/badge/servidores-ninguno-brightgreen">
 </p>
 
 <p align="center">
-  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.6.0"><b>Instalación</b></a>
+  <a href="https://github.com/regueiroangel/pokepeer/releases/tag/v0.7.0-beta.1"><b>Instalación</b></a>
 </p>
 
 <p align="center">
@@ -28,17 +29,40 @@
   <a href="CHANGELOG.md">Cambios</a>
 </p>
 
-> **Proyecto de fans, no oficial.** No incluye el juego: necesitas tu propia copia
-> de *Pokémon Z v2.18/v2.19* (la misma versión en los dos PCs) o *Pokémon Añil v4.14*
-> (informa `GAME_VERSION 4.1.1`). Lee el [aviso legal](#aviso-legal).
+> **Proyecto de fans, no oficial.** No incluye los juegos: necesitas tu propia copia
+> instalada de cada fangame (la misma versión en los dos PCs). Lee el
+> [aviso legal](#aviso-legal).
+
+### Juegos compatibles
+
+| Juego | Versión probada | Motor | Abrir Online |
+|---|---|---|---|
+| Pokémon Z | 2.19 | Essentials v16 | Recepcionista del Centro Pokémon |
+| Pokémon Añil | 4.1.1 | Essentials v21.1 | F7 |
+| Pokémon Ópalo | 2.11 | Essentials clásica | F7 |
+| Pokémon Unbreakable Ties | 4.9.1 | Essentials v19.1 | F7 |
+| Pokémon Awakening HD | 2.0 | Essentials clásica | F7 |
+| Pokémon Panteón | 2.5.3 | Essentials v21.1 | F7 |
+| Pokémon Reminiscencia | 2.3 | Essentials clásica | F7 |
+| Pokémon Ilíada | 1.2 | Essentials v21.1 (Base de Sky) | F7 |
+| Pokémon Consonancia | 1.0.0 | Essentials v21.1 | F7 |
+| Pokémon Compact | 1.2.2 | Essentials v21.1 | F7 |
+| Pokémon Atlas | Demo 2 (2.0) | Essentials clásica | F7 |
+| Pokémon Azabache | 2.06 | Essentials clásica | F7 |
+
+En los juegos nuevos, carga tu partida y pulsa **F7** en el mapa para abrir el
+menú Online. El combate aleatorio solo está disponible en los juegos que traen
+generador de equipos aleatorios (Z y Añil).
 
 ## Qué es
 
-PokePeer es una capa online para **Pokémon Z v2.18/v2.19** (Essentials v16, mkxp-z 1.3.0;
-los dos jugadores deben tener la misma versión) y **Pokémon Añil v4.14** (Essentials v21,
-mkxp-z 2.4.2; el juego informa `GAME_VERSION 4.1.1`). Añade una pantalla **Online** dentro
-del juego con la que dos jugadores se conectan **directamente entre sus PCs** (peer
-a peer), sin depender de ningún servidor de juego.
+PokePeer es una capa online para **12 fangames hispanos de Pokémon**: **Pokémon Z**
+(Essentials v16), **Pokémon Añil** (Essentials v21.1) y diez juegos recientes
+(Ópalo, Unbreakable Ties, Awakening HD, Panteón, Reminiscencia, Ilíada,
+Consonancia, Compact, Atlas y Azabache). Añade una pantalla **Online** dentro del
+juego con la que dos jugadores se conectan **directamente entre sus PCs** (peer a
+peer), sin depender de ningún servidor de juego. Los dos deben tener el **mismo
+juego y la misma versión**; juegos distintos no conectan entre sí.
 
 | | |
 |---|---|
@@ -49,12 +73,12 @@ a peer), sin depender de ningún servidor de juego.
 La pantalla Online tiene fondo pixel animado, tarjetas de opciones con el estilo
 del menú de pausa del juego y una tarjeta con tu entrenador y el de tu amigo.
 
-> **En Pokémon Añil:** se abre con **F7** (no hay recepcionista). El intercambio usa
-> el codec de v21 (`src/p2p/anil.rb`) y el handshake lee `Settings::GAME_VERSION`;
-> Z y Añil no conectan entre sí. El combate está adaptado con `battle_anil.rb` a la
-> API `Battle` de v21, y cada jugador ve su Pokémon abajo. Combate e intercambio
-> están probados de principio a fin con dos instancias en un mismo PC; falta
-> probarlos entre dos PCs.
+> **Cómo abrir Online:** en **Z** se entra hablando con la recepcionista del
+> Centro Pokémon; en **Añil** y en los **10 juegos nuevos**, pulsa **F7** en el
+> mapa. En Añil y los juegos v21/v19 el combate usa `battle_anil.rb` y cada
+> jugador ve su Pokémon abajo. El **modo aleatorio** solo está en Z y Añil.
+> Intercambio y combate están probados de principio a fin con dos instancias en
+> un mismo PC para los 10 juegos nuevos, Añil y Z; falta probarlos entre dos PCs.
 
 PokePeer **no modifica `Scripts.rxdata` ni ningún asset del juego**: solo copia
 la carpeta `P2P\` junto a `Game.exe` y añade `P2P/p2p_preload.rb` a
@@ -62,29 +86,30 @@ la carpeta `P2P\` junto a `Game.exe` y añade `P2P/p2p_preload.rb` a
 
 ## Instalación
 
-Necesitas una copia **legal** de **Pokémon Z v2.18/v2.19** o **Pokémon Añil
-v4.14** que ya funcione en tu PC. Los dos jugadores deben tener la **misma
-versión del juego y de PokePeer**; en Z, además, la misma versión (v2.18 o
-v2.19). Z y Añil no conectan entre sí.
+Necesitas una copia **legal** de los juegos compatibles que ya funcione en tu
+PC. Los dos jugadores deben tener el **mismo juego y la misma versión del juego
+y de PokePeer** (por ejemplo, los dos Z v2.19 o los dos Ópalo 2.11). Juegos
+distintos no conectan entre sí.
 
-Todo está en la [release v0.6.0](https://github.com/regueiroangel/pokepeer/releases/tag/v0.6.0).
+Todo está en la [release v0.7.0-beta.1](https://github.com/regueiroangel/pokepeer/releases/tag/v0.7.0-beta.1).
 
 | Sistema | Archivo de la release |
 |---|---|
-| Windows 10/11 (64 bits) | `pokepeer-v0.6.0-windows-x64.zip` |
-| Linux (64 bits, glibc 2.35 o posterior) | `pokepeer-v0.6.0-linux-x64.zip` |
+| Windows 10/11 (64 bits) | `pokepeer-v0.7.0-beta.1-windows-x64.zip` |
+| Linux (64 bits, glibc 2.35 o posterior) | `pokepeer-v0.7.0-beta.1-linux-x64.zip` |
 
 1. Descarga el ZIP de tu sistema y descomprímelo.
 2. Windows: abre `pokepeer.exe`. Linux: `chmod +x ./pokepeer && ./pokepeer`.
 3. Pulsa **Instalar PokePeer** sobre los juegos que detecte (o añade la carpeta
    a mano) y después **Jugar**.
-4. Abre `Game.exe`, carga tu partida y entra en un **Centro Pokémon**. En **Z**,
-   habla con la **recepcionista** (la del mostrador de la izquierda, la que ofrece
-   «Recordar movimiento») y elige **Online**; si no hay nadie, lee el **Tablón de
-   Misiones**. En **Añil**, pulsa **F7** en el mapa.
+4. Abre el juego, carga tu partida y abre el menú Online. En **Z**, entra en un
+   **Centro Pokémon** y habla con la **recepcionista** (la del mostrador de la
+   izquierda, la que ofrece «Recordar movimiento»); elige **Online**. Si no hay
+   nadie, lee el **Tablón de Misiones**. En **Añil** y en los **10 juegos
+   nuevos**, pulsa **F7** en el mapa.
 
-En **Linux** el juego es de Windows: PokePeer necesita **Wine** para abrir
-`Game.exe` (o define `POKEPEER_WINE` con la ruta de tu Wine). La aplicación se
+En **Linux** el juego es de Windows: PokePeer necesita **Wine** para abrir el
+ejecutable (o define `POKEPEER_WINE` con la ruta de tu Wine). La aplicación se
 instala y funciona de forma nativa; solo el juego se ejecuta con Wine. Más
 detalles: [`desktop/README.md`](desktop/README.md).
 
@@ -154,14 +179,15 @@ Detalle técnico: [`enlace-directo`](docs/enlace-directo.md), [`intercambio`](do
 
 ## Estado
 
-Última versión: **v0.6.0**.
+**Beta experimental.** Última versión: **v0.7.0-beta.1**.
 
 | Función | Estado |
 |---|---|
 | Sesión (handshake, latido, reconexión) y kit sin Ruby | Hecho; la reconexión tras un corte está probada con NAT real en laboratorio; falta verla en una partida entre dos casas |
 | Conexión por códigos (STUN, hole punching, cifrado) | Hecho; probado entre dos redes con NAT real en laboratorio (`tools/nat_lab.rb`); pendiente confirmar entre dos casas |
-| Intercambio de Pokémon | Hecho en Z v2.19, probado completo entre dos instancias en un mismo PC, también con un corte a mitad; en Añil v4.14 (v21), probado completo entre dos instancias en un mismo PC (no funcionaba en beta.8) |
-| Combate individual | Hecho en Z (con espejo de escena para el invitado); en Añil v4.14 (v21) con `battle_anil.rb`, también con espejo; probado con dos instancias en un mismo PC |
+| Intercambio de Pokémon | Hecho en Z v2.19, Añil v4.14 y los 10 juegos nuevos; probado completo entre dos instancias en un mismo PC (en Z también con un corte a mitad) |
+| Combate individual | Hecho en Z, Añil y los 10 juegos nuevos (con espejo de escena para el invitado); probado con dos instancias en un mismo PC |
+| 10 juegos nuevos (Ópalo, Unbreakable Ties, Awakening HD, Panteón, Reminiscencia, Ilíada, Consonancia, Compact, Atlas y Azabache) | Detectados, instalados, verificados y probados de extremo a extremo en modo online |
 | Pantalla Online con fondo animado | Hecho |
 | Combate Aleatorio (6 Pokémon al azar a nivel 50) | Hecho en Z; en Añil cada juego genera el equipo de su jugador con el Modo Random del propio juego y se lo manda al otro |
 | Objetos en batalla, combates dobles, anti-trampas | Pendiente |
@@ -171,8 +197,8 @@ Detalle técnico: [`enlace-directo`](docs/enlace-directo.md), [`intercambio`](do
 - **Sin relay:** si los dos jugadores tienen un NAT «difícil» (algunas redes 4G/5G, CG-NAT o ciertos routers), no conecta. El menú avisa a los 30 s; la alternativa es LAN o [Tailscale](https://tailscale.com/download).
 - La reconexión automática solo vale para el enlace por código, y solo mientras los dos sigan conectados y cambie la dirección o el puerto: si el otro desaparece, cambia de red o pasan 25 s, hacen falta códigos nuevos (el registro real de un corte termina con «se perdió la conexión y no volvió en 25s… haced códigos nuevos»). Por LAN/IP un corte de más de 4,5 s cierra la sesión, y el modo LAN/IP no va cifrado.
 - **Criptografía propia sin auditar** y sin secreto hacia adelante. No protege de un rival con el juego modificado.
-- **Windows 10/11** o **Linux** (en Linux el juego de Windows se abre con Wine). Juegos: **Pokémon Z v2.18/v2.19** o **Pokémon Añil v4.14** (`GAME_VERSION 4.1.1`); no conectan entre sí, ni Z con distinta versión. Android no está soportado.
-- En Añil el **combate normal** está adaptado a la API `Battle` de v21 con `battle_anil.rb`, y cada jugador ve lo suyo abajo. En el **modo aleatorio** cada juego genera el equipo de su jugador y se lo manda al otro; en Z los dos equipos los deciden los dos juegos a la vez. Intercambio y combate usan la ranura activa de Multi Save y `Game.save`; los dos están probados entre dos instancias en un mismo PC; falta una partida entre dos PCs. Un Pokémon por encima del tope de nivel del otro jugador no se puede intercambiar: perdería niveles.
+- **Windows 10/11** o **Linux** (en Linux los juegos de Windows se abren con Wine). Juegos compatibles: los 12 de la tabla superior, todos en la misma versión en ambos PCs; juegos distintos no conectan entre sí. Android no está soportado.
+- En Añil y en los juegos v21/v19 el **combate normal** está adaptado con `battle_anil.rb`, y cada jugador ve lo suyo abajo. El **modo aleatorio** solo está en Z y Añil: en Añil cada juego genera el equipo de su jugador y se lo manda al otro; en Z los dos equipos los deciden los dos juegos a la vez. En los juegos nuevos, el combate aleatorio aparece como no disponible. Intercambio y combate están probados entre dos instancias en un mismo PC; falta una partida entre dos PCs. Un Pokémon por encima del tope de nivel del otro jugador no se puede intercambiar: perdería niveles.
 
 ## Para desarrolladores
 
@@ -221,12 +247,12 @@ Guía para jugadores: [`docs/jugadores.md`](docs/jugadores.md). Guía de contrib
 
 PokePeer es un **proyecto de fans, sin ánimo de lucro y no oficial**. **No está afiliado
 ni respaldado por** Nintendo, Game Freak, Creatures Inc., The Pokémon Company ni por
-los autores de *Pokémon Z* ni de *Pokémon Añil*.
+los autores de los juegos compatibles.
 
 - **Pokémon** y sus nombres, personajes y marcas pertenecen a sus propietarios.
-- **Pokémon Z** es un fan game de EricLostie y colaboradores (ver los créditos del juego); su código, assets, mapas, música y datos pertenecen a sus autores. **Pokémon Añil** pertenece a los suyos (ver los créditos del juego).
-- Este repositorio **no contiene el juego, ni assets, ni scripts originales**: solo código propio, su documentación y utilidades. El arte de la pantalla Online es propio.
-- **Necesitas tu propia copia legal** de Pokémon Z v2.18/v2.19 o de Pokémon Añil v4.14. El kit solo añade archivos junto a `Game.exe` y una línea en `mkxp.json`, y se puede desinstalar.
+- **Pokémon Z** es un fan game de EricLostie y colaboradores; **Pokémon Añil** y los 10 juegos nuevos pertenecen a sus respectivos autores (ver los créditos de cada juego). Su código, assets, mapas, música y datos pertenecen a sus autores.
+- Este repositorio **no contiene los juegos, ni assets, ni scripts originales**: solo código propio, su documentación y utilidades. El arte de la pantalla Online es propio.
+- **Necesitas tu propia copia legal** de cada juego compatible. El kit solo añade archivos junto al ejecutable del juego y una línea en `mkxp.json`, y se puede desinstalar.
 - Las utilidades de `tools/` sirven para trabajar sobre una copia local que ya posees; no las uses para redistribuir material ajeno.
 - Software «tal cual», sin garantías: úsalo bajo tu responsabilidad y haz copia de tu partida antes de probarlo.
 

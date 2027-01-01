@@ -326,6 +326,50 @@ class TestBattleAnil < TinyTest::Case
     $bag = old
   end
 
+  # En v19 el metodo del juego da Mega Aro al lado rival (indice 1 canonico,
+  # que para el invitado es el propio): no se puede llamar a super.
+  def test_v19_mega_aro_del_invitado_no_hereda_el_aro_del_rival
+    had_bag = defined?($bag)
+    old_bag = had_bag ? $bag : nil
+    had_pbag = defined?($PokemonBag)
+    old_pbag = had_pbag ? $PokemonBag : nil
+    old_settings = defined?(Settings) ? Settings : nil
+    added_settings = old_settings.nil?
+    added_rings = false
+    begin
+      Object.const_set(:Settings, Module.new) if added_settings
+      unless Settings.const_defined?(:MEGA_RINGS)
+        Settings.const_set(:MEGA_RINGS, [:MEGARING])
+        added_rings = true
+      end
+      bag_class = Class.new do
+        def initialize(items); @items = items; end
+        def pbHasItem?(item); @items.include?(item); end
+      end
+      $bag = nil
+      fake = Object.new
+      fake.extend(P2P::LinkBattle)
+      fake.extend(P2P::AnilBattle)
+      fake.instance_variable_set(:@p2p_local, 1)
+      $PokemonBag = bag_class.new([:MEGARING])
+      assert(fake.pbHasMegaRing?(1), "el invitado v19 con Mega Aro deberia poder")
+      $PokemonBag = bag_class.new([])
+      assert(!fake.pbHasMegaRing?(1), "sin Mega Aro no se puede")
+    ensure
+      $bag = old_bag if had_bag
+      $bag = nil unless had_bag
+      if had_pbag
+        $PokemonBag = old_pbag
+      else
+        $PokemonBag = nil
+      end
+      if added_rings && defined?(Settings) && Settings.const_defined?(:MEGA_RINGS)
+        Settings.send(:remove_const, :MEGA_RINGS)
+      end
+      Object.send(:remove_const, :Settings) if added_settings && defined?(Settings)
+    end
+  end
+
   # Array#sample usa el generador global de Ruby, distinto en cada juego.
   def test_v21_dado_trucado_da_los_mismos_golpes
     move_class = Class.new do

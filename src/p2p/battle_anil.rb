@@ -77,8 +77,35 @@ module P2P
     def pbHasMegaRing?(index)
       return true unless p2p_local?(index)
       return true if @p2p_free_mega
-      return false unless defined?($bag) && $bag
-      (@mega_rings || []).any? { |ring| $bag.has?(ring) }
+      # v20/v21: mochila $bag.
+      if defined?($bag) && $bag
+        return (@mega_rings || []).any? { |ring| $bag.has?(ring) }
+      end
+      # v19: mochila $PokemonBag. No sirve super: el juego da Mega Aro
+      # automaticamente al lado rival y el del invitado es el indice 1.
+      if defined?($PokemonBag) && $PokemonBag
+        rings = nil
+        if defined?(Settings) && Settings.respond_to?(:const_defined?) &&
+           Settings.const_defined?(:MEGA_RINGS)
+          rings = Settings::MEGA_RINGS
+        end
+        rings = @mega_rings if rings.nil? || rings.empty?
+        rings ||= []
+        blocked = false
+        if defined?(PBItems) && PBItems.respond_to?(:const_defined?) &&
+           PBItems.const_defined?(:GOLDENMASKON) &&
+           $PokemonBag.respond_to?(:pbHasItem?)
+          blocked = !!$PokemonBag.pbHasItem?(:GOLDENMASKON)
+        end
+        return false if blocked
+        rings.each do |ring|
+          has = false
+          has = $PokemonBag.pbHasItem?(ring) if !has && $PokemonBag.respond_to?(:pbHasItem?)
+          has = $PokemonBag.has?(ring) if !has && $PokemonBag.respond_to?(:has?)
+          return true if has
+        end
+      end
+      false
     end
 
     # Sentencia con la tabla legendaria: elige el tipo con Array#sample.
@@ -102,8 +129,10 @@ module P2P
     end
 
     # v21 no tiene pbCanSwitchLax?: el equivalente es pbCanSwitchIn?.
+    # v19 si lo tiene (misma firma que v16): se deja el del juego.
     def pbCanSwitchLax?(index, party, show = false)
-      pbCanSwitchIn?(index, party)
+      return pbCanSwitchIn?(index, party) if respond_to?(:pbCanSwitchIn?, true)
+      super(index, party, show)
     end
 
     # El tercer argumento de v21 es la pantalla del equipo (o nil), no un
@@ -137,7 +166,15 @@ module P2P
           break if needed.empty?
           picks = p2p_ask_replacements(p2p_next_seq, needed)
           needed.each { |index| pbRecallAndReplace(index, picks[index]) }
-          pbOnBattlerEnteringBattle(needed.dup)
+          if respond_to?(:pbOnBattlerEnteringBattle, true)
+            pbOnBattlerEnteringBattle(needed.dup)
+          elsif respond_to?(:pbPriority, true)
+            # Essentials v19: no tiene pbOnBattlerEnteringBattle; el efecto
+            # de entrada de los sustitutos se aplica aqui, como en su pbEORSwitch.
+            pbPriority(true).each do |b|
+              b.pbEffectsOnSwitchIn(true) if needed.include?(b.index)
+            end
+          end
           break if @decision > 0
         end
       end
@@ -210,9 +247,22 @@ module P2P
             cw.text = text if cw
             @p2p_wait_text = text
           end
-          pbGraphicsUpdate
-          Input.update
-          pbFrameUpdate(cw)
+          before = (defined?(Graphics) && Graphics.respond_to?(:frame_count)) ? Graphics.frame_count : nil
+          if respond_to?(:pbUpdate)
+            pbUpdate(cw)
+          else
+            pbGraphicsUpdate
+            Input.update
+            pbFrameUpdate(cw)
+          end
+          # En v21 estandar pbGraphicsUpdate hace Graphics.update; algunos
+          # juegos (Panteon) lo quitan de ahi y lo llaman en pbUpdate. Si no
+          # se ha avanzado ningun frame, se bombea aqui para que la red y la
+          # escena sigan vivas durante la espera.
+          if before && Graphics.frame_count == before
+            Graphics.update
+            Input.update
+          end
         end
 
         def p2p_cancel_pressed?
@@ -492,6 +542,13 @@ module P2P
 
       def pbStartBattle(battle)
         @scene.pbStartBattle(View.new(battle))
+      end
+
+      # Algunos juegos (Panteon) definen un pbDisplayMessage global con otra
+      # firma en Item_Utilities; sin este metodo la llamada al Proxy podia
+      # resolverse a ese metodo privado de Object en vez de a la escena.
+      def pbDisplayMessage(*args, &block)
+        @scene.pbDisplayMessage(*args, &block)
       end
 
       def pbChooseTarget(index, *args)

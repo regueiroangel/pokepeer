@@ -1360,6 +1360,18 @@ module P2P
         Object.const_set(:PokeBattle_Move, ::Battle::Move) if defined?(::Battle::Move)
         Object.const_set(:PokeBattle_Scene, ::Battle::Scene) if defined?(::Battle::Scene)
       end
+      # Essentials v19: la API de combate ya es la de v21 (simbolos en
+      # @choices, pbPartyScreen, pbEORSwitch, Battle::Scene con MESSAGE_BOX)
+      # pero las clases se llaman PokeBattle_Battle/Battler/Move/Scene.
+      # Se crean los alias inversos para reutilizar el adaptador v21.
+      v19 = defined?(::PokeBattle_Battle) && !defined?(::Battle) &&
+            defined?(::PokeBattle_Battler) && defined?(::GameData)
+      if v19
+        Object.const_set(:Battle, ::PokeBattle_Battle)
+        ::Battle.const_set(:Battler, ::PokeBattle_Battler) unless ::Battle.const_defined?(:Battler)
+        ::Battle.const_set(:Move, ::PokeBattle_Move) if defined?(::PokeBattle_Move) && !::Battle.const_defined?(:Move)
+        ::Battle.const_set(:Scene, ::PokeBattle_Scene) if defined?(::PokeBattle_Scene) && !::Battle.const_defined?(:Scene)
+      end
       return false unless defined?(PokeBattle_Battle)
       unless defined?(::P2PLinkBattle)
         Object.const_set(:P2PLinkBattle, Class.new(PokeBattle_Battle))
@@ -1379,6 +1391,14 @@ module P2P
       if Object.const_defined?(:PokeBattle_Battler)
         # Textos en perspectiva (pbThis) para el invitado espejado.
         P2P::BattlerPerspective.install(Object.const_get(:PokeBattle_Battler))
+      end
+      # Atlas (Essentials) usa SE_EXTRA_PATH en su transicion VS
+      # (183_Vs Trabsitions.rb) sin definirlo en ningun script. Con el
+      # prefijo vacio suenan los SE que si existen en Audio/SE.
+      if !Object.const_defined?(:SE_EXTRA_PATH) && defined?(P2P::Game) &&
+         P2P::Game.respond_to?(:family) &&
+         P2P::Game.family(P2P::Game.name) == "pokemon atlas"
+        Object.const_set(:SE_EXTRA_PATH, "")
       end
       if v21 && defined?(P2P::AnilBattle)
         P2P::AnilBattle.patch_scene
@@ -1933,7 +1953,8 @@ module P2P
       info ||= {}
       name = info["name"].to_s
       name = "Entrenador" if name.empty?
-      if defined?(::NPCTrainer) && defined?(::Battle) && !defined?(::PokeBattle_Trainer)
+      if defined?(::NPCTrainer) && defined?(::Battle) &&
+         (!defined?(::PokeBattle_Trainer) || defined?(::Trainer))
         # El tipo del otro jugador (viaja como numero); si no se reconoce, el
         # propio, que al menos tiene dibujo.
         data = P2P::Game.player_metadata_for(info["trainertype"])

@@ -2,20 +2,49 @@
 
 Las versiones con sufijo `-beta` son de prueba. Formato inspirado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [Sin publicar]
+## [0.7.0-beta.1] - 2027-01-01
+
+Beta de prueba. No conecta con 0.6.0 ni con versiones anteriores: los dos
+jugadores tienen que tener la misma versión.
+
+### Añadido
+- **10 juegos nuevos compatibles:** Pokémon Ópalo, Unbreakable Ties, Awakening
+  HD, Panteón, Reminiscencia, Ilíada, Consonancia, Compact, Atlas y Azabache.
+  El instalador los detecta, comprueba sus scripts (también cuando están en
+  `Data/Scripts` o `Data/export`), elige el ejecutable correcto (`Gamemkxp.exe`,
+  `Reminiscencia.exe`) y les instala el mismo kit.
+- **Mod genérico para Essentials clásica, v19 y v21:** identidad canónica por
+  familia en el handshake, normalización de tildes, codec de Pokémon,
+  intercambio y combate adaptados. En los juegos nuevos el menú Online se abre
+  con **F7**; Z conserva la recepcionista.
+- **Adaptador v19:** alias de clases para reutilizar `battle_anil.rb`, Mega Aro
+  del invitado sin heredar el del rival y metadatos del entrenador rival.
+- **CI en GitHub Actions:** tests del mod y del instalador en cada cambio.
 
 ### Corregido
 - **La aplicación decía que Añil no tenía combates ni modo aleatorio.** Los tiene
   desde la 0.6.0.
+- **Atlas:** la transición VS usaba `SE_EXTRA_PATH` sin definirlo y rompía el
+  inicio del combate online.
+- **Handshake:** el hash de datos incluye el contenido de los scripts cuando
+  `Scripts.rxdata` es un cargador pequeño; dos releases distintos de Atlas,
+  Reminiscencia o Unbreakable Ties ya no pueden conectar entre sí.
+- **Copias con `Title=` personalizado:** conservan la versión base y el
+  comportamiento de Z/Añil.
+- **Ruby 1.8.7:** `family` y el plegado de mayúsculas UTF-8 funcionan igual que
+  en el instalador.
 
 ### Quitado
 - **Kit antiguo de `.bat`** (`dist/`, `tools/build_release.ps1`) y la segunda copia
   del mod en `desktop/payloads/`. El instalador incrusta `src/` directamente y es
-  el mismo para Pokémon Z y Añil. La guía para jugadores pasa a
+  el mismo para todos los juegos. La guía para jugadores pasa a
   [`docs/jugadores.md`](docs/jugadores.md).
 
-### Añadido
-- **CI en GitHub Actions:** tests del mod y del instalador en cada cambio.
+### Pruebas
+- **445 tests del mod y 55 del instalador en verde.**
+- Los 10 juegos nuevos: intercambio y combate completos entre dos instancias en
+  un mismo PC, con los hashes del combate coincidiendo en cada turno; las 12
+  instalaciones quedan `Ready` y verificadas.
 
 ## [0.6.0] - 2026-12-24
 

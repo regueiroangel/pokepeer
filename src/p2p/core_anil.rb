@@ -57,10 +57,19 @@ if defined?(::Socket) && ::Socket.respond_to?(:sockaddr_in) &&
       end
 
       def accept
-        pair = @io.accept_nonblock
-        return nil if pair.nil?
-        return Socket.new(pair[0])
-      rescue IO::WaitReadable, Errno::EINTR, Errno::EWOULDBLOCK
+        if @io.respond_to?(:accept_nonblock)
+          pair = @io.accept_nonblock
+        elsif @io.respond_to?(:__accept_nonblock, true)
+          pair = @io.__send__(:__accept_nonblock, false)
+        else
+          return nil unless IO.select([@io], nil, nil, 0)
+          pair = @io.accept
+        end
+        return nil if pair.nil? || pair == :wait_readable || pair == :wait_writable
+        return nil unless pair.is_a?(Array)
+        sock = pair[0]
+        return Socket.new(sock)
+      rescue IO::WaitReadable, Errno::EINTR, Errno::EWOULDBLOCK, Errno::EAGAIN
         nil
       end
 
@@ -72,9 +81,20 @@ if defined?(::Socket) && ::Socket.respond_to?(:sockaddr_in) &&
 
       def connect(host, port, timeout = 5.0, pump = nil)
         begin
-          @io.connect_nonblock(Socket.sockaddr(host, port))
-          return true
-        rescue IO::WaitWritable, Errno::EINPROGRESS, Errno::EWOULDBLOCK
+          addr = Socket.sockaddr(host, port)
+          if @io.respond_to?(:connect_nonblock)
+            @io.connect_nonblock(addr)
+            return true
+          elsif @io.respond_to?(:__connect_nonblock, true)
+            state = @io.__send__(:__connect_nonblock, addr, false)
+            return true unless state == :wait_writable
+          else
+            @io.connect(addr)
+            return true
+          end
+        rescue IO::WaitWritable, Errno::EINPROGRESS, Errno::EWOULDBLOCK, Errno::EAGAIN
+        rescue Errno::ECONNREFUSED, Errno::ETIMEDOUT, Errno::EHOSTUNREACH, Errno::ENETUNREACH => error
+          raise ConnectionError, "connect fallo: #{error.message}"
         end
         deadline = Time.now.to_f + timeout.to_f
         loop do
@@ -188,11 +208,21 @@ if defined?(::Socket) && ::Socket.respond_to?(:sockaddr_in) &&
 
       def recv_from
         return nil if @closed
-        pair = @io.recvfrom_nonblock(2048, :exception => false)
-        return nil if pair == :wait_readable || pair.nil?
+        if @io.respond_to?(:recvfrom_nonblock)
+          pair = @io.recvfrom_nonblock(2048, :exception => false)
+          return nil if pair == :wait_readable || pair.nil?
+        else
+          # El socket.so de mkxp-z no trae recvfrom_nonblock; tras select
+          # el recvfrom no bloquea.
+          return nil unless IO.select([@io], nil, nil, 0)
+          pair = @io.recvfrom(2048)
+          return nil if pair.nil?
+        end
         data, addr = pair
-        return [data, addr.ip_address, addr.ip_port]
-      rescue IO::WaitReadable, Errno::EWOULDBLOCK, Errno::EINTR
+        ip = addr.respond_to?(:ip_address) ? addr.ip_address : addr[3]
+        port = addr.respond_to?(:ip_port) ? addr.ip_port : addr[1]
+        return [data, ip, port]
+      rescue IO::WaitReadable, Errno::EWOULDBLOCK, Errno::EINTR, Errno::EAGAIN
         nil
       rescue Errno::ECONNRESET, Errno::ENOTCONN
         nil

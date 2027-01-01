@@ -41,6 +41,48 @@ class TestGame < TinyTest::Case
     assert_equal(P2P::Game::MODERN_VERSION, P2P::Game.version)
   end
 
+  def test_familia_acepta_sufijos_y_tildes
+    assert_equal("pokemon opalo", P2P::Game.family("Pokemon Opalo"))
+    assert_equal("pokemon opalo", P2P::Game.family("Pok\xC3\xA9mon \xC3\x93palo Guest"))
+    assert_equal("reminiscencia", P2P::Game.family("Reminiscencia V2.3"))
+    assert_equal("pokemon z", P2P::Game.family("Pokemon Z CombateA"))
+    assert_equal("pokemon unbreakable ties", P2P::Game.family("Pok\xC3\xA9mon Unbreakable Ties"))
+    assert_equal("pokemon u", P2P::Game.fold("POK\xC3\x89MON \xC3\x9C"))
+    assert_equal("pokono", P2P::Game.fold("POKO\xC3\x91O"))
+  end
+
+  def test_copia_con_titulo_desconocido_conserva_version_base_y_comportamiento_z
+    viejo = P2P::Game.instance_variable_get(:@ini_title)
+    begin
+      P2P::Game.instance_variable_set(:@ini_title, "PP_A")
+      assert_equal("2.18", P2P::Game.version)
+      assert(P2P::Game.legacy_z?)
+      assert(P2P::Game.receptionist?)
+    ensure
+      P2P::Game.instance_variable_set(:@ini_title, viejo)
+    end
+  end
+
+  def test_v19_player_metadata_por_tipo
+    eval <<-RUBY, TOPLEVEL_BINDING
+      module Settings; end
+      module GameData
+        class Metadata
+          def self.get_player(i)
+            [[:PLAYER_A, "chico"], [:PLAYER_B, "chica"]][i]
+          end
+        end
+      end
+    RUBY
+    id = P2P::Game.trainer_type_id(Struct.new(:trainer_type).new(:PLAYER_B))
+    data = P2P::Game.player_metadata_for(id)
+    assert_equal(:PLAYER_B, data.trainer_type)
+    assert_equal("chica", data.walk_charset)
+    assert_equal(nil, P2P::Game.player_metadata_for(0))
+  ensure
+    GameData.send(:remove_const, :Metadata) if defined?(GameData) && GameData.const_defined?(:Metadata)
+  end
+
   def test_trainer_de_z_con_trainertype_entero
     viejo = $Trainer if defined?($Trainer)
     begin

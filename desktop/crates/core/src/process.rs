@@ -8,7 +8,8 @@ pub fn is_running(dir: &Path) -> bool {
     const SHARING_VIOLATION: i32 = 32;
     // Pide FILE_WRITE_DATA (con solo "append" Windows si lo permite). Abrir sin
     // truncar ni escribir no cambia el archivo.
-    match std::fs::OpenOptions::new().write(true).open(dir.join("Game.exe")) {
+    let Some(exe) = crate::games::executable_path(dir) else { return false };
+    match std::fs::OpenOptions::new().write(true).open(exe) {
         Ok(_) => false,
         Err(error) => error.raw_os_error() == Some(SHARING_VIOLATION),
     }
@@ -20,11 +21,14 @@ pub fn is_running(dir: &Path) -> bool {
 pub fn is_running(dir: &Path) -> bool {
     let Ok(dir) = dir.canonicalize() else { return false };
     let Ok(procs) = std::fs::read_dir("/proc") else { return false };
+    let exe_name = crate::games::executable_path(&dir)
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()))
+        .unwrap_or_else(|| "game.exe".to_string());
     procs.flatten().any(|entry| {
         let path = entry.path();
         std::fs::read_link(path.join("cwd")).is_ok_and(|cwd| cwd == dir)
             && std::fs::read(path.join("cmdline"))
-                .is_ok_and(|cmd| String::from_utf8_lossy(&cmd).to_ascii_lowercase().contains("game.exe"))
+                .is_ok_and(|cmd| String::from_utf8_lossy(&cmd).to_ascii_lowercase().contains(&exe_name))
     })
 }
 

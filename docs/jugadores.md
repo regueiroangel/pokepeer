@@ -1,16 +1,16 @@
-# PokePeer - guia para jugadores (Pokemon Z v2.18/v2.19 y Pokemon Anil v4.14)
+# PokePeer - guia para jugadores
 
-PokePeer anade un menu Online a tu copia de **Pokemon Z v2.18/v2.19** (la misma version en los dos PCs) o **Pokemon Anil v4.14** (el juego informa `GAME_VERSION 4.1.1`). En Z se entra hablando con la recepcionista de cualquier Centro Pokemon; en Anil se entra pulsando **F7** en el mapa. Dos jugadores pueden crear una sala y conectarse directamente entre si (peer a peer), sin servidor de juego y sin pagar nada. **Un jugador de Z y otro de Anil no pueden conectarse**, y en Z tampoco pueden hacerlo dos versiones distintas (v2.18 con v2.19).
+PokePeer anade un menu Online a **12 fangames hispanos de Pokemon**: Pokemon Z v2.18/v2.19, Pokemon Anil v4.14, Opalo 2.11, Unbreakable Ties 4.9.1, Awakening HD 2.0, Panteon 2.5.3, Reminiscencia 2.3, Iliada 1.2, Consonancia 1.0.0, Compact 1.2.2, Atlas Demo 2 (2.0) y Azabache 2.06. En Z se entra hablando con la recepcionista de cualquier Centro Pokemon; en Anil y en los 10 juegos nuevos se entra pulsando **F7** en el mapa. Dos jugadores pueden crear una sala y conectarse directamente entre si (peer a peer), sin servidor de juego y sin pagar nada. **Los dos deben tener el mismo juego y la misma version**; juegos distintos no conectan entre si.
 
-En Anil estan adaptados sala, codigos, Ctrl+V, intercambio, combate normal (`battle_anil.rb`) y pantalla Online. El **modo aleatorio** en Anil genera en cada juego el equipo de su jugador y se lo manda al otro. Cada jugador ve su Pokemon abajo, tambien quien se une a la sala.
+En Anil y en los juegos nuevos (Essentials v19/v21) estan adaptados sala, codigos, Ctrl+V, intercambio, combate normal y pantalla Online. El **modo aleatorio** solo existe en Z y Anil. Cada jugador ve su Pokemon abajo, tambien quien se une a la sala.
 
-PokePeer **no necesita Ruby** y **no repackea** `Data/Scripts.rxdata`. Solo copia una carpeta `P2P\` y anade una linea a `mkxp.json`.
+PokePeer **no necesita Ruby** y **no repackea** los scripts ni los assets del juego. Solo copia una carpeta `P2P\` junto al ejecutable y anade una linea a `mkxp.json`.
 
 ## Requisitos
 
-- Una copia **legal** de **Pokemon Z v2.18/v2.19** o **Pokemon Anil v4.14** que ya arranque y funcione en tu PC.
+- Una copia **legal** de uno de los 12 juegos compatibles que ya arranque y funcione en tu PC.
 - **Windows 10 u 11**, o **Linux** (el juego se abre con Wine).
-- Los dos jugadores deben tener el **mismo juego y version** (los dos Z v2.18, los dos Z v2.19 o los dos Anil v4.14) y la **misma instalacion** (mismo hash de datos). Si uno tiene datos distintos, la conexion se rechaza.
+- Los dos jugadores deben tener el **mismo juego y version** (por ejemplo, los dos Z v2.19 o los dos Opalo 2.11) y la **misma instalacion** (mismo hash de datos). Si uno tiene datos distintos, la conexion se rechaza.
 - Por Internet: **codigo de sala** (sin instalar nada mas) o **Tailscale** como alternativa. En LAN no hace falta nada mas.
 
 ## Instalar
@@ -28,19 +28,19 @@ Si te sale un aviso de SmartScreen o de tu antivirus, elige **Permitir / Ejecuta
 ## Abrir el menu Online
 
 - **En Pokemon Z:** entra en cualquier **Centro Pokemon** y habla con la **recepcionista** de pelo castano rojizo (mostrador de la izquierda, junto a las flores; es la que ofrece "Recordar movimiento"). Entre sus opciones aparece **Online**: eligela y se abre la pantalla Online, con fondo pixel animado: a la izquierda las opciones (**Combatir**, **Intercambiar**, **Salir**), a la derecha la tarjeta **Enlace** con tu entrenador y el de tu amigo, y arriba el estado de la conexion. Muevete con las flechas, **C** para elegir y **X** para volver al Centro (la conexion sigue abierta; **Salir** la corta). Si la pantalla nueva no pudiera montarse (por ejemplo, si falta la carpeta `P2P\gfx`), el menu sale igual con las ventanas de siempre.
-- **En Pokemon Anil:** no hay recepcionista. Carga la partida y pulsa **F7** en el mapa para abrir la pantalla Online. **F8 es del turbo.** El combate esta disponible con `battle_anil.rb`; en el modo aleatorio cada juego genera el equipo de su jugador.
+- **En Pokemon Anil y en los 10 juegos nuevos:** no hay recepcionista. Carga la partida y pulsa **F7** en el mapa para abrir la pantalla Online (en Anil, **F8 es del turbo**). El combate esta disponible con `battle_anil.rb`; en el modo aleatorio de Anil cada juego genera el equipo de su jugador. En los juegos nuevos el combate aleatorio aparece como no disponible.
 
 Al combatir, en la eleccion de nivel hay una opcion **No retar**: volver atras (X) ya no manda el reto.
 
 - **Si no hay nadie en el Centro** (hay un tramo de la historia en el que desaparecen los NPC, tambien la recepcionista y el anciano del PC): lee el **Tablon de Misiones** (en la pared del fondo, a la izquierda de donde estaria la recepcionista). Despues del texto el juego pregunta si quieres abrir el menu Online. Si dices que no, ves los encargos como siempre. Funciona en todos los Centros menos uno (mapa 463).
-- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.6.0`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
-- **La via normal en Pokemon Z es hablar con la recepcionista del Centro Pokemon.** F7 y Ctrl+O solo abren el menu con `$DEBUG` (modo de pruebas); **F8 es del turbo**. En Anil, en cambio, F7 es la tecla normal y abre siempre.
+- La primera linea de la ventana de estado dice **la version de PokePeer** (por ejemplo `Online - PokePeer 0.7.0-beta.1`). Los dos jugadores deben tener la misma: si no, la conexion se rechaza y el mensaje dice la version de cada uno.
+- **La via normal en Pokemon Z es hablar con la recepcionista del Centro Pokemon.** F7 y Ctrl+O solo abren el menu con `$DEBUG` (modo de pruebas); **F8 es del turbo**. En Anil y en los 10 juegos nuevos, en cambio, **F7** es la tecla normal y abre siempre.
 
 ## Jugar por Internet con codigo
 
 Conexion directa entre los dos PCs, cifrada, sin abrir puertos, sin escribir IPs y sin ningun servidor nuestro. Los dos jugadores se pasan **un codigo de ida y uno de vuelta** por WhatsApp/Discord.
 
-1. Los dos: abrid `Game.exe`, cargad la partida, id a un **Centro Pokemon**, hablad con la recepcionista y elegid **Online**.
+1. Los dos: abrid el juego, cargad la partida y abrid el menu Online (en Z, hablad con la recepcionista de un Centro Pokemon; en Anil y en los juegos nuevos, pulsa **F7**).
 2. **Anfitrion:** elige **Combatir** o **Intercambiar** (da igual cual: siempre conecta antes). En el submenus elige **Crear sala online**. Sale tu codigo (ya copiado al portapapeles), por ejemplo `K7QM-2DXA-9PRT-...`. Pegaselo a tu amigo por chat. El juego se queda pidiendo el **codigo de vuelta**: deja esa ventana abierta.
 3. **Invitado:** con el mismo menu delante, elige lo mismo (**Combatir** o **Intercambiar**) y en el submenus **Unirse online**. Copia el codigo del anfitrion en el chat (vale copiar el mensaje entero: el juego encuentra el codigo dentro) y, con la caja abierta, pulsa **Ctrl+V** (o Mayus+Insert) y Enter. Si lo copiaste antes de abrir la caja, aparece ya pegado. Sale **tu codigo de vuelta** (ya copiado): mandaselo al anfitrion.
 4. **Anfitrion:** copia el codigo de vuelta, vuelve al juego, pulsa **Ctrl+V** y Enter.
@@ -100,7 +100,7 @@ Reglas y avisos:
 
 ## Jugar por IP (LAN o Tailscale)
 
-1. Abre `Game.exe`, carga tu partida, habla con la recepcionista de un Centro Pokemon y elige **Online**.
+1. Abre el juego, carga tu partida y abre el menu Online (en Z, habla con la recepcionista de un Centro Pokemon; en Anil y en los juegos nuevos, pulsa **F7**).
 2. En el PC que hace de servidor elige **Combatir** o **Intercambiar** y en el submenus de conexion **Crear sala LAN**. Escucha en el puerto **45690**.
 3. En el otro PC elige tambien **Combatir** o **Intercambiar** y en el submenus **Unirse por IP:puerto**: escribe la direccion con ese puerto, por ejemplo `192.168.1.10:45690`.
 4. Cuando conecten, el menu muestra `Estado: conectado (LAN/IP)`, el nombre del otro entrenador y la latencia; y sigue solo con el combate o el intercambio. Todo queda registrado en `P2P\p2p.log`.

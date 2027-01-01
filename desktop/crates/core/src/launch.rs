@@ -50,10 +50,7 @@ pub fn find_wine() -> Option<PathBuf> {
 }
 
 pub fn play(game_dir: &Path) -> Result<(), LaunchError> {
-    let exe = game_dir.join("Game.exe");
-    if !exe.is_file() {
-        return Err(LaunchError::Missing);
-    }
+    let exe = crate::games::executable_path(game_dir).ok_or(LaunchError::Missing)?;
     if process::is_running(game_dir) {
         return Err(LaunchError::AlreadyRunning);
     }
@@ -61,7 +58,7 @@ pub fn play(game_dir: &Path) -> Result<(), LaunchError> {
         Command::new(&exe)
     } else {
         let mut wine = Command::new(find_wine().ok_or(LaunchError::NoWine)?);
-        wine.arg("Game.exe");
+        wine.arg(exe.file_name().ok_or(LaunchError::Missing)?);
         wine
     };
     command

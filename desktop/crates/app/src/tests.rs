@@ -320,7 +320,9 @@ fn one_button_updates_every_outdated_game() {
     assert_eq!(ui.state.outdated_games(), [0, 1]);
     click(&mut ui, "home-update");
     finish_tasks(&mut ui);
-    assert!(ui.state.games.iter().all(|g| g.status() == Status::Ready));
+    assert_eq!(ui.state.games[0].status(), Status::Ready);
+    assert_eq!(ui.state.games[1].status(), Status::Ready);
+    assert!(ui.state.games[2..].iter().all(|g| g.status() == Status::NotFound));
     assert!(ui.find("home-update").is_none());
 }
 

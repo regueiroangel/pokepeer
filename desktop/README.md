@@ -13,6 +13,21 @@ solo la carpeta `P2P\` y una línea en `mkxp.json`.
 |---|---|---|---|
 | Pokémon Z | `src/` de este árbol | Intercambios, combates y combate aleatorio | 2.19 |
 | Pokémon Añil | `src/` de este árbol | Intercambios, combates y combate aleatorio | 4.1.1 |
+| Pokémon Ópalo | `src/` de este árbol | Intercambios y combates (F7) | 2.11 |
+| Pokémon Unbreakable Ties | `src/` de este árbol | Intercambios y combates (F7) | 4.9.1 |
+| Pokémon Awakening HD | `src/` de este árbol | Intercambios y combates (F7) | 2.0 |
+| Pokémon Panteón | `src/` de este árbol | Intercambios y combates (F7) | 2.5.3 |
+| Pokémon Reminiscencia | `src/` de este árbol | Intercambios y combates (F7) | 2.3 |
+| Pokémon Ilíada | `src/` de este árbol | Intercambios y combates (F7) | 1.2 |
+| Pokémon Consonancia | `src/` de este árbol | Intercambios y combates (F7) | 1.0.0 |
+| Pokémon Compact | `src/` de este árbol | Intercambios y combates (F7) | 1.2.2 |
+| Pokémon Atlas | `src/` de este árbol | Intercambios y combates (F7) | Demo 2 (2.0) |
+| Pokémon Azabache | `src/` de este árbol | Intercambios y combates (F7) | 2.06 |
+
+En Linux, Awakening se abre con `Gamemkxp.exe` (el `Game.exe` nuevo falla bajo
+Wine) y Reminiscencia con `Reminiscencia.exe`; el instalador elige el ejecutable
+correcto. Atlas necesita el script `227_apañoMKhotfix.rb` con un nombre de
+archivo válido en UTF-8 (se renombró a `227_apanoMKhotfix.rb`).
 
 Con otra versión del juego la instalación funciona igual, pero la aplicación avisa
 de que no está comprobada.

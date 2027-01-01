@@ -1,5 +1,9 @@
 # PokePeer Online - runtime de la sesion (Ruby 1.8.7 compatible)
 # Logica pura: no referencia clases RGSS, asi se puede probar fuera del juego.
+begin
+  require "zlib"
+rescue Exception
+end
 module P2P
   # Log en P2P/p2p.log. Sin gems y con rutas explicitas (Ruby 1.8.7).
   class Log
@@ -87,11 +91,62 @@ module P2P
       value.to_s(16)
     end
 
+    # CRC32 (o FNV si el runtime no trae Zlib) de un contenido en binario.
+    def content_digest(data)
+      if defined?(Zlib) && Zlib.respond_to?(:crc32)
+        return sprintf("%08x", Zlib.crc32(data))
+      end
+      value = 2166136261
+      binary(data).each_byte do |byte|
+        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
+      end
+      value.to_s(16)
+    end
+
+    # Misma idea que games::scripts_hash de Rust: si Scripts.rxdata no existe
+    # o es un cargador diminuto (< 4096 B), se hashea la carpeta entera
+    # (Data/Scripts o Data/export) con rutas relativas ordenadas.
+    def folder_digest(folder)
+      base = folder.sub(/\/+\z/, "")
+      entries = Dir.glob(File.join(base, "**", "*")).sort
+      parts = []
+      entries.each do |path|
+        next unless File.file?(path)
+        rel = path.sub(/\A#{Regexp.escape(base)}\/?/, "").gsub("\\", "/")
+        data = ""
+        begin
+          File.open(path, "rb") { |file| data = file.read }
+        rescue Exception
+        end
+        parts << "#{rel}\0#{data.size}\0#{content_digest(data)}\0"
+      end
+      hash_string(parts.join)
+    end
+
     def data_hash
       return @data_hash if @data_hash
       source = P2P::Game.version.to_s
       begin
-        source += File.size(@scripts_path).to_s if File.exist?(@scripts_path)
+        path = @scripts_path.to_s
+        size = File.exist?(path) ? File.size(path) : nil
+        folder = nil
+        if size.nil? || size < 4096
+          data_dir = File.dirname(path)
+          ["Scripts", "export"].each do |sub|
+            candidate = File.join(data_dir, sub)
+            if File.directory?(candidate)
+              folder = candidate
+              break
+            end
+          end
+        end
+        if folder
+          source += "\0folder:" + folder_digest(folder)
+        elsif size
+          data = ""
+          File.open(path, "rb") { |file| data = file.read }
+          source += "\0file:#{size}:#{content_digest(data)}"
+        end
       rescue Exception
       end
       @data_hash = hash_string(source)

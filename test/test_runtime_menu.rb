@@ -1,4 +1,5 @@
 # Tests del runtime y del modelo de menu (sin RGSS).
+require "tmpdir"
 class StubRuntime
   attr_reader :calls
   attr_accessor :last_error, :status
@@ -41,6 +42,26 @@ class TestRuntimeMenu < TinyTest::Case
     assert_equal(runtime.hash_string("2.18"), runtime.hash_string("2.18"))
     assert(runtime.hash_string("2.18") != runtime.hash_string("2.19"))
     assert_equal(runtime.hash_string("2.18"), runtime.data_hash)
+  end
+
+  def test_data_hash_hashea_la_carpeta_de_scripts_si_es_cargador_pequeno
+    Dir.mktmpdir("p2p_scripts") do |dir|
+      data = File.join(dir, "Data")
+      Dir.mkdir(data)
+      loader = File.join(data, "Scripts.rxdata")
+      File.open(loader, "wb") { |f| f.write("cargador") }
+      scripts = File.join(data, "Scripts")
+      Dir.mkdir(scripts)
+      main = File.join(scripts, "001 - Main.rb")
+      File.open(main, "wb") { |f| f.write("uno") }
+      rt = P2P::Runtime.new(:log => proc { |l| }, :scripts_path => loader)
+      h1 = rt.data_hash
+      File.open(main, "wb") { |f| f.write("dos") }
+      rt2 = P2P::Runtime.new(:log => proc { |l| }, :scripts_path => loader)
+      assert(h1 != rt2.data_hash, "el hash debe cambiar al cambiar un script de la carpeta")
+      rt3 = P2P::Runtime.new(:log => proc { |l| }, :scripts_path => loader)
+      assert_equal(rt2.data_hash, rt3.data_hash)
+    end
   end
 
   def test_identidad_de_handshake_completa

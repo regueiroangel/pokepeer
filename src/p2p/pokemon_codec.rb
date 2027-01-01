@@ -118,7 +118,7 @@ module P2P
     # Se recalculan al decodificar (calcStats).
     DERIVED = ["@totalhp", "@attack", "@defense", "@speed", "@spatk", "@spdef"]
     # Se omiten a sabiendas (ver cabecera).
-    DROPPED = ["@chatter"]
+    DROPPED = ["@chatter", "@evolving", "@corrosiveGasAffected", "@PicadaAbrasadora", "@PicadaAbrasadaora"]
 
     BY_ID = {}
     BY_IVAR = {}
